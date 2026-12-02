@@ -9,6 +9,7 @@ import { shellUpdates } from './native/update'
 import { applyAccent, loadAccent } from './accent'
 import { holdPlace, isSignInResponse, signInArrival, takeSignInResponse } from './signInReturn'
 import { answerShape, noteSignIn } from './signInLog'
+import { noteDevice, watchForErrors } from './deviceLog'
 
 // The android shell adds ?back= to an answer that arrives at the address the webview is already on, so that it
 // loads as a page of its own (ReturnPlugin.java). It is taken off before anything reads the address.
@@ -33,6 +34,9 @@ if (arrival === 'pass') {
 }
 
 function startApp(): void {
+  watchForErrors()
+  noteDevice('app', 'opened', { build: APP_COMMIT, through: isNativeApp() ? 'phone' : 'browser' })
+
   // Before the first paint, so the app never opens in a color that is about to change.
   applyAccent(loadAccent())
 

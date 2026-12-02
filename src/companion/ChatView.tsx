@@ -8,6 +8,7 @@ import { autoModel, effortOptions, modelShortName, type AppSettings } from '../s
 import { Icon } from '../navIcons'
 import { Empty, Menu } from '../ui'
 import { voiceAllowed } from '../voice/speech'
+import { errorLine, noteDevice } from '../deviceLog'
 import { useVoice } from '../voice/useVoice'
 import { journalAttachment, journalDays, journalPath, type JournalStore } from '../journal/journal'
 import { JournalDays } from '../journal/JournalDays'
@@ -321,6 +322,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
 
   function failTurn(error: unknown) {
     const text = error instanceof CompanionError ? error.message : 'something went wrong'
+    noteDevice('chat', 'reply failed', { space: domain, kind: error instanceof CompanionError ? error.kind : domain === 'work' ? 'other' : errorLine(error), spoken: voiceRef.current.on }, true)
     if (error instanceof CompanionError && error.kind === 'unreachable' && domain === 'work') setBridge('offline')
     appendTurn({ role: 'assistant', text, at: new Date().toISOString(), error: true })
     voiceRef.current.say(text, 'stop')

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dictate, recognitionSupported, speak, speakable, synthesisSupported, type DictationEnd } from './speech'
 import { asksToStopListening } from './stopPhrase'
+import { noteDevice } from '../deviceLog'
+import { isNativeApp } from '../native/platform'
 
 export type VoiceState = 'idle' | 'listening' | 'speaking'
 
@@ -50,6 +52,7 @@ export function useVoice({ allowed = true, onListen, onText, onSend, onProblem }
   }, [setState])
 
   const stop = useCallback(() => {
+    if (onRef.current) noteDevice('voice', 'conversation ended')
     setOn(false)
     quiet()
   }, [quiet, setOn])
@@ -85,9 +88,10 @@ export function useVoice({ allowed = true, onListen, onText, onSend, onProblem }
 
   const start = useCallback(() => {
     if (!supported) return
+    noteDevice('voice', 'conversation started', { through: isNativeApp() ? 'phone' : 'browser', lang: navigator.language, canSpeak })
     setOn(true)
     listenNow()
-  }, [listenNow, setOn, supported])
+  }, [canSpeak, listenNow, setOn, supported])
 
   /** Reads a reply aloud while a conversation is on, then listens again, or ends the conversation after an error. */
   const say = useCallback((markdown: string, then: 'listen' | 'stop' = 'listen') => {
@@ -97,6 +101,7 @@ export function useVoice({ allowed = true, onListen, onText, onSend, onProblem }
       else stop()
     }
     const text = canSpeak ? speakable(markdown) : ''
+    noteDevice('voice', 'reading reply', { chars: text.length })
     if (!text) {
       next()
       return

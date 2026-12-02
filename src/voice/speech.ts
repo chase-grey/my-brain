@@ -3,9 +3,11 @@
 // Inside the android shell the same two calls go to the phone's recognizer and speech engine instead.
 import { isNativeApp } from '../native/platform'
 import { listenNatively, speakNatively } from './nativeSpeech'
+import { errorLine, noteDevice } from '../deviceLog'
 
 export type ListenEnd = 'done' | 'silence' | 'blocked' | 'unavailable' | 'cancelled' | 'error'
-export type ListenEvent = { kind: 'interim'; text: string } | { kind: 'final'; text: string } | { kind: 'end'; reason: ListenEnd }
+/** `speech` says someone has started talking in this stretch, from a recognizer that gives no words until the stretch is over. */
+export type ListenEvent = { kind: 'interim'; text: string } | { kind: 'final'; text: string } | { kind: 'speech' } | { kind: 'end'; reason: ListenEnd }
 
 type Recognizer = {
   lang: string
@@ -57,6 +59,7 @@ export function listen(on: (event: ListenEvent) => void, lang = navigator.langua
   if (isNativeApp()) return listenNatively(on, lang)
   const Recognition = recognizerClass()
   if (!Recognition) {
+    noteDevice('voice', 'no recognizer in this browser', undefined, true)
     on({ kind: 'end', reason: 'unavailable' })
     return () => {}
   }
@@ -74,6 +77,7 @@ export function listen(on: (event: ListenEvent) => void, lang = navigator.langua
   }
   recognizer.onerror = (event) => {
     reason = endReason(event.error)
+    if (reason !== 'silence' && reason !== 'cancelled') noteDevice('voice', 'recognizer error', { code: event.error }, true)
   }
   recognizer.onend = () => {
     if (finished) return
@@ -83,8 +87,9 @@ export function listen(on: (event: ListenEvent) => void, lang = navigator.langua
   }
   try {
     recognizer.start()
-  } catch {
+  } catch (error) {
     finished = true
+    noteDevice('voice', 'recognizer did not start', { error: errorLine(error) }, true)
     on({ kind: 'end', reason: 'error' })
   }
   return () => {
@@ -117,11 +122,16 @@ export function dictate(
 ): () => void {
   const hear = options.hear ?? listen
   const pause = options.pauseMs ?? pauseMs
+  const silence = options.silenceMs ?? silenceMs
   let committed = ''
   let stretch = ''
+  let stretches = 0
+  // Someone is mid-sentence in a stretch that has given no words yet. Neither clock runs until it is over.
+  let speaking = false
   let finished = false
   let cancelStretch = () => {}
   let pauseTimer: ReturnType<typeof setTimeout> | undefined
+  let silenceTimer: ReturnType<typeof setTimeout> | undefined
   let restartTimer: ReturnType<typeof setTimeout> | undefined
   const total = () => [committed, stretch].filter(Boolean).join(' ')
   const close = () => {
@@ -134,28 +144,44 @@ export function dictate(
   const finish = (reason: DictationEnd) => {
     if (finished) return
     close()
+    noteDevice('voice', 'message ended', { reason, stretches, chars: total().length }, reason === 'blocked' || reason === 'unavailable' || reason === 'error')
     on.end(reason)
   }
-  const silenceTimer = setTimeout(() => finish('silence'), options.silenceMs ?? silenceMs)
-  const heard = () => {
-    clearTimeout(silenceTimer)
+  /** Starts the clock that fits: the pause after words, or the wait for a first one. */
+  const wait = () => {
     clearTimeout(pauseTimer)
-    pauseTimer = setTimeout(() => finish('pause'), pause)
+    clearTimeout(silenceTimer)
+    if (total()) pauseTimer = setTimeout(() => finish('pause'), pause)
+    else silenceTimer = setTimeout(() => finish('silence'), silence)
+  }
+  const heard = () => {
+    wait()
     on.text(total())
   }
   const start = () => {
     const startedAt = Date.now()
+    stretches += 1
     cancelStretch = hear((event) => {
       if (finished) return
       if (event.kind === 'interim') {
         if (event.text === stretch) return
         stretch = event.text
         if (total()) heard()
+      } else if (event.kind === 'speech') {
+        speaking = true
+        clearTimeout(pauseTimer)
+        clearTimeout(silenceTimer)
       } else if (event.kind === 'final') {
+        speaking = false
         stretch = ''
         committed = [committed, event.text].filter(Boolean).join(' ')
         heard()
       } else if (event.reason === 'done' || event.reason === 'silence') {
+        // The talking came to nothing (a cough, a word not made out): the clock it stopped starts again.
+        if (speaking) {
+          speaking = false
+          wait()
+        }
         // A stretch that ends at once would otherwise spin; give the recognizer a moment.
         restartTimer = setTimeout(start, Date.now() - startedAt < 500 ? 300 : 0)
       } else {
@@ -163,6 +189,7 @@ export function dictate(
       }
     }, undefined, staysOpen())
   }
+  wait()
   start()
   return () => { if (!finished) close() }
 }

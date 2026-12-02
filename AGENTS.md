@@ -103,6 +103,18 @@ Chase, 2026-11-25. `signInReturn.test.ts` holds these.
 - The phone app cannot be inspected from a computer, so a sign-in writes down what it did (`src/signInLog.ts`, and the shell's side in `ReturnPlugin.java`): steps, msal's error codes with the reason under them, and addresses without anything after ? or #. Never a token, a code or an email. `sign-in log` shows it beside a failed or missing connection, to read or copy. A new step in signing in adds its line. `signInLog.test.ts` holds what it may keep.
 - `.scratch/pw/redirect-signin.mjs` and `redirect-place.mjs` run the shell's whole-page sign-in in desktop Edge against the real account. They cover the app's side, not the webview's.
 
+## device log
+
+Chase, 2026-12-02, after voice failed on the phone and nothing here could say why. `deviceLog.test.ts` holds these; the rules are in `src/deviceLog.ts`.
+
+- The app writes down what it did where a failure would otherwise leave no trace (`noteDevice`): the steps of a spoken conversation, the recognizer's own error, a reply that failed, an error nothing caught, the app opening. A problem is marked with `!`.
+- A line holds steps, counts and codes. Never what was said, typed or read, a title, a token or an email; a length stands in for words, and anything an error quotes is cut out. Work lines carry a kind only.
+- The lines go to the account's app folder, `logs/<device>.txt`, one file a device, written over: when the app opens or is put away with new lines, and a few seconds after a problem. Nothing is sent when nothing was added, and a failed send waits.
+- Lines leave on their own: the newest 300, none older than 14 days.
+- `device log` in settings shows the same lines with the sign-in log among them, newest first, to read or copy. The sign-in log keeps its own button beside a failed connection.
+- `.scratch/pw/device-log.mjs` reads every device's file from the pc. Asked why something failed on the phone, read it before anything else.
+- A new feature that runs on the phone and can fail out of sight (a native plugin, a background send, anything with the mic) writes its steps and its errors here.
+
 ## restarting the bridge
 
 `npm run bridge` runs `work/bridge/work-bridge.ps1` (the work side is a separate private repo checked out at `work/`), a PowerShell HttpListener on port 47321. To restart it after an edit, stop only that process, by PID:
@@ -121,6 +133,7 @@ Chase, 2026-11-25. `speech.test.ts`, `stopPhrase.test.ts`, `context.test.ts` and
 
 - A spoken message is never cut off at a breath. The recognizer's stretches are chained (`dictate` in `src/voice/speech.ts`) and the message ends only after two seconds without a new word.
 - Spoken words land in the message box as they are heard, and stay there when listening ends for any reason other than sending.
+- The phone's own recognizer gives no words until a stretch is over, so it says when talking starts (`speech`) and neither clock runs while someone is mid-sentence: a long sentence is not taken for quiet, and a message is not sent while its next sentence is being said. A recognizer added later that holds its words back does the same.
 - The waveform button starts a conversation: a pause sends, the reply is read aloud, and it listens again. It ends on a tap, on the words "stop listening", or when the app is hidden, and never on quiet alone. A typed message with voice off is never read aloud.
 - There is one button beside the message box (`composerButton` in `ChatView.tsx`): the waveform, which becomes send once there is typed text or an attached file and voice is off. Model, effort, new chat, past chats and upload live in the … menu at the top right of the chat, not around the message box.
 - There is no context switch. Each message either carries on the thread or starts a new one (`src/companion/context.ts`): Jev decides when there is a key, the clock (15 minutes) when there is not, and a thread reopened from the history is always carried on. What is on screen after a send is what the model was given.

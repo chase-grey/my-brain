@@ -48,6 +48,8 @@ describe('hearing a whole message', () => {
       // The way a real stretch closes at a breath: its words, then its end.
       breath: (text: string) => { current().on({ kind: 'final', text }); current().on({ kind: 'end', reason: 'done' }) },
       end: (reason: ListenEnd) => current().on({ kind: 'end', reason }),
+      // The phone's recognizer: it says talking began, and gives the words only when the stretch is over.
+      speech: () => current().on({ kind: 'speech' }),
     }
   }
 
@@ -95,6 +97,53 @@ describe('hearing a whole message', () => {
     expect(end).toHaveBeenCalledExactlyOnceWith('pause')
     vi.advanceTimersByTime(silenceMs)
     expect(end).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it('does not take a long sentence for quiet on a recognizer that gives no words until it ends', () => {
+    const { voice, text, end } = start()
+    voice.speech()
+    vi.advanceTimersByTime(silenceMs * 3)
+    expect(end).not.toHaveBeenCalled()
+    expect(voice.cancelled()).toBe(false)
+    voice.breath('a first sentence that took a good while to say')
+    expect(text).toHaveBeenLastCalledWith('a first sentence that took a good while to say')
+    vi.useRealTimers()
+  })
+
+  it('does not send while a second sentence is still being said', () => {
+    const { voice, text, end } = start()
+    voice.speech()
+    voice.breath('add milk')
+    vi.advanceTimersByTime(pauseMs - 500)
+    voice.speech()
+    vi.advanceTimersByTime(pauseMs * 4)
+    expect(end).not.toHaveBeenCalled()
+    voice.breath('and then eggs')
+    expect(text).toHaveBeenLastCalledWith('add milk and then eggs')
+    vi.advanceTimersByTime(pauseMs)
+    expect(end).toHaveBeenCalledExactlyOnceWith('pause')
+    vi.useRealTimers()
+  })
+
+  it('starts the clock again when talking came to nothing', () => {
+    const { voice, end } = start()
+    voice.speech()
+    voice.breath('add milk')
+    voice.speech()
+    voice.end('silence')
+    vi.advanceTimersByTime(pauseMs)
+    expect(end).toHaveBeenCalledExactlyOnceWith('pause')
+    vi.useRealTimers()
+
+    const quiet = start()
+    quiet.voice.speech()
+    vi.advanceTimersByTime(silenceMs * 2)
+    quiet.voice.end('silence')
+    vi.advanceTimersByTime(silenceMs - 1)
+    expect(quiet.end).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(quiet.end).toHaveBeenCalledExactlyOnceWith('silence')
     vi.useRealTimers()
   })
 

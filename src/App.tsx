@@ -69,6 +69,7 @@ import { Tour } from './views/Tour'
 import { currentStep, stepsFor, useGuide } from './tour'
 import { SetupLanding, landsOnInstall } from './views/SetupLanding'
 import { openInChrome, useInstallPrompt } from './installPrompt'
+import { aboutThisDevice, onDeviceProblem, sendDeviceLog } from './deviceLog'
 
 type View = 'today' | 'tasks' | 'progress' | 'dashboard' | 'chat' | 'notes' | 'journal' | 'stores' | 'trips' | 'goals' | 'settings' | 'task'
 const taskStorageKey = (domain: Domain) => `my-brain.${domain}.tasks.v1`
@@ -364,6 +365,20 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [activeDomain, personalData, connectionStatus, view])
+
+  // The device log goes to the account when the app opens or is put away with new lines in it, and soon after a problem.
+  useEffect(() => {
+    if (!personalData || connectionStatus !== 'connected') return
+    const send = () => { void sendDeviceLog(personalData.sidecar, personalData.events.deviceId(), aboutThisDevice()).catch(() => undefined) }
+    const onHidden = () => { if (document.visibilityState === 'hidden') send() }
+    send()
+    document.addEventListener('visibilitychange', onHidden)
+    const off = onDeviceProblem(send)
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden)
+      off()
+    }
+  }, [personalData, connectionStatus])
 
   // Work tasks live in Outlook (where Microsoft To Do keeps them); the bridge reads them on open and whenever the tab comes back after a while.
   useEffect(() => {

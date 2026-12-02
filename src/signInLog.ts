@@ -12,7 +12,7 @@ export function scrub(text: string): string {
   return text.replace(/[A-Za-z0-9._~+/=-]{40,}/g, '…').replace(/[^\s@]+@[^\s@]+/g, '…')
 }
 
-function words(detail: unknown): string {
+export function words(detail: unknown): string {
   if (detail == null) return ''
   if (typeof detail === 'string') return detail
   if (typeof detail !== 'object') return String(detail)

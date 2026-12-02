@@ -13,7 +13,7 @@ import { AccentPicker } from './AccentPicker'
 import { IssuesCard } from './IssuesCard'
 import { syncedLabel } from '../lastSync'
 import { ShareCard } from './ShareCard'
-import { SignInLog } from './SignInLog'
+import { DeviceLog, SignInLog } from './SignInLog'
 import { WifiCard } from './Whereabouts'
 
 /** Where each account that chat bills shows its spend. The key pages break it down per key. */
@@ -125,6 +125,7 @@ export function SettingsView({ domain, accountName, connectionStatus, settings, 
         <button className={update.ready ? 'primary' : 'secondary'} disabled={update.checking} type="button" onClick={() => void checkForUpdate()}>{update.checking ? 'checking…' : update.ready ? (update.byHand ? 'update ready · install' : 'update ready · restart') : 'check for updates'}</button>
         {canInstall && <button className="primary" type="button" onClick={onInstall}>install on this device</button>}
         {domain === 'personal' && <button className="secondary" type="button" onClick={() => saveGuide(restart(loadGuide()))}>show me around</button>}
+        <DeviceLog />
       </div>
     </Card>
   </>
