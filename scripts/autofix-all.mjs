@@ -22,6 +22,13 @@ const QUICK_RESTARTS = 5
 const children = new Map()
 let stopping = false
 
+// Each line carries the local date and time, so the log says when a run failed.
+const stamp = () => {
+  const t = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}`
+}
+
 function start(app, restarts = 0) {
   const child = spawn(process.execPath, ['scripts/autofix.mjs'], { cwd: path.join(projects, app), stdio: ['ignore', 'pipe', 'pipe'] })
   children.set(app, child)
@@ -32,9 +39,9 @@ function start(app, restarts = 0) {
     stream.on('data', (chunk) => {
       const lines = (rest + chunk).split('\n')
       rest = lines.pop() ?? ''
-      for (const line of lines) console.log(`[${app}] ${line.trimEnd()}`)
+      for (const line of lines) console.log(`${stamp()} [${app}] ${line.trimEnd()}`)
     })
-    stream.on('end', () => { if (rest.trim()) console.log(`[${app}] ${rest.trimEnd()}`) })
+    stream.on('end', () => { if (rest.trim()) console.log(`${stamp()} [${app}] ${rest.trimEnd()}`) })
   }
   child.on('close', (code) => {
     children.delete(app)
@@ -43,7 +50,7 @@ function start(app, restarts = 0) {
     const count = Date.now() - started > 60 * 60_000 ? 0 : restarts
     const slow = count >= QUICK_RESTARTS
     // Said once when it drops to the slow tries, not every ten minutes after.
-    if (count <= QUICK_RESTARTS) console.log(`[${app}] stopped (exit ${code}); trying again ${slow ? 'every ten minutes' : 'in a minute'}.`)
+    if (count <= QUICK_RESTARTS) console.log(`${stamp()} [${app}] stopped (exit ${code}); trying again ${slow ? 'every ten minutes' : 'in a minute'}.`)
     setTimeout(() => { if (!stopping) start(app, count + 1) }, slow ? SLOW_RESTART_MS : RESTART_MS)
   })
 }
@@ -55,5 +62,5 @@ function stop() {
 }
 for (const signal of ['SIGINT', 'SIGTERM', ...(process.platform === 'win32' ? ['SIGBREAK'] : ['SIGHUP'])]) process.on(signal, stop)
 
-console.log(`autofix: watching ${apps.join(', ')}.`)
+console.log(`${stamp()} autofix: watching ${apps.join(', ')}.`)
 for (const app of apps) start(app)
