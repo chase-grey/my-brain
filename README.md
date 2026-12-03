@@ -158,7 +158,7 @@ nothing else. Settings lists the open issues and where each stands.
 
 `npm run autofix` on the work pc starts the fixer for my brain, my mail and workout tracker: each issue
 filed from the app is handed to the local `claude` with file tools only, the change is audited and tested
-in a sandbox, and it goes up as a pull request to merge. `scripts/autofix.mjs` says how it is fenced in.
+in a sandbox, and it goes up as a pull request that the fixer merges itself. `scripts/autofix.mjs` says how it is fenced in.
 Its token is `GITHUB_ISSUE_TOKEN` in `.env` here or in workout-tracker's `.env`, with issues, contents and
 pull requests on each repo.
 
