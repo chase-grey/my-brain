@@ -27,6 +27,15 @@ export const personalGraphScopes = [
   'Mail.Read',
 ] as const
 
+/**
+ * Whether a renewal that failed quietly can still be finished in a sign-in window. Microsoft asking for it is one case.
+ * The other is the hidden frame never answering: on a localhost copy Edge stops that frame from coming back
+ * (local network access), so the quiet renewal can never work there and only a window can.
+ */
+export function needsWindow(error: unknown): boolean {
+  return error instanceof InteractionRequiredAuthError || (error as { errorCode?: unknown } | undefined)?.errorCode === 'timed_out'
+}
+
 export class PersonalMicrosoftAuth {
   private constructor(private readonly client: PublicClientApplication) {}
 
@@ -126,7 +135,7 @@ export class PersonalMicrosoftAuth {
       return result.accessToken
     } catch (error) {
       noteSignIn('token failed', { asked: interactive ? 'by hand' : 'quietly', error: errorWords(error) })
-      if (!interactive || !(error instanceof InteractionRequiredAuthError)) throw error
+      if (!interactive || !needsWindow(error)) throw error
       watchMsal()
       try {
         if (this.byRedirect) {
