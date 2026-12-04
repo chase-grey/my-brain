@@ -1,7 +1,7 @@
 import type { Domain } from './domain/types'
 
 export const defaultCompanionModel = 'claude-sonnet-5-5'
-export const companionModelOptions = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'] as const
+export const companionModelOptions = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2', 'claude-haiku-5-5'] as const
 /** The app picks the model and effort per message. Personal only: the work chat is Claude Code, which takes a named model. */
 export const autoModel = 'auto'
 
