@@ -29,6 +29,9 @@ export interface ChatClient {
 /** Fable's safety classifiers can decline a request. A benign one flagged by mistake is run again on another model by the api, instead of coming back with nothing said. */
 const takesFallbacks = (model: string) => /^claude-fable-5-[12]/.test(model)
 
+/** A ceiling, not a target. A model's thinking counts against it, so a low one cuts a reply off mid-sentence. */
+const replyCeiling = 16_000
+
 export class AnthropicClient implements ChatClient {
   constructor(
     private readonly apiKey: string,
@@ -47,7 +50,7 @@ export class AnthropicClient implements ChatClient {
         'anthropic-dangerous-direct-browser-access': 'true',
         ...(fallbacks ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}),
       },
-      body: JSON.stringify({ max_tokens: 1024, ...request, ...(fallbacks ? { fallbacks: 'default' } : {}) }),
+      body: JSON.stringify({ max_tokens: replyCeiling, ...request, ...(fallbacks ? { fallbacks: 'default' } : {}) }),
     })
     if (!response.ok) throw new AnthropicError(response.status, await response.text())
     return await response.json() as MessagesResponse
