@@ -30,6 +30,7 @@ import { currentPlace as placeNow, isGone } from './domain/whereabouts'
 import { useWifi } from './native/wifi'
 import { applyDeviceSetup, loadAccount, saveAccount, setupFromHash, showsWork, takesSetupLink, type DeviceAccount } from './account'
 import { accountFile, accountFileFrom, mergeAccountFile, type AccountFile } from './settingsSync'
+import { mergeRatings, ratingEntries } from './domain/sliceRating'
 import { GitHubVault, normalizeBranch, normalizeRepo, vaultConfigured } from './companion/githubVault'
 import { offlineNotes, syncNotes, waitingCount } from './notes/offline'
 import type { Attachment } from './companion/attachments'
@@ -402,6 +403,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   useEffect(() => saveSettings(settings, activeDomain), [settings])
 
   useEffect(() => saveProductState(product, activeDomain), [product])
+  // A slice rated or cleared here goes to the account at once; one that cannot is sent by the next sync.
+  useEffect(() => { void sendRatings() }, [product.sliceRatings])
 
   // The body slice follows workout-tracker: pick up its summary on open and whenever the app comes back to the front.
   useEffect(() => {
@@ -542,6 +545,34 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     }
   }
 
+  /** The slice ratings the account is known to hold, as text by slice. Empty until the first sync has read them. */
+  const ratingsSent = useRef<Map<string, string> | undefined>(undefined)
+
+  async function sendRatings(data = personalData): Promise<void> {
+    const sent = ratingsSent.current
+    if (activeDomain !== 'personal' || !data || !sent || connectionStatus !== 'connected') return
+    const unsent = productRef.current.sliceRatings.filter((rating) => sent.get(rating.domain) !== JSON.stringify(rating))
+    if (!unsent.length) return
+    try {
+      await data.events.append(ratingEntries(unsent))
+      for (const rating of unsent) sent.set(rating.domain, JSON.stringify(rating))
+    } catch (error) {
+      setSyncError(errorMessage(error))
+    }
+  }
+
+  /** His own percent for a slice is one record a slice in the account, and the newest stands on every device: see sliceRating. */
+  async function syncRatings(data: PersonalGraphData, remote: unknown[]): Promise<void> {
+    const { ratings, unsent } = mergeRatings(productRef.current.sliceRatings, remote)
+    const waiting = new Set(unsent.map((rating) => rating.domain))
+    ratingsSent.current = new Map(ratings.filter((rating) => !waiting.has(rating.domain)).map((rating) => [rating.domain, JSON.stringify(rating)]))
+    if (JSON.stringify(ratings) !== JSON.stringify(productRef.current.sliceRatings)) {
+      productRef.current = { ...productRef.current, sliceRatings: ratings }
+      setProduct((current) => ({ ...current, sliceRatings: mergeRatings(current.sliceRatings, remote).ratings }))
+    }
+    await sendRatings(data)
+  }
+
   /** Folds the account's settings.json into this device and pushes back whatever this device has that it lacks. */
   async function syncAccount(data: PersonalGraphData): Promise<void> {
     const now = new Date().toISOString()
@@ -622,6 +653,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     }
     try {
       const [providerTasks, replay] = await Promise.all([data.tasks.listTasks(), data.events.replay()])
+      await syncRatings(data, Object.values(replay.state.sliceRating ?? {}))
       const current = tasksRef.current
       const now = new Date().toISOString()
       const { metadata, unsent } = reconcileMeta(Object.values(replay.state.taskMeta ?? {}) as TaskMeta[], current, loadWaiting(), now)

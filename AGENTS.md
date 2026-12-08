@@ -296,6 +296,7 @@ Chase, 2026-12-08: the slices read too differently from each other, and marking 
 - While a rating stands the slice shows it, on the wheel and on the card, whatever was measured. What was measured is still worked out and shown beside it, and `clear my rating` goes back to it.
 - A rating is kept only on `save`, one a slice, with its day. One older than 35 days is due: the slice dims and keeps the number, and the month review asks again.
 - Reviews are told a rating as his own word on the area, beside what was counted. It never replaces a counted number there.
+- A rating belongs to the account, not the device (Chase, 2026-12-08): one record a slice in the account's log (`events/`, as a sorted task), sent when it is saved and read at every sync. The record made last stands on every device, two devices that rated different slices both keep theirs, and one that could not be sent goes up at the next sync. Clearing is a record too (`cleared`), so a device still holding the old rating does not bring it back.
 
 ## slices judged by answers
 
