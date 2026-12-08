@@ -131,14 +131,8 @@ export function MoneyDetail({ arc, product, day, onProduct, readMoney }: { arc: 
   const onPace = reading28?.standings.filter((item) => item.state === 'on pace' || item.state === 'met').length ?? 0
 
   return <>
-    <Card className="slice-detail" title="goals">
-      {reading28
-        ? <>
-          <p className="slice-stat"><strong>{onPace} of {reading28.standings.length}</strong> on pace</p>
-          <div className="slice-bar" style={{ '--hue': wheelHue[arc.domain] } as React.CSSProperties}><Bar fraction={reading28.fill} /></div>
-          <ul className="goals">{reading28.standings.map((standing) => <MoneyGoalRow key={standing.goal.id} standing={standing} onOpen={() => setEditing(standing.goal)} />)}</ul>
-        </>
-        : null}
+    <Card className="slice-detail" title="goals" aside={reading28 ? <span className="count">{onPace} of {reading28.standings.length} on pace</span> : undefined}>
+      {reading28 && <ul className="goals" style={{ '--hue': wheelHue[arc.domain] } as React.CSSProperties}>{reading28.standings.map((standing) => <MoneyGoalRow key={standing.goal.id} standing={standing} onOpen={() => setEditing(standing.goal)} />)}</ul>}
       <div className="actions"><button className="secondary" type="button" onClick={() => setEditing('new')}>add goal</button></div>
     </Card>
 
@@ -193,8 +187,6 @@ export function RestDetail({ arc, product, day, onProduct, onCheckIn }: { arc: R
 
   return <Card className="slice-detail" title="last 28 days">
     {reading && <>
-      <p className="slice-stat"><strong>{Math.round(reading.fill * 100)}%</strong> of days on goal</p>
-      <div className="slice-bar" style={{ '--hue': wheelHue[arc.domain] } as React.CSSProperties}><Bar fraction={reading.fill} /></div>
       <ul className="slice-facts">
         {reading.sleep && <li><span>sleep</span><small>{measureText(reading.sleep, 'nights')}</small></li>}
         {reading.screen && <li><span>screen time</span><small>{measureText(reading.screen, 'days')}</small></li>}

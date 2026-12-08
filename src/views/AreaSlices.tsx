@@ -4,7 +4,8 @@ import {
   withBook, withBookFinished, withChallenge, withHappy, withLog, withReadDay, withTap, withThing, withoutBook, withoutChallenge, withoutLog, withoutThing,
   type AreaContext, type AreaReading, type AreaThing, type Challenge, type ChallengeCounts, type ChallengeStanding, type CheckArea, type Happy,
 } from '../domain/areas'
-import type { RingArc } from '../domain/lifeRing'
+import { RING_DOMAINS, type RingArc } from '../domain/lifeRing'
+import { ratingOf } from '../domain/sliceRating'
 import { stepsLeftMin } from '../domain/projectSteps'
 import type { Task } from '../domain/types'
 import { duration, newId, shortDate } from '../format'
@@ -13,6 +14,7 @@ import { latestRestCheckIn, withRestCheckIn, withSawSomeone, type ProductState }
 import { Card, Field, Menu, Segmented, Sheet, Toggle } from '../ui'
 import { wheelHue } from './LifeWheel'
 import { Bar } from './ProgressView'
+import { RatingSlider } from './SliceRating'
 
 type SetProduct = React.Dispatch<React.SetStateAction<ProductState>>
 
@@ -219,11 +221,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
   }
 
   return <>
-    <Card className="slice-detail" title="check-in" aside={answered > 0 && reading.due ? <span className="count is-loud">due</span> : undefined}>
-      {reading.fill !== undefined && <>
-        <p className="slice-stat">{answered > 0 ? <><strong>{happy} of {answered}</strong> happy</> : <><strong>{Math.round(reading.fill * 100)}%</strong></>}</p>
-        <div className="slice-bar" style={hue}><Bar fraction={reading.fill} loud={reading.drifting} /></div>
-      </>}
+    <Card className="slice-detail" title="check-in" aside={answered > 0 ? reading.due ? <span className="count is-loud">due</span> : <span className="count">{happy} of {answered} happy</span> : undefined}>
       {things.length > 0 && <ul className="things">{things.map(({ thing: item, due }) => <li key={item.id}>
         {area === 'projects'
           ? <button className="thing-head" type="button" onClick={() => onProject?.(item.id.replace(/^project:/, ''))}><span className="row-title">{item.title}</span><small>{meta(item)}{due && item.happy ? <strong>{meta(item) ? ' · ' : ''}due</strong> : null}</small></button>
@@ -289,7 +287,9 @@ export function AreaCheckIn({ product, today, onProduct }: { product: ProductSta
   const context = contextOf(product, [])
   const readings: AreaReading[] = CHECK_AREAS.filter((area) => !product.ringOff.includes(area)).map((area) => areaReading(area, product, today, context)).filter((reading) => reading.things.length > 0)
   const rest = !product.ringOff.includes('rest')
-  if (!readings.length && !rest) return null
+  // A percent he set by hand is asked again with the rest, in the wheel's order.
+  const rated = RING_DOMAINS.filter((area) => !product.ringOff.includes(area)).flatMap((area) => ratingOf(product.sliceRatings, area, today) ?? [])
+  if (!readings.length && !rest && !rated.length) return null
   return <Card title="check-in">
     {readings.map((reading) => <section className="check-area" key={reading.area} style={{ '--hue': wheelHue[reading.area] } as React.CSSProperties}>
       <h3>{reading.area}</h3>
@@ -301,6 +301,13 @@ export function AreaCheckIn({ product, today, onProduct }: { product: ProductSta
     {rest && <section className="check-area" style={{ '--hue': wheelHue.rest } as React.CSSProperties}>
       <h3>rest</h3>
       <ul className="things"><RestRating product={product} today={today} onProduct={onProduct} /></ul>
+    </section>}
+    {rated.length > 0 && <section className="check-area">
+      <h3>my ratings</h3>
+      <ul className="things">{rated.map((rating) => <li key={rating.domain} style={{ '--hue': wheelHue[rating.domain] } as React.CSSProperties}>
+        <div className="thing-head"><span className="row-title">{rating.domain}</span>{rating.due ? <small><strong>due</strong></small> : null}</div>
+        <RatingSlider domain={rating.domain} start={rating.percent} rated={rating} today={today} onProduct={onProduct} />
+      </li>)}</ul>
     </section>}
   </Card>
 }

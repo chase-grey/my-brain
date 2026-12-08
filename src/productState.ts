@@ -17,6 +17,7 @@ import type { RingCommitment, RingEvidence } from './domain/lifeRing'
 import type { TrackerSummary } from './domain/bodyTracker'
 import { addMoneyReading, type MoneyAccount, type MoneyFigure, type MoneyGoal, type MoneySnapshot } from './domain/money'
 import type { RestDay, RestGoals } from './domain/rest'
+import type { SliceRating } from './domain/sliceRating'
 import type { LifeDomain } from './domain/types'
 import { defaultPersonalHabits, retiredHabitIds } from './domain/habits'
 import { settleSteps, type ProjectStep } from './domain/projectSteps'
@@ -41,6 +42,8 @@ export type ProductState = AreaFields & {
   /** Life areas this person has switched off; they leave the wheel and the targets form. */
   ringOff: LifeDomain[]
   restCheckIns: RestCheckIn[]
+  /** The percent he gave a slice by hand, one a slice. */
+  sliceRatings: SliceRating[]
   moneySnapshots: MoneySnapshot[]
   /** What the money slice is judged against. With none set, money takes a 28-day target like any other area. */
   moneyGoals: MoneyGoal[]
@@ -54,7 +57,7 @@ export type ProductState = AreaFields & {
 
 export const emptyProductState: ProductState = {
   goals: [], habits: defaultPersonalHabits, habitEntries: [], projects: [], projectSteps: [], timeBlocks: [], activities: [], commitments: [], delegations: [], travelWindows: [],
-  dayOverrides: [], ringEvidence: [], ringCommitments: [], ringOff: [], restCheckIns: [], moneySnapshots: [], moneyGoals: [], restDays: [], restGoals: {}, people: [], ...emptyAreaFields,
+  dayOverrides: [], ringEvidence: [], ringCommitments: [], ringOff: [], restCheckIns: [], sliceRatings: [], moneySnapshots: [], moneyGoals: [], restDays: [], restGoals: {}, people: [], ...emptyAreaFields,
 }
 
 // The 'projects' area was stored as 'build' until 2026-11-24.
@@ -130,6 +133,7 @@ export function scopeProductState(state: ProductState, domain: Domain): ProductS
     scoped.ringCommitments = []
     scoped.ringOff = []
     scoped.restCheckIns = []
+    scoped.sliceRatings = []
     scoped.moneySnapshots = []
     scoped.moneyGoals = []
     scoped.restDays = []
@@ -166,9 +170,9 @@ export function loadProductState(domain: Domain, seedHabits = true): ProductStat
 export function saveProductState(state: ProductState, domain: Domain): void {
   try {
     const scoped = scopeProductState(state, domain)
-    const { ringEvidence, ringCommitments, ringOff, restCheckIns, moneySnapshots, moneyGoals, restDays, restGoals, people, bodyTracker, areaThings, areaChallenges, areaLogs, books, ...common } = scoped
+    const { ringEvidence, ringCommitments, ringOff, restCheckIns, sliceRatings, moneySnapshots, moneyGoals, restDays, restGoals, people, bodyTracker, areaThings, areaChallenges, areaLogs, books, ...common } = scoped
     localStorage.setItem(storageKey(domain), JSON.stringify(domain === 'personal'
-      ? { ...common, ringEvidence, ringCommitments, ringOff, restCheckIns, moneySnapshots, moneyGoals, restDays, restGoals, people, bodyTracker, areaThings, areaChallenges, areaLogs, books }
+      ? { ...common, ringEvidence, ringCommitments, ringOff, restCheckIns, sliceRatings, moneySnapshots, moneyGoals, restDays, restGoals, people, bodyTracker, areaThings, areaChallenges, areaLogs, books }
       : common))
   } catch {
     // The active in-memory state remains usable.

@@ -5,6 +5,7 @@ import { RING_DOMAINS } from '../domain/lifeRing'
 import { moneyReading, savingRate, snapshotDay, standingText } from '../domain/money'
 import { buildWeekReceipt } from '../domain/receipt'
 import { bedClock, restReading } from '../domain/rest'
+import { ratingOf } from '../domain/sliceRating'
 import { cachedJournalDays } from '../journal/days'
 import type { Domain, Task } from '../domain/types'
 import type { ProductState } from '../productState'
@@ -111,6 +112,11 @@ export function buildFacts({ domain, period, today, tasks, product, bumps }: Fac
   // Life areas, most important first: what was promised for 28 days, scaled to the period.
   const days = Math.max(1, Math.round((Date.parse(addDays(lastDay, 1)) - Date.parse(period.start)) / 86_400_000))
   const areas = RING_DOMAINS.filter((area) => !product.ringOff.includes(area))
+  // A percent he gave a slice himself is his word on it, said beside whatever was counted.
+  for (const area of areas) {
+    const rating = ratingOf(product.sliceRatings, area, lastDay)
+    if (rating && rating.on <= lastDay) lines.push(`life area ${area}: he rated it ${rating.percent}% himself on ${shortDay(rating.on)}${rating.due ? ' and has not rated it since' : ''}`)
+  }
   areas.forEach((area, index) => {
     if (area === 'body' && product.bodyTracker) {
       const tracker = product.bodyTracker

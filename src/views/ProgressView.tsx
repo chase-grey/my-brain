@@ -22,6 +22,7 @@ import { AreaDetail, AreaLogSheet, SawSomeoneSheet } from './AreaSlices'
 import { NoteFindsSheet } from './NoteFinds'
 import { LifeWheel, wheelHue } from './LifeWheel'
 import { hasPhoneRest, MoneyDetail, MoneySheet, RestDetail } from './MoneyRest'
+import { SliceHead } from './SliceRating'
 
 type LogKind = 'connection' | 'did' | 'money' | 'rest' | 'notes'
 
@@ -112,7 +113,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   const commitment = [...product.commitments].reverse().find((item) => item.domain === domain)
   const receipt = commitment ? buildWeekReceipt(commitment, product.activities.filter((item) => item.domain === domain), product.dayOverrides) : undefined
   const waiting = product.delegations.filter((item) => item.domain === domain && item.status !== 'delivered')
-  const ring = domain === 'personal' ? buildLifeRing(product.ringEvidence, product.ringCommitments, currentDay, product.ringOff, product.bodyTracker && bodyReading(product.bodyTracker, currentDay), { money: moneyReading(product.moneyGoals, product.moneySnapshots, currentDay), rest: restReading(product.restDays, product.restGoals, currentDay), areas: areaReadings(product, currentDay, { projects: product.projects, activities: product.activities, journalDays }) }) : []
+  const ring = domain === 'personal' ? buildLifeRing(product.ringEvidence, product.ringCommitments, currentDay, product.ringOff, product.bodyTracker && bodyReading(product.bodyTracker, currentDay), { money: moneyReading(product.moneyGoals, product.moneySnapshots, currentDay), rest: restReading(product.restDays, product.restGoals, currentDay), areas: areaReadings(product, currentDay, { projects: product.projects, activities: product.activities, journalDays }), ratings: product.sliceRatings }) : []
   const open = domain === 'personal' ? ring.find((arc) => arc.domain === slice) : undefined
 
   return <>
@@ -134,6 +135,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
       ]} />}
     </header>
 
+    {open && <SliceHead key={`rating-${open.domain}`} arc={open} today={currentDay} onProduct={onProduct} />}
     {open?.domain === 'money' && <MoneyDetail arc={open} product={product} day={currentDay} onProduct={onProduct} readMoney={readMoney} />}
     {open?.domain === 'rest' && hasPhoneRest(product) && <RestDetail arc={open} product={product} day={currentDay} onProduct={onProduct} onCheckIn={() => setLog('rest')} />}
     {open?.area && <AreaDetail key={open.domain} arc={open} product={product} tasks={tasks} today={currentDay} journalDays={journalDays} onProduct={onProduct} onGoals={onGoals} onProject={onProject} />}
@@ -177,12 +179,11 @@ function TrackerDetail({ arc }: { arc: RingArc }) {
   const [listed, setListed] = useState(false)
   const weeks = `${body.weeksMissed} of ${body.weeksJudged}${cost(body.weeksCost)}`
   const goals = `${body.goalsBehind} of ${body.goalsCounted}${cost(body.goalsCost)}`
-  return <Card className="slice-detail" title="last 8 weeks" aside={<span className="count">{Math.round(body.fill * 100)}%</span>}>
-    <p className="slice-stat">{body.streak
-      ? <><strong>{body.streak}</strong> week streak</>
-      : <><strong>{body.weeksJudged - body.weeksMissed} of {body.weeksJudged}</strong> weeks kept</>}</p>
-    <div className="slice-bar" style={{ '--hue': wheelHue[arc.domain] } as React.CSSProperties}><Bar fraction={body.fill} /></div>
+  return <Card className="slice-detail" title="last 8 weeks">
     <ul className="slice-facts">
+      {body.streak
+        ? <li><span>streak</span><small>{body.streak} {body.streak === 1 ? 'week' : 'weeks'}</small></li>
+        : <li><span>weeks kept</span><small>{body.weeksJudged - body.weeksMissed} of {body.weeksJudged}</small></li>}
       <li><span>weeks missed</span><small>{weeks}</small></li>
       {body.goalsCounted > 0 && <li>{body.goals.length
         ? <button className="slice-fact-button" type="button" aria-expanded={listed} onClick={() => setListed(!listed)}><span>goals behind</span><small>{goals}</small></button>
@@ -197,12 +198,11 @@ function SliceDetail({ arc, onGoals }: { arc: RingArc; onGoals: () => void }) {
   if (arc.tracker) return <TrackerDetail arc={arc} />
   const drift = arc.drift === undefined ? undefined : Math.round(arc.drift * 100)
   return <Card className="slice-detail" title="last 28 days">
-    {arc.fill === undefined
+    {(arc.rated ? arc.measured : arc.fill) === undefined
       ? <Empty>{arc.state === 'dormant' ? <>no 28-day target · <button className="link" type="button" onClick={onGoals}>set one</button></> : 'nothing logged yet'}</Empty>
       : <>
-        <p className="slice-stat"><strong>{Math.round(arc.fill * 100)}%</strong> of target</p>
-        <div className="slice-bar" style={{ '--hue': wheelHue[arc.domain] } as React.CSSProperties}><Bar fraction={arc.fill} loud={arc.focus} /></div>
         <ul className="slice-facts">
+          <li><span>of target</span><small>{Math.round((arc.rated ? arc.measured! : arc.fill!) * 100)}%</small></li>
           <li><span>signal</span><small>{stateLabel(arc.state)}</small></li>
           {drift !== undefined && <li><span>vs usual</span><small className={arc.focus ? 'is-loud' : ''}>{drift > 0 ? '+' : ''}{drift}%{arc.focus ? ' · drifting' : ''}</small></li>}
         </ul>

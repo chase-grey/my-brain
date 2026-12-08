@@ -41,7 +41,7 @@ it('reads the body slice from workout-tracker when it has left a summary', () =>
   const bodyTracker = { v: 1 as const, asOf: '2026-11-03', streak: 11, freezes: 4, weeksTracked: 16, weeks, goals: { open: 3, onPace: 3, met: 1, list: [{ title: 'bench 200 lbs', state: 'met' as const }] } }
   const html = renderToStaticMarkup(<ProgressView domain="personal" product={{ ...emptyProductState, bodyTracker }} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />)
   expect(html).toContain('aria-label="body · 100%"')
-  expect(html).toContain('<strong>11</strong> week streak')
+  expect(html).toContain('<span>streak</span><small>11 weeks</small>')
   expect(html).toContain('<span>weeks missed</span><small>0 of 4</small>')
   expect(html).toContain('<span>goals behind</span><small>0 of 4</small>')
   expect(html).toContain('href="/workout-tracker/?tab=progress"')
@@ -57,7 +57,7 @@ it('opens a slice judged by answers on its things, with no 28-day target', () =>
     areaChallenges: [{ id: 'c', area: 'creativity' as const, title: 'songs learned', target: 5, counts: 'logs' as const, startOn: '2026-10-01', taps: 2 }],
   }
   const html = renderToStaticMarkup(<ProgressView domain="personal" product={state} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />)
-  expect(html).toContain('<strong>1 of 1</strong> happy')
+  expect(html).toContain('>1 of 1 happy</span>')
   expect(html).toContain('could be more')
   expect(html).toContain('streak 12')
   expect(html).toContain('2 of 5')
@@ -72,4 +72,27 @@ it('dims a slice whose answer is more than 35 days old and says the check-in is 
   expect(html).toContain('is-stale')
   expect(html).toContain('purpose · 100% · check-in due')
   expect(html).toContain('>due</span>')
+})
+
+it('opens every slice on the same rating card: the percent, its bar and the slider', () => {
+  const state = { ...product, moneyGoals: [{ id: 'g', title: 'saved', kind: 'reach' as const, figure: 'savings' as const, amount: 100, startOn: '2026-10-01', startValue: 0 }], moneySnapshots: [{ on: '2026-11-01', figures: { savings: 50 } }] as never, areaThings: [{ id: 'm', area: 'purpose' as const, title: 'mentoring', happy: 'happy' as const, happyOn: '2026-11-01' }] }
+  for (const slice of ['purpose', 'connection', 'body', 'mind', 'creativity', 'projects', 'money', 'rest']) {
+    vi.stubGlobal('location', { hash: `#progress/${slice}` })
+    const html = renderToStaticMarkup(<ProgressView domain="personal" product={state} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />)
+    expect(html.match(/class="card slice-detail slice-head"/g), slice).toHaveLength(1)
+    expect(html, slice).toContain(`aria-label="my rating · ${slice}"`)
+    // The percent is said once, on that card, and no card under it draws a bar for the slice again.
+    expect(html.match(/class="slice-stat"/g)?.length ?? 0, slice).toBeLessThanOrEqual(1)
+    expect(html.match(/class="slice-bar"/g), slice).toHaveLength(1)
+  }
+})
+
+it('shows the percent he gave a slice in place of what was measured, with a way back', () => {
+  vi.stubGlobal('location', { hash: '#progress/body' })
+  const html = renderToStaticMarkup(<ProgressView domain="personal" product={{ ...product, sliceRatings: [{ domain: 'body', percent: 40, on: '2026-11-03' }] }} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />)
+  expect(html).toContain('aria-label="body · 40%"')
+  expect(html).toContain('<strong>40%</strong>')
+  expect(html).toContain('mine · nov 3')
+  expect(html).toContain('<span>measured</span><small>75%</small>')
+  expect(html).toContain('clear my rating')
 })

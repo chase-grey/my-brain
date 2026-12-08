@@ -2,6 +2,7 @@ import { isCheckArea, type AreaReading, type CheckArea } from './areas'
 import type { BodyReading } from './bodyTracker'
 import type { MoneyReading } from './money'
 import type { RestReading } from './rest'
+import { ratingOf, type RatingReading, type SliceRating } from './sliceRating'
 import type { LifeDomain } from './types'
 
 export type RingEvidence = {
@@ -31,6 +32,9 @@ export type RingArc = {
   area?: AreaReading
   /** An answer is due again: the slice keeps its last fill and dims. */
   stale?: boolean
+  /** His own percent for the slice. While it stands, `fill` is this and `measured` is what the slice would read without it. */
+  rated?: RatingReading
+  measured?: number
 }
 
 // Chase's order, 2026-11-24. Lists read it top to bottom; the wheel runs it clockwise starting at 9 o'clock.
@@ -46,11 +50,19 @@ function median(values: number[]): number | undefined {
 /**
  * Areas in `off` are left out of the ring altogether. With `body`, the body slice is workout-tracker's reading and needs no target;
  * money with goals and rest with phone readings work the same way. With `areas`, the five areas judged by answers
- * read those and never a 28-day target.
+ * read those and never a 28-day target. A slice in `ratings` shows the percent he gave it, whatever was measured.
  */
-export function buildLifeRing(evidence: RingEvidence[], commitments: RingCommitment[], today: string, off: LifeDomain[] = [], body?: BodyReading, more: { money?: MoneyReading; rest?: RestReading; areas?: Record<CheckArea, AreaReading> } = {}): RingArc[] {
+export function buildLifeRing(evidence: RingEvidence[], commitments: RingCommitment[], today: string, off: LifeDomain[] = [], body?: BodyReading, more: { money?: MoneyReading; rest?: RestReading; areas?: Record<CheckArea, AreaReading>; ratings?: SliceRating[] } = {}): RingArc[] {
   const todayMs = new Date(`${today}T00:00:00Z`).getTime()
   return RING_DOMAINS.filter((domain) => !off.includes(domain)).map((domain) => {
+    const arc = measure(domain)
+    const rated = ratingOf(more.ratings ?? [], domain, today)
+    if (!rated) return arc
+    const { stale: _stale, drift: _drift, ...rest } = arc
+    return { ...rest, fill: rated.percent / 100, state: 'ready', focus: false, rated, ...(arc.fill !== undefined ? { measured: arc.fill } : {}), ...(rated.due ? { stale: true } : {}) }
+  })
+
+  function measure(domain: LifeDomain): RingArc {
     if (domain === 'body' && body) {
       const state = body.weeksTracked < 12 ? 'establishing' : body.weeksTracked < 26 ? 'early-signal' : 'ready'
       return { domain, fill: body.fill, state, focus: false, tracker: body }
@@ -82,5 +94,5 @@ export function buildLifeRing(evidence: RingEvidence[], commitments: RingCommitm
     const historical = median(domainEvidence.filter((item) => !recent.includes(item)).map((item) => item.value))
     const drift = historical && historical > 0 ? (fill * commitment - historical) / historical : undefined
     return { domain, fill, drift, state, focus: state !== 'establishing' && drift !== undefined && drift < -0.25 }
-  })
+  }
 }

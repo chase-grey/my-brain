@@ -497,6 +497,10 @@ button.row-main { min-height: 3rem; }
 .review-question small.is-loud { color: var(--text); }
 .review-done { margin-top: auto; }
 
+/* the rating card that opens every slice: the percent, and the slider that sets it by hand */
+.slice-rate { display: flex; flex-direction: column; gap: 0.2rem; padding-top: 0.5rem; }
+.slice-rate input[type="range"] { width: 100%; min-height: 2.75rem; accent-color: var(--hue, var(--accent)); }
+.slice-rate .primary.small { align-self: flex-start; }
 /* money and rest slices, and a drafted text */
 .slice-detail .goals { margin-top: 0.4rem; }
 .slice-detail .actions { padding-top: 0.6rem; }

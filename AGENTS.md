@@ -287,6 +287,16 @@ The week, month and year reviews (`src/review/`) follow these rules. `review.tes
 
 The order is Chase's (2026-11-24): purpose, connection, body, mind, creativity, projects, money, rest. It lives once, in `RING_DOMAINS` in `src/domain/lifeRing.ts`. Lists show it top to bottom, the wheel runs it clockwise with the first slice starting at 9 o'clock (four slices a side, a seam at the top and bottom, never a slice centred there), and reviews read it as importance. Do not reorder it or give any screen its own order without asking.
 
+## rating a slice myself
+
+Chase, 2026-12-08: the slices read too differently from each other, and marking the percent by hand is the light way to do any of them. `sliceRating.test.ts` and `ProgressView.test.tsx` hold these; the rules are in `src/domain/sliceRating.ts`.
+
+- Every slice opens on the same card (`SliceHead` in `src/views/SliceRating.tsx`): the percent the wheel shows, its bar, and a `my rating` slider. The cards under it hold what is particular to the slice and never a second percent or bar for it. A new kind of slice gets the same card first.
+- Any of the eight can be rated by hand, 0 to 100. Nothing else has to be set up for the slice to fill: no target, goal, thing or phone reading.
+- While a rating stands the slice shows it, on the wheel and on the card, whatever was measured. What was measured is still worked out and shown beside it, and `clear my rating` goes back to it.
+- A rating is kept only on `save`, one a slice, with its day. One older than 35 days is due: the slice dims and keeps the number, and the month review asks again.
+- Reviews are told a rating as his own word on the area, beside what was counted. It never replaces a counted number there.
+
 ## slices judged by answers
 
 Chase, 2026-11-25. Purpose, connection, mind, creativity and projects are judged by him, not counted (`src/domain/areas.ts`). `areas.test.ts` holds these.
