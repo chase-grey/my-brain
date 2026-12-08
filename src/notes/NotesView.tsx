@@ -17,7 +17,10 @@ import { findNotes, folderLabel, folderName, folderPath, inJournal, keepUnsaved,
 import { moveNote, offlineNotes, openNotes, removeNote, syncNotes, unreachable, waitingCount, type OfflineVault } from './offline'
 import { tidy, tidyModel, tidyTools, type TidyTool } from './tidy'
 
-type EditableStore = JournalStore & Pick<VaultStore, 'writeNote'>
+type EditableStore = JournalStore & Pick<VaultStore, 'writeNote'> & {
+  /** The note as the vault has it now, never a copy kept on this device. */
+  latestNote?: (path: string) => Promise<{ content: string; sha: string }>
+}
 
 const today = () => new Date().toLocaleDateString('en-CA')
 const missing = (error: unknown) => (error as { status?: number } | undefined)?.status === 404
@@ -111,10 +114,23 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
   const editor = useRef<Editor | undefined>(undefined)
   const cancel = useRef<() => void>(() => {})
   const spot = useRef<number | undefined>(undefined)
+  // Every version of the note this page has read or written, and the words of the newest. A read that comes back
+  // as a version already moved past is an old copy, not someone else's change: merging it in doubles the text.
+  const seen = useRef(new Set<string>())
+  const latest = useRef<{ sha: string; content: string } | undefined>(undefined)
+  const sawVersion = useCallback((sha: string, content: string) => {
+    if (!sha) return
+    seen.current.add(sha)
+    latest.current = { sha, content }
+  }, [])
+  // Where the cursor and the page were, for when the note is drawn again with someone else's part in.
+  const place = useRef<{ from: number; top: number; focused: boolean } | undefined>(undefined)
   const canListen = voiceAllowed(domain) && recognitionSupported()
 
   const show = useCallback((source: string) => {
     text.current = source
+    const current = editor.current
+    if (current && !current.isDestroyed) place.current = { from: current.state.selection.from, top: current.view.dom.closest('.note-scroll')?.scrollTop ?? 0, focused: current.isFocused }
     setShown((current) => ({ source, key: (current?.key ?? 0) + 1, atEnd: false }))
   }, [])
   const tidying = useTidy({ domain, settings, read: () => text.current, show, onProblem: setProblem })
@@ -127,9 +143,13 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
     let wait = saveAfterMs
     const mine = text.current
     try {
-      const theirs = await vault.readNote(path).then(({ content }) => content, (error: unknown) => { if (missing(error)) return ''; throw error })
+      // A save is measured against the vault itself. A copy kept on this device is not an answer: with no vault the words wait.
+      const read = await (vault.latestNote ? vault.latestNote(path) : vault.readNote(path)).catch((error: unknown) => { if (missing(error)) return { content: '', sha: '' }; throw error })
+      const old = Boolean(read.sha && latest.current && read.sha !== latest.current.sha && seen.current.has(read.sha))
+      const theirs = old && latest.current ? latest.current.content : read.content
       const content = mergeNote(base.current, mine, theirs)
-      if (content !== theirs) await vault.writeNote(path, content)
+      if (content !== theirs) sawVersion((await vault.writeNote(path, content)).sha, content)
+      else sawVersion(read.sha, theirs)
       if (newEntry) saveDraft('', domain)
       if (text.current === mine) {
         base.current = content
@@ -157,7 +177,7 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
       busy.current = false
       if (dirty.current && !gone.current) timer.current = setTimeout(() => { void push() }, wait)
     }
-  }, [domain, newEntry, offer, onSaved, path, show, vault])
+  }, [domain, newEntry, offer, onSaved, path, sawVersion, show, vault])
   const pushRef = useRef(push)
   pushRef.current = push
 
@@ -178,8 +198,9 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
   useEffect(() => {
     let live = true
     const kept = loadUnsaved()[path]
-    vault.readNote(path).then(({ content }) => content, (error: unknown) => { if (missing(error)) return ''; throw error }).then((stored) => {
+    vault.readNote(path).catch((error: unknown) => { if (missing(error)) return { content: '', sha: '' }; throw error }).then(({ content: stored, sha }) => {
       if (!live) return
+      sawVersion(sha, stored)
       base.current = stored
       let source = kept ? mergeNote(kept.base, kept.content, stored) : stored
       if (newEntry) {
@@ -194,7 +215,7 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
       changed()
     }).catch((error: unknown) => { if (live) setProblem(unreachable(error) ? 'offline · this note is not on this device yet' : "couldn't open that note") })
     return () => { live = false }
-  }, [changed, domain, newEntry, path, vault])
+  }, [changed, domain, newEntry, path, sawVersion, vault])
 
   // While the note is open it saves itself, and a sync of what is waiting leaves it alone.
   useEffect(() => {
@@ -233,6 +254,8 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
         try {
           current.commands.command(({ tr }) => {
             tr.insertText(words, from, Math.min(from + length, tr.doc.content.size))
+            // what is being said stays in view as it lands
+            tr.scrollIntoView()
             return true
           })
           length = words.length
@@ -351,7 +374,17 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
     {problem && <p className="journal-problem" role="alert">{problem}</p>}
     <div className="chat-history notes-page">
       {shown
-        ? <NoteEditor key={shown.key} source={shown.source} startAtEnd={shown.atEnd} onEditor={(current) => { editor.current = current }} onDone={() => { void push() }} onChange={(markdown) => {
+        ? <NoteEditor key={shown.key} source={shown.source} startAtEnd={shown.atEnd} onEditor={(current) => {
+          editor.current = current
+          // Drawn again with someone else's part in: the cursor and the page go back where they were.
+          const was = place.current
+          place.current = undefined
+          if (!was) return
+          current.commands.setTextSelection(Math.min(was.from, current.state.doc.content.size))
+          if (was.focused) current.commands.focus(undefined, { scrollIntoView: false })
+          const page = current.view.dom.closest('.note-scroll')
+          if (page) page.scrollTop = was.top
+        }} onDone={() => { void push() }} onChange={(markdown) => {
           text.current = markdown
           // The ai's version is only an offer: changing it is not a save until it is kept.
           if (offer.current === undefined) changed()

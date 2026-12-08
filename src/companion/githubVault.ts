@@ -62,6 +62,9 @@ export function vaultConfigured(config: Partial<VaultConfig>): config is VaultCo
 export class GitHubVault implements VaultStore {
   // Every file, not only the notes: a file beside them (the notes' arrangement) needs its sha to be written over.
   private tree?: Promise<VaultNote[]>
+  // The version of each file as GitHub last told it, from a read or a write here. A write names the version it
+  // replaces, and the list of files is too slow a place to learn it: a note saved twice in a row needs the first save's.
+  private readonly versions = new Map<string, string>()
 
   constructor(
     private readonly config: VaultConfig,
@@ -113,17 +116,29 @@ export class GitHubVault implements VaultStore {
 
   async readNote(path: string): Promise<{ content: string; sha: string }> {
     const file = await this.request<ContentsResponse>(`${this.contentsPath(path)}?ref=${encodeURIComponent(this.config.branch)}`, {}, path)
+    this.versions.set(path, file.sha)
     return { content: decodeBase64(file.content), sha: file.sha }
   }
 
   async writeNote(path: string, content: string): Promise<{ sha: string }> {
-    const sha = await this.currentSha(path)
+    const sha = this.versions.get(path) ?? await this.currentSha(path)
     try {
       return await this.put(path, content, sha)
     } catch (error) {
       if (!(error instanceof GitHubError) || (error.status !== 409 && error.status !== 422)) throw error
-      const fresh = await this.currentSha(path, true)
-      return await this.put(path, content, fresh)
+      // The file changed, appeared or went since it was last seen: ask for the version it is at now.
+      return await this.put(path, content, await this.latestSha(path))
+    }
+  }
+
+  /** The file's version straight from GitHub, or nothing when there is no such file. */
+  private async latestSha(path: string): Promise<string | undefined> {
+    this.versions.delete(path)
+    try {
+      return (await this.readNote(path)).sha
+    } catch (error) {
+      if (error instanceof GitHubError && error.status === 404) return undefined
+      throw error
     }
   }
 
@@ -145,6 +160,7 @@ export class GitHubVault implements VaultStore {
       method: 'DELETE',
       body: JSON.stringify({ message: `my brain: delete ${path}`, sha, branch: this.config.branch }),
     })
+    this.versions.delete(path)
     this.invalidate()
   }
 
@@ -160,6 +176,7 @@ export class GitHubVault implements VaultStore {
       body: JSON.stringify({ message: `my brain: update ${path}`, content: encodeBase64(content), branch: this.config.branch, ...(sha ? { sha } : {}) }),
     })
     this.invalidate()
+    this.versions.set(path, response.content.sha)
     return { sha: response.content.sha }
   }
 
@@ -171,6 +188,9 @@ export class GitHubVault implements VaultStore {
 
   private async request<T>(path: string, init: RequestInit = {}, notePath?: string): Promise<T> {
     const response = await this.fetcher(`${this.baseUrl}/repos/${this.config.repo}${path}`, {
+      // GitHub lets a browser keep a read for a minute. A note read back inside that minute would be the copy from
+      // before the last save, so nothing is ever taken from the browser's cache.
+      cache: 'no-store',
       ...init,
       headers: {
         Authorization: `Bearer ${this.config.token}`,

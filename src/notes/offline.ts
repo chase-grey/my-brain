@@ -139,6 +139,19 @@ export class OfflineVault implements VaultStore {
     }
   }
 
+  /**
+   * The note as the vault has it now, never this device's copy. A save is measured against this: a copy from the
+   * device standing in for the vault reads as someone else's change, and the two are merged into doubled text.
+   */
+  async latestNote(path: string): Promise<{ content: string; sha: string }> {
+    // A note renamed or moved here and not yet in the vault has no file there to ask for.
+    if (loadOps().some((op) => op.kind === 'move' && op.to === path)) return await this.readNote(path)
+    const value = await within(this.remote.readNote(path), this.sendMs)
+    this.offline = false
+    await this.mirror.put({ path, content: value.content, sha: value.sha }).catch(() => {})
+    return value
+  }
+
   async writeNote(path: string, content: string): Promise<{ sha: string }> {
     const result = await within(this.remote.writeNote(path, content), this.sendMs)
     await this.keep(path, content, result.sha).catch(() => {})

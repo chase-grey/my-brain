@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import { noteExtensions } from './noteExtensions'
 import { loadNote } from './noteSource'
@@ -101,16 +101,26 @@ function Toolbar({ editor, onDone }: { editor: Editor; onDone?: () => void }) {
 
 export function NoteEditor({ source, startAtEnd, onChange, onDone, onOpenNote, onEditor }: NoteEditorProps) {
   const [note] = useState(() => loadNote(source))
+  // A note that ends on a heading (a journal entry just started) gets a line under it to write on, and the cursor
+  // starts there. The line is part of the page from the start, not added after: added after, the cursor stayed in
+  // the heading and the words became part of the time. It is not an edit: an empty line is never saved.
+  const [content] = useState(() => {
+    const blocks = note.doc.content ?? []
+    return startAtEnd && blocks[blocks.length - 1]?.type !== 'paragraph' ? { ...note.doc, content: [...blocks, { type: 'paragraph' }] } : note.doc
+  })
   // the editor is created once, so its handlers read the latest callbacks through a ref
   const callbacks = useRef({ onChange, onOpenNote, onEditor })
   callbacks.current = { onChange, onOpenNote, onEditor }
 
   const editor = useEditor({
     extensions: noteExtensions,
-    content: note.doc,
+    content,
     autofocus: startAtEnd ? 'end' : false,
     editorProps: {
       attributes: { class: 'note-body', 'aria-label': 'note' },
+      // the line being typed is kept clear of the edges of the page, not flush against the formatting bar
+      scrollThreshold: 28,
+      scrollMargin: 28,
       handleClick: (_view, _pos, event) => {
         const link = (event.target as HTMLElement | null)?.closest?.('a')
         if (!link) return false
@@ -122,18 +132,31 @@ export function NoteEditor({ source, startAtEnd, onChange, onDone, onOpenNote, o
       },
     },
     onCreate: ({ editor: current }) => {
-      // A note that ends on a heading (a journal entry just started) gets a line under it to write on. It is not an edit: an empty line is never saved.
-      if (startAtEnd && current.state.doc.lastChild?.type.name !== 'paragraph') {
-        current.chain().setMeta('preventUpdate', true).insertContentAt(current.state.doc.content.size, { type: 'paragraph' }).focus('end').run()
-      }
       callbacks.current.onEditor?.(current)
     },
     onUpdate: ({ editor: current }) => callbacks.current.onChange(note.save(current.getJSON())),
   })
 
+  // The page gets shorter when the keyboard opens or the formatting bar comes up. The line being typed is brought
+  // back into what is left; without this it ends up under the keyboard until the next key is pressed.
+  const scroller = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const page = scroller.current
+    if (!page || !editor || typeof ResizeObserver === 'undefined') return
+    let height = page.clientHeight
+    const observer = new ResizeObserver(() => {
+      const now = page.clientHeight
+      if (now < height && editor.isFocused) editor.commands.scrollIntoView()
+      height = now
+    })
+    observer.observe(page)
+    return () => observer.disconnect()
+  }, [editor])
+
   if (!editor) return null
+  // The bar is not part of what scrolls: it sits under the page, on the keyboard when there is one.
   return <div className="note-editor">
-    <EditorContent editor={editor} />
+    <div className="note-scroll" ref={scroller}><EditorContent editor={editor} /></div>
     <Toolbar editor={editor} onDone={onDone} />
   </div>
 }

@@ -34,6 +34,19 @@ beforeEach(() => {
   openNotes.clear()
 })
 
+// A save merges my words with what the vault holds. This device's copy standing in for the vault reads as
+// someone else's change, and the merge doubles the text (Chase, 2026-12-08).
+it('measures a save against the vault itself, never against the copy on the device', async () => {
+  const { vault, files, state } = fakeVault({ 'notes/songs.md': 'la' })
+  await vault.readNote('notes/songs.md')
+  files.set('notes/songs.md', 'la la')
+  await expect(vault.latestNote('notes/songs.md')).resolves.toMatchObject({ content: 'la la' })
+  state.down = true
+  // an open note still reads from the device, a save does not
+  await expect(vault.readNote('notes/songs.md')).resolves.toMatchObject({ content: 'la la' })
+  await expect(vault.latestNote('notes/songs.md')).rejects.toSatisfy(unreachable)
+})
+
 it('keeps a copy of every note under notes on the device, and nothing from outside it', async () => {
   const { vault } = fakeVault({ 'notes/songs.md': 'la', 'notes/journal/2026/2026-11-25.md': 'day', 'memory/MEMORY.md': 'private' })
   await vault.listNotes()

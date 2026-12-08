@@ -1,6 +1,7 @@
 import type { Attachment } from '../companion/attachments'
 import type { VaultNote } from '../companion/githubVault'
 import { dayLabel, journalDay, journalFolder } from '../journal/journal'
+import { align } from './align'
 
 // The notes screen: what is in the vault's `notes/` folder, with the journal as a folder inside it and a folder
 // for each year inside that. Everything here is worked out from file paths; a note is only opened when it is tapped.
@@ -77,19 +78,35 @@ export function noteAttachment(path: string, content: string): Attachment {
 
 /**
  * My text and someone else's (the ai, the pc) for the same note, both started from `base`. Nothing either side
- * wrote is dropped and nothing is asked: the lines both sides left alone at the top and bottom are kept once, and
- * where both changed the middle, mine goes first and theirs after it.
+ * wrote is dropped and nothing is asked. The lines neither side touched hold the note together; between them, a
+ * stretch only one side changed is taken from that side, and a stretch both changed keeps mine first and theirs
+ * after it. A line the other side left alone is never written a second time.
  */
 export function mergeNote(base: string, mine: string, theirs: string): string {
   if (theirs === base || theirs === mine) return mine
   if (mine === base) return theirs
   const [b, m, t] = [base, mine, theirs].map((text) => text.replace(/\r\n/g, '\n').split('\n'))
-  let top = 0
-  while (top < b.length && top < m.length && top < t.length && b[top] === m[top] && b[top] === t[top]) top += 1
-  let end = 0
-  while (end < b.length - top && end < m.length - top && end < t.length - top && b[b.length - 1 - end] === m[m.length - 1 - end] && b[b.length - 1 - end] === t[t.length - 1 - end]) end += 1
-  const middle = (lines: string[]) => lines.slice(top, lines.length - end)
-  const [baseMid, mineMid, theirsMid] = [middle(b), middle(m), middle(t)]
+  const inMine = align(b, m)
+  const inTheirs = align(b, t)
+  const out: string[] = []
+  let [baseAt, mineAt, theirsAt] = [0, 0, 0]
+  const stretch = (baseEnd: number, mineEnd: number, theirsEnd: number) => {
+    out.push(...mergeStretch(b.slice(baseAt, baseEnd), m.slice(mineAt, mineEnd), t.slice(theirsAt, theirsEnd)))
+  }
+  b.forEach((line, index) => {
+    if (inMine[index] < 0 || inTheirs[index] < 0) return
+    stretch(index, inMine[index], inTheirs[index])
+    out.push(line)
+    baseAt = index + 1
+    mineAt = inMine[index] + 1
+    theirsAt = inTheirs[index] + 1
+  })
+  stretch(b.length, m.length, t.length)
+  return out.join('\n')
+}
+
+/** The lines between two that neither side touched. */
+function mergeStretch(baseMid: string[], mineMid: string[], theirsMid: string[]): string[] {
   const same = (x: string[], y: string[]) => x.length === y.length && x.every((line, index) => line === y[index])
   const blanksAtEnd = (lines: string[]) => {
     let count = 0
@@ -100,12 +117,13 @@ export function mergeNote(base: string, mine: string, theirs: string): string {
     const start = lines.findIndex((line) => line.trim())
     return start < 0 ? [] : lines.slice(start, lines.length - blanksAtEnd(lines))
   }
+  if (same(mineMid, baseMid)) return theirsMid
+  if (same(theirsMid, baseMid) || same(mineMid, theirsMid)) return mineMid
+  if (!words(mineMid).length) return theirsMid
+  if (!words(theirsMid).length) return mineMid
+  // Both changed it: all of mine, a blank line, all of theirs.
   const mineEnd = mineMid.length - blanksAtEnd(mineMid)
-  const merged = same(mineMid, baseMid) || !words(mineMid).length ? theirsMid
-    : same(theirsMid, baseMid) || same(mineMid, theirsMid) || !words(theirsMid).length ? mineMid
-    // Both changed it: all of mine, a blank line, all of theirs.
-    : [...mineMid.slice(0, mineEnd), '', ...words(theirsMid), ...mineMid.slice(mineEnd)]
-  return [...b.slice(0, top), ...merged, ...b.slice(b.length - end)].join('\n')
+  return [...mineMid.slice(0, mineEnd), '', ...words(theirsMid), ...mineMid.slice(mineEnd)]
 }
 
 /** A note changed here and not yet in the vault, with the text the change started from. Kept on the device so nothing typed or said is lost. */

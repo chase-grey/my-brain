@@ -164,6 +164,19 @@ Chase, 2026-11-25. `notes.test.ts` and `journal.test.ts` hold these. Notes is un
 - A work dump is spoken on the phone into the Transcribe app, which writes it down on the phone itself. A recording titled `journal` (alone, or followed by a dash, colon or number) sent with `send transcript` is added by the bridge to that day's work journal under the time it was recorded, words only, instead of to the meeting transcripts (`work/bridge/transcript-inbox.ps1`). This is the only way speech reaches the work journal.
 - A note reaches the chat only when Chase adds it to a message by hand, as an attachment: `add to chat` in the note's menu, or `add journal entry` in the chat menu.
 
+## typing in a note
+
+Chase, 2026-12-08, after the formatting bar floated, the line being typed went out of view, saves kept failing and text came out twice. `githubVault.test.ts`, `notes.test.ts` and `offline.test.ts` hold the saving rules. `.scratch/pw/notes-bugs.mjs` types into a note in headless Chrome at phone size, over a stand-in GitHub that caches reads the way the real one does, and checks every line here; run it after a change to the editor, the save or the notes layout.
+
+- The formatting bar is not part of what scrolls. The words scroll in `.note-scroll` and the bar sits under them: on the keyboard when it is open, on the tab bar when it is not, with nothing showing between.
+- On the phone the notes screen fills from the top bar down to the tab bar or the keyboard by layout, not by a height worked out from a fixed number.
+- The line being typed or spoken stays in view above the bar, also at the moment the keyboard opens or the bar comes up.
+- A read of the vault is never taken from the browser's cache: GitHub lets a browser keep one for a minute, which is long enough to hand back the note from before the last save. A write names the version of the file from the last read or write of it, never from the list of files.
+- A save is measured against the vault itself (`latestNote`), never against the copy kept on the device, and an answer that is a version the page has already moved past is an old copy, not someone else's change. Merging either one in is what doubled the text.
+- A merge never writes a line twice that the other side left alone (`mergeNote`): only a stretch both sides changed is kept twice, mine then theirs.
+- A save never moves the cursor or the page. When someone else's part is brought in, both go back where they were.
+- A new journal entry's writing line is on the page from the start, so the cursor starts under the time and the words never become part of the heading.
+
 ## arranging notes
 
 Chase, 2026-11-25. `arrange.test.ts` holds these; the rules are in `src/notes/arrange.ts` and the list is `NotesList.tsx`.

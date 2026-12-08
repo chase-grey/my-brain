@@ -31,13 +31,62 @@ describe('github vault', () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(json(tree))
       .mockResolvedValueOnce(json({ message: 'sha does not match' }, 409))
-      .mockResolvedValueOnce(json({ tree: [{ path: '70 Goals/Run.md', type: 'blob', sha: 'fresh' }] }))
+      .mockResolvedValueOnce(json({ content: encodeBase64('theirs'), sha: 'fresh', encoding: 'base64' }))
       .mockResolvedValueOnce(json({ content: { sha: 'new' } }))
     const vault = new GitHubVault(config, fetcher)
     await expect(vault.writeNote('70 Goals/Run.md', 'body')).resolves.toEqual({ sha: 'new' })
     const bodies = putBodies(fetcher)
     expect(bodies.map((body) => body.sha)).toEqual(['aaa', 'fresh'])
     expect(bodies[0]).toMatchObject({ branch: 'main', content: encodeBase64('body') })
+    // the version is asked of the file itself, not of the list of files
+    expect(fetcher.mock.calls[2][0]).toBe('https://api.github.com/repos/chase-grey/homebase/contents/70%20Goals/Run.md?ref=main')
+  })
+
+  // Chase, 2026-12-08: "I keep seeing an error that it isn't saving my note properly". GitHub lets a browser keep a
+  // read for a minute, so the second save of a note took its version from a list a minute old and was refused.
+  it('saves a note twice in a row: the second save names the version the first one made', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json(tree))
+      .mockResolvedValueOnce(json({ content: { sha: 'second' } }))
+      .mockResolvedValueOnce(json({ content: { sha: 'third' } }))
+    const vault = new GitHubVault(config, fetcher)
+    await vault.writeNote('70 Goals/Run.md', 'one')
+    await vault.writeNote('70 Goals/Run.md', 'two')
+    expect(putBodies(fetcher).map((body) => body.sha)).toEqual(['aaa', 'second'])
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
+  it('saves a note that was just made: the second save does not ask the list whether it exists', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json(tree))
+      .mockResolvedValueOnce(json({ content: { sha: 'made' } }))
+      .mockResolvedValueOnce(json({ content: { sha: 'next' } }))
+    const vault = new GitHubVault(config, fetcher)
+    await vault.writeNote('notes/new.md', 'one')
+    await vault.writeNote('notes/new.md', 'two')
+    expect(putBodies(fetcher).map((body) => body.sha)).toEqual([undefined, 'made'])
+  })
+
+  it('writes over the version it last read', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json({ content: encodeBase64('now'), sha: 'read', encoding: 'base64' }))
+      .mockResolvedValueOnce(json({ content: { sha: 'new' } }))
+    const vault = new GitHubVault(config, fetcher)
+    await vault.readNote('70 Goals/Run.md')
+    await vault.writeNote('70 Goals/Run.md', 'body')
+    expect(putBodies(fetcher)[0].sha).toBe('read')
+  })
+
+  it('never takes an answer from the browser cache', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json(tree))
+      .mockResolvedValueOnce(json({ content: encodeBase64('now'), sha: 'read', encoding: 'base64' }))
+      .mockResolvedValueOnce(json({ content: { sha: 'new' } }))
+    const vault = new GitHubVault(config, fetcher)
+    await vault.listNotes()
+    await vault.readNote('70 Goals/Run.md')
+    await vault.writeNote('70 Goals/Run.md', 'body')
+    expect(fetcher.mock.calls.map(([, init]) => (init as RequestInit).cache)).toEqual(['no-store', 'no-store', 'no-store'])
   })
 
   it('creates missing notes without a sha and appends to existing ones', async () => {

@@ -72,6 +72,19 @@ it('never loses either side when the same note changed in two places, and never 
   expect(mergeNote(base, 'milk\neggs\ntea\n', '')).toContain('tea')
 })
 
+// Chase, 2026-12-08: "it was doubling up the text i was writing at times".
+it('never writes a line twice that the other side left alone', () => {
+  // I am typing on a line while the pc adds one further down
+  expect(mergeNote('water the fern.\n', 'water the fern. and the ivy.\n', 'water the fern.\n\nfrom the pc.\n')).toBe('water the fern. and the ivy.\n\nfrom the pc.\n')
+  // I add at the end while the ai fixes a line at the top
+  expect(mergeNote('teh plan\n\none\n', 'teh plan\n\none\n\ntwo\n', 'the plan\n\none\n')).toBe('the plan\n\none\n\ntwo\n')
+  // changes in two different paragraphs of a long note both land, once
+  const para = (words: string[]) => words.join('\n\n') + '\n'
+  expect(mergeNote(para(['a', 'b', 'c', 'd']), para(['a', 'b mine', 'c', 'd']), para(['a', 'b', 'c', 'd theirs']))).toBe(para(['a', 'b mine', 'c', 'd theirs']))
+  // the other side took a paragraph out that I did not touch, while I wrote elsewhere
+  expect(mergeNote(para(['a', 'b', 'c']), para(['a', 'b', 'c', 'mine']), para(['a', 'c']))).toBe(para(['a', 'c', 'mine']))
+})
+
 it('keeps a note changed here on the device until the vault has it', () => {
   const data = new Map<string, string>()
   const store = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value) }, removeItem: (key: string) => { data.delete(key) } }
