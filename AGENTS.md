@@ -143,6 +143,17 @@ Chase, 2026-11-25. `speech.test.ts`, `stopPhrase.test.ts`, `context.test.ts` and
 - Work is typed only (Chase, 2026-11-25): the recognizers send audio to Microsoft or Google, so the work chat and the work journal have no mic and read nothing aloud (`voiceAllowed` in `src/voice/speech.ts`). Do not add a speech path for work that leaves the device.
 - A thread opened about an email (handed over from my-mail) always carries on, until a new chat is started.
 
+## work chat on the phone
+
+Chase, 2026-12-08. `phoneRelay.test.ts` and `signInReturn.test.ts` hold these; the whole of it is in `docs/phone-chat.md`.
+
+- Away from the work pc the work chat goes by work OneDrive, the road he chose: each message is a file in the app's own folder there (`relay/in`), the bridge answers it with the same Claude Code as the chat at the desk, and the answer comes back beside it (`relay/out`). Work words still go nowhere else: never the personal key, Jev or the personal account, and never a model on the phone.
+- Nothing waits on the answer. A message shows `waiting for the work pc`, more can be typed behind it, and each answer lands under the message it answers. One with no answer after a week stops waiting and says so.
+- A message that opens with `journal` is a brain dump: it goes to that day's work journal under its time and is not sent to claude, as a Transcribe recording titled `journal` does.
+- A phone thread is a Claude Code session on the pc. `past chats` at the desk lists the phone's threads and carries one on.
+- The work sign-in is a registration of its own (`VITE_WORK_MICROSOFT_CLIENT_ID`, `src/data/workMicrosoftAuth.ts`), asked for the app's folder on OneDrive and nothing else. Do not add a scope to it, and do not read or write outside `relay/` with it. Its answer from microsoft is kept apart from the personal sign-in's (`keptSignInResponse('work')`), and the app opens in work when it comes back from one.
+- The relay carries words only. The files leave OneDrive after a week, on the bridge's side.
+
 ## the personal chat's budget and mail
 
 The personal chat runs on the work pc's Claude Code when the bridge is there and on the personal key when it is not (`src/companion/bridgeModel.ts`). Only the model moves: the bridge's `/chat/model` runs Claude Code with no tools, no vault and nothing kept, and every personal tool still runs in the browser. Do not send a personal conversation through `/chat` (the work chat, which has the vault and work tools), do not give `/chat/model` tools or a working folder, and do not look for the bridge on a device that has never reached one. Claude Code on the bridge takes text only, so a message with a photo or pdf goes to the personal key when there is one.

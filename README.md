@@ -98,7 +98,8 @@ browser's local storage, and ride to your other devices in `settings.json` in yo
 from the Hivemind vault leaves the machine except through that sanctioned session. Run
 `npm run bridge`; it serves `/chat` with the vault folder as the working directory, so the
 vault's CLAUDE.md and skills apply. Outlook does not need to be running for chat. On the phone
-the work chat shows `only on the work pc`.
+the work chat goes by work OneDrive and the bridge answers it later (`docs/phone-chat.md`); in a
+build with no work sign-in it shows `only on the work pc`.
 
 A work thread is a Claude Code session in the vault folder, so `open in session runner` on the
 chat starts a Session Runner terminal there that resumes it (`claude --resume`). The bridge

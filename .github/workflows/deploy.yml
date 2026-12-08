@@ -41,6 +41,8 @@ jobs:
           # Optional repo secret for the Microsoft To Do sign-in. Can also be left
           # unset; the app still works without it.
           VITE_MICROSOFT_CLIENT_ID: ${{ secrets.VITE_MICROSOFT_CLIENT_ID }}
+          VITE_WORK_MICROSOFT_CLIENT_ID: ${{ secrets.VITE_WORK_MICROSOFT_CLIENT_ID }}
+          VITE_WORK_MICROSOFT_TENANT: ${{ secrets.VITE_WORK_MICROSOFT_TENANT }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

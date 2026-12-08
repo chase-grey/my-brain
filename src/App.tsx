@@ -13,6 +13,7 @@ import { mergeWorkTasks } from './data/workTaskSync'
 import { demoProviderTasks, demoTaskMetadata } from './demoData'
 import { useFitColumns } from './fitColumns'
 import { besideThisApp } from './site'
+import { signInSpace } from './signInReturn'
 import { splitRail, useRailSlots } from './rail'
 import { buildNowPlan, isDoneToday, thisWeekCommitments, todayCommitments } from './domain/personalNow'
 import { doneToday } from './domain/doneToday'
@@ -208,7 +209,8 @@ function initialAccount(): DeviceAccount {
 
 export default function App() {
   const [account, setAccount] = useState(initialAccount)
-  const [domain, setDomain] = useState<Domain>('personal')
+  // Personal, except when the page is coming back from connecting work onedrive: that was started on a work screen.
+  const [domain, setDomain] = useState<Domain>(signInSpace)
   useKeyboardInset()
   const [landing, setLanding] = useState(() => openedFromSetupLink && landsOnInstall())
   const [kickoff, setKickoff] = useState<string>()

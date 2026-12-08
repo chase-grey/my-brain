@@ -38,6 +38,8 @@ jobs:
       - run: npm run build:android
         env:
           VITE_MICROSOFT_CLIENT_ID: ${{ secrets.VITE_MICROSOFT_CLIENT_ID }}
+          VITE_WORK_MICROSOFT_CLIENT_ID: ${{ secrets.VITE_WORK_MICROSOFT_CLIENT_ID }}
+          VITE_WORK_MICROSOFT_TENANT: ${{ secrets.VITE_WORK_MICROSOFT_TENANT }}
       # The installed app takes a new web part on its own, and asks for the apk only when the native part changed.
       # This fingerprint is how it tells: the android folder, the shell's config, and the capacitor packages that were installed.
       - name: Fingerprint the native part

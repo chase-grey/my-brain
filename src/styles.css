@@ -186,6 +186,7 @@ button.row-main { min-height: 3rem; }
 .md code { font-size: 0.9em; }
 .md a { color: var(--accent); }
 .turn.is-pending { color: var(--muted); }
+.turn.is-waiting { color: var(--muted); }
 .turn p { margin: 0; }
 .turn p + p { margin-top: 0.5rem; }
 /* actions the companion took or wants to take */

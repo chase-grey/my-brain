@@ -1,0 +1,62 @@
+# work chat on the phone
+
+Chase, 2026-12-08: chat to the work ai and brain dump from the phone, and have the notes and requests
+brought over to the work pc. A different chat from the one at the desk is fine.
+
+## the road
+
+The phone cannot reach the bridge, and work words may go only to Claude Code on the work pc. So the
+phone's work chat does not talk to a model at all. It leaves each message as a file on **work
+OneDrive**, the same company road Transcribe's `send transcript` uses, and the bridge answers it.
+
+```
+phone work chat ──► work OneDrive  Apps/my brain work/relay/in/<time>_<id>.json
+                                        │  (OneDrive sync)
+                    work pc bridge ◄────┘  answers with the same Claude Code as the chat at the desk
+                                        │
+phone work chat ◄── work OneDrive  Apps/my brain work/relay/out/<same name>
+```
+
+- The answer comes when the pc gets to it: a minute or three with the pc on and the bridge running,
+  the next morning otherwise. Nothing on the phone waits on it. A message shows `waiting for the
+  work pc`, more can be typed behind it, and answers land under the message they answer.
+- A thread on the phone is one Claude Code session on the pc, with the vault and the work tools.
+  What is asked is done there.
+- **Brought over.** `past chats` at the desk lists the phone's threads with the ones typed there, and
+  opening one carries on the same session. `open in session runner` works on it too.
+- **Brain dumps.** A message that opens with `journal` (alone on its line, or then a dash, colon,
+  comma or full stop) is added to that day's work journal under the time it was typed, and is not
+  sent to claude. It is the rule a Transcribe recording titled `journal` already follows.
+- Typed only, as all of work is. Files are not carried; a task or note added to a message goes as
+  its text.
+- Leaving: a message and its answer are deleted from OneDrive a week after they were written. A
+  message with no answer after a week stops waiting and says so. The pc keeps the newest 50 phone
+  threads, 40 turns each; deleting one in `past chats` at the desk takes it off that list.
+
+## the sign-in
+
+The phone needs to write to work OneDrive. That is a second app registration, apart from `my brain`
+(which takes personal accounts only), asked for one permission: `Files.ReadWrite.AppFolder`, the
+app's own folder and nothing else. No mail, calendar, tasks or other files.
+
+- `VITE_WORK_MICROSOFT_CLIENT_ID` is its id. A build without it shows `only on the work pc`, as
+  before.
+- `VITE_WORK_MICROSOFT_TENANT` is left out for a registration that takes any work account, and
+  names the directory for one made inside Epic's own.
+- OneDrive names the app's folder after the registration, and the bridge looks in
+  `OneDrive - Epic\Apps\my brain work\relay`. A registration under another name needs
+  `-PhoneRelayPath` on the bridge.
+- `GET /chat/status` says whether the bridge has found the folder (`phone.found`).
+
+Whether Epic lets this registration be consented to is not known until it is tried. To Do was
+refused in 2026-11. If it is refused, everything here stands but the phone's side of the road, which
+would need another way onto work OneDrive.
+
+## where it lives
+
+- `src/companion/phoneRelay.ts`: the files, waiting, collecting answers. `phoneRelay.test.ts`.
+- `src/data/workMicrosoftAuth.ts`: the work sign-in. `signInReturn.ts` keeps its answer apart from
+  the personal one.
+- `ChatView.tsx`: with no bridge and work OneDrive connected, the work chat sends through the relay.
+- `work/bridge/phone-relay.ps1`: answering, the journal rule, the thread ledger
+  (`%LOCALAPPDATA%\my-brain\phone-threads.json`). `GET /chat/phone`, `DELETE /chat/phone/{id}`.

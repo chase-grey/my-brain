@@ -23,6 +23,10 @@ import { BridgeModelClient, bridgeModelReady, bridgeReachedBefore, rememberBridg
 import { CompanionError, createAnthropicCompanion, createBridgeCompanion, type AssistantReply, type Companion, type PendingApprovals, type Undo } from './companion'
 import { buildSystemPrompt, pastePrompt } from './companionPrompt'
 import { continuesThread } from './context'
+import { newId } from '../format'
+import { configuredWorkClientId, workMicrosoftAuth, type WorkMicrosoftAuth } from '../data/workMicrosoftAuth'
+import { fileText } from './attachments'
+import { collectReplies, phonePromptLine, postRelay, withPhoneChats, withReply } from './phoneRelay'
 import { attachMail, type MailReader } from './mailTools'
 import { memoryFolders } from './memory'
 import { clearHistory, conversationTitle, conversationUpdatedAt, deleteConversation, loadHistory, newConversation, saveConversation, type CompanionConversation, type CompanionTurn } from './companionStore'
@@ -36,6 +40,10 @@ import { routeWithJev } from './route'
 type BridgeState = 'checking' | 'ready' | 'offline'
 /** The personal chat on the work pc's Claude Code: being looked for, in use, or not here. */
 type Borrow = 'checking' | 'ready' | 'off'
+/** The work chat away from the work pc, through work onedrive: not in this build, being looked for, waiting on a sign-in, or there. */
+type Away = 'off' | 'checking' | 'connect' | 'ready'
+/** How often an open chat looks for the work pc's answers. */
+const relayPollMs = 8000
 
 // Keys and tokens never contain whitespace; pasting on a phone often adds some.
 function compact(value: string): string {
@@ -192,6 +200,10 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   // On a device that has reached the work bridge before, the personal chat asks it first and spends the personal key only when it is away.
   const [borrow, setBorrow] = useState<Borrow>(() => domain === 'personal' && settings.aiMode !== 'off' && bridgeReachedBefore() ? 'checking' : 'off')
   const [openingMail, setOpeningMail] = useState(false)
+  const workClientId = domain === 'work' ? configuredWorkClientId() : undefined
+  const [away, setAway] = useState<Away>(workClientId ? 'checking' : 'off')
+  const [workAuth, setWorkAuth] = useState<WorkMicrosoftAuth>()
+  const [connectFailed, setConnectFailed] = useState(false)
   const mailRef = useRef(mail)
   mailRef.current = mail
   const conversationRef = useRef(conversation)
@@ -275,6 +287,64 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       .catch(() => { if (!cancelled) setBridge('offline') })
     return () => { cancelled = true }
   }, [domain])
+
+  // With no work pc to reach, the work chat goes through work onedrive once that is connected.
+  useEffect(() => {
+    if (!workClientId) return
+    let cancelled = false
+    workMicrosoftAuth(workClientId).then((auth) => {
+      if (cancelled) return
+      setWorkAuth(auth)
+      setAway(auth.account() ? 'ready' : 'connect')
+    }, () => { if (!cancelled) setAway('connect') })
+    return () => { cancelled = true }
+  }, [workClientId])
+  const relayFiles = useMemo(() => away === 'ready' && workAuth ? workAuth.files() : undefined, [away, workAuth])
+  const viaRelay = domain === 'work' && bridge === 'offline' && Boolean(relayFiles)
+
+  async function connectWork() {
+    if (!workClientId) return
+    setConnectFailed(false)
+    try {
+      const auth = workAuth ?? await workMicrosoftAuth(workClientId)
+      await auth.signIn()
+      setWorkAuth(auth)
+      setAway('ready')
+    } catch {
+      setConnectFailed(true)
+    }
+  }
+
+  // The work pc answers when it gets to it. While the chat is open and something is waiting, it looks for the answers.
+  useEffect(() => {
+    if (!viaRelay || !relayFiles) return
+    let busy = false
+    const look = async () => {
+      if (busy || document.hidden || !loadHistory(domain).some((item) => item.waiting?.length)) return
+      busy = true
+      try {
+        await collectReplies(relayFiles, domain, (changed) => {
+          if (changed.id !== conversationRef.current.id) return
+          conversationRef.current = changed
+          setConversation(changed)
+        })
+      } catch (error) {
+        noteDevice('chat', 'relay read failed', { kind: errorLine(error) }, true)
+        // A sign-in that has run out is asked for again, rather than waiting on answers that cannot be read.
+        if (error instanceof Error && error.name === 'InteractionRequiredAuthError') setAway('connect')
+      } finally {
+        busy = false
+      }
+    }
+    void look()
+    const timer = window.setInterval(() => { void look() }, relayPollMs)
+    const seen = () => { void look() }
+    document.addEventListener('visibilitychange', seen)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', seen)
+    }
+  }, [viaRelay, relayFiles, domain])
 
   // Spoken words land in the message box as they are heard, after whatever was already typed there.
   const composerRef = useRef<{ getState(): { text: string }; setText(text: string): void } | undefined>(undefined)
@@ -411,8 +481,40 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     void sendText(text)
   }
 
+  // Away from the work pc: the message is left on work onedrive for the pc to answer, and nothing waits on the answer.
+  async function sendAway(text: string, attachments: Attachment[]) {
+    if (!relayFiles) return
+    // Only words can be carried: a text file goes in the message itself, as it does on the pc.
+    const words = [...attachments.filter((item) => item.kind === 'text' && item.data !== undefined).map(fileText), text].filter(Boolean).join('\n\n')
+    if (!words) return
+    attachedRef.current = []
+    setAttached([])
+    const pinned = pinnedRef.current
+    pinnedRef.current = false
+    const before = conversationRef.current
+    const base = continuesThread({ turns: before.turns, pinned, now: Date.now() }) ? before : newConversation()
+    const waiting = { id: newId('relay'), at: new Date().toISOString() }
+    const kept = attachments.filter((item) => item.kind === 'text')
+    const turn: CompanionTurn = { role: 'user', text, at: waiting.at, relayId: waiting.id, ...(kept.length ? { attachments: kept } : {}) }
+    const next: CompanionConversation = { ...base, turns: [...base.turns, turn], waiting: [...(base.waiting ?? []), waiting] }
+    update(next)
+    try {
+      const systemPrompt = `${buildSystemPrompt({ domain, summary: summaryRef.current, vaultAvailable: true, userName })}\n\n${phonePromptLine}`
+      await postRelay(relayFiles, { ...waiting, thread: next.id, text: words, systemPrompt, model: modelShortName(model), effort: settings.chatEffort })
+    } catch (error) {
+      noteDevice('chat', 'relay send failed', { kind: errorLine(error) }, true)
+      const failed: CompanionTurn = { role: 'assistant', text: "couldn't send", at: new Date().toISOString(), error: true }
+      // Put on the thread it was typed in, wherever the screen has gone since.
+      const current = conversationRef.current.id === next.id ? conversationRef.current : loadHistory(domain).find((item) => item.id === next.id) ?? next
+      if (conversationRef.current.id === next.id) update(withReply(current, waiting, failed))
+      else saveConversation(domain, withReply(current, waiting, failed))
+      if (error instanceof Error && error.name === 'InteractionRequiredAuthError') setAway('connect')
+    }
+  }
+
   async function sendText(text: string) {
     const attachments = attachedRef.current
+    if (viaRelay) return await sendAway(text, attachments)
     if ((!text && !attachments.length) || sending || !companion) return
     attachedRef.current = []
     setAttached([])
@@ -519,8 +621,16 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     pinnedRef.current = true
   }
 
+  function openHistory() {
+    setHistory(loadHistory(domain))
+    // On the work pc, the threads typed on the phone are listed with the ones typed here.
+    if (domain !== 'work' || bridge !== 'ready') return
+    new BridgeCompanionClient().phoneChats().then((chats) => setHistory((current) => current && withPhoneChats(current, chats)), () => {})
+  }
+
   function remove(id: string) {
     deleteConversation(domain, id)
+    if (domain === 'work' && bridge === 'ready') void new BridgeCompanionClient().forgetPhoneChat(id).catch(() => {})
     setHistory((items) => items?.filter((item) => item.id !== id))
     if (id === conversationRef.current.id) {
       undosRef.current.clear()
@@ -570,7 +680,8 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   }, [mailId, mail, mailOff, domain])
 
   // While the bridge is still being looked for, a missing key is not yet the answer.
-  const unavailable = domain === 'personal' ? !hasKey && borrow !== 'checking' : bridge === 'offline'
+  const lookingForWork = bridge === 'checking' || (domain === 'work' && bridge === 'offline' && away === 'checking')
+  const unavailable = domain === 'personal' ? !hasKey && borrow !== 'checking' : bridge === 'offline' && !viaRelay && away !== 'checking'
 
   async function copyPlan() {
     if (!await copyText(pastePrompt({ summary: summaryRef.current, userName }))) return
@@ -581,7 +692,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     messages: conversation.turns,
     convertMessage: toMessage,
     isRunning: sending,
-    isDisabled: unavailable || bridge === 'checking' || borrow === 'checking' || openingMail,
+    isDisabled: unavailable || lookingForWork || borrow === 'checking' || openingMail,
     onNew,
     onRespondToToolApproval,
   })
@@ -617,9 +728,9 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
         </>}
         items={[
           { label: 'new chat', onSelect: startNew, disabled: !conversation.turns.length && !conversation.mail },
-          { label: history ? 'back to chat' : 'past chats', onSelect: () => setHistory(history ? undefined : loadHistory(domain)) },
-          { label: 'upload', onSelect: pickFiles, disabled: reading },
-          ...(journalStore ? [{ label: journal ? 'back to chat' : 'add journal entry', onSelect: () => (journal ? setJournal(undefined) : pickJournal()), disabled: reading }] : []),
+          { label: history ? 'back to chat' : 'past chats', onSelect: () => (history ? setHistory(undefined) : openHistory()) },
+          ...(viaRelay ? [] : [{ label: 'upload', onSelect: pickFiles, disabled: reading }]),
+          ...(journalStore && !viaRelay ? [{ label: journal ? 'back to chat' : 'add journal entry', onSelect: () => (journal ? setJournal(undefined) : pickJournal()), disabled: reading }] : []),
         ]}
       />}
     </header>
@@ -630,7 +741,9 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
           : settings.aiMode === 'off'
             ? <>ai is off · <button className="link" type="button" onClick={onSettings}>turn it on in settings</button></>
             : <>no api key · <button className="link" type="button" onClick={onSettings}>add one in settings</button></>
-        : 'only on the work pc'}</Empty>
+        : away === 'connect'
+          ? <>{connectFailed ? "couldn't connect · " : ''}<button className="link" type="button" onClick={() => { void connectWork() }}>connect work onedrive</button></>
+          : 'only on the work pc'}</Empty>
       : <AssistantRuntimeProvider runtime={runtime}>
         <ActionHandlersContext.Provider value={handlers}>
           <ThreadPrimitive.Root className="thread">
@@ -642,6 +755,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
                 {conversation.mail && <p className="chat-about"><Icon name="mail" size={16} /><span>{conversation.mail.subject}</span>{conversation.mail.from && <small>{conversation.mail.from}</small>}</p>}
                 <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
                 <ThreadPrimitive.If running><div className="turn assistant is-pending" aria-live="polite">…</div></ThreadPrimitive.If>
+                {Boolean(conversation.waiting?.length) && <div className="turn assistant is-waiting" aria-live="polite">waiting for the work pc</div>}
               </ThreadPrimitive.Viewport>}
             <input ref={fileInput} type="file" hidden multiple accept={attachmentAccept} onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void attach(files) }} />
             {attached.length > 0 && <ul className="attached" aria-label="attached">
@@ -651,7 +765,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
               </li>)}
             </ul>}
             <ComposerPrimitive.Root className="composer">
-              <ComposerPrimitive.Input className="composer-input" aria-label="message" placeholder={bridge === 'checking' || borrow === 'checking' ? 'checking work pc' : openingMail ? 'opening email' : voice.state === 'listening' ? 'listening' : 'message'} rows={1} maxRows={6} />
+              <ComposerPrimitive.Input className="composer-input" aria-label="message" placeholder={lookingForWork || borrow === 'checking' ? 'checking work pc' : openingMail ? 'opening email' : voice.state === 'listening' ? 'listening' : 'message'} rows={1} maxRows={6} />
               {button === 'voice'
                 ? <button className={`composer-mic${voice.state !== 'idle' ? ` is-${voice.state}` : ''}`} type="button" aria-pressed={voice.on} aria-label={voice.on ? 'stop' : 'talk'} disabled={sending && !voice.on} onClick={voice.toggle}><Icon name="waveform" size={20} /></button>
                 : attached.length

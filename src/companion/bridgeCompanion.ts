@@ -36,6 +36,16 @@ export class BridgeCompanionClient {
     return { result: response.result ?? '', isError: response.isError === true }
   }
 
+  /** The threads typed on the phone and answered on this pc, newest first. A bridge from before the phone chat has none. */
+  async phoneChats(): Promise<{ id: string; sessionId: string; turns: { role: 'user' | 'assistant'; text: string; at: string }[] }[]> {
+    return (await this.request<{ chats?: { id: string; sessionId: string; turns: { role: 'user' | 'assistant'; text: string; at: string }[] }[] }>('/chat/phone')).chats ?? []
+  }
+
+  /** Takes a phone thread off the list kept on this pc. One the phone never made is not there, and that is fine. */
+  async forgetPhoneChat(id: string): Promise<void> {
+    await this.request<unknown>(`/chat/phone/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  }
+
   /** Continues the thread in a Session Runner terminal: the same Claude Code session, resumed in the vault. */
   async openInSessionRunner(sessionId: string, label: string): Promise<void> {
     await this.request<{ id: string }>('/chat/open', { method: 'POST', body: JSON.stringify({ sessionId, label }) })

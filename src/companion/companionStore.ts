@@ -4,8 +4,11 @@ import type { CompanionAction } from './actions'
 import type { AttachedMail } from './mailTools'
 import { withoutData, type Attachment } from './attachments'
 
-export type CompanionTurn = { role: 'user' | 'assistant'; text: string; at: string; error?: boolean; actions?: CompanionAction[]; attachments?: Attachment[] }
-export type CompanionConversation = { version: 1; id: string; turns: CompanionTurn[]; sessionId?: string; mail?: AttachedMail }
+/** `relayId` marks a message the phone left for the work pc to answer (phoneRelay.ts). */
+export type CompanionTurn = { role: 'user' | 'assistant'; text: string; at: string; error?: boolean; actions?: CompanionAction[]; attachments?: Attachment[]; relayId?: string }
+/** A message left for the work pc that has no answer yet. */
+export type Waiting = { id: string; at: string }
+export type CompanionConversation = { version: 1; id: string; turns: CompanionTurn[]; sessionId?: string; mail?: AttachedMail; waiting?: Waiting[] }
 type History = { version: 1; conversations: CompanionConversation[] }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -54,12 +57,14 @@ function parseConversation(raw: unknown): CompanionConversation | undefined {
     .map(storedTurn)
   if (!turns.length) return undefined
   const mail = parseMail(parsed.mail)
+  const waiting = Array.isArray(parsed.waiting) ? parsed.waiting.filter((item) => item && typeof item.id === 'string' && typeof item.at === 'string').map((item) => ({ id: item.id, at: item.at })) : []
   return {
     version: 1,
     id: typeof parsed.id === 'string' && parsed.id ? parsed.id : newId('chat'),
     turns,
     ...(typeof parsed.sessionId === 'string' ? { sessionId: parsed.sessionId } : {}),
     ...(mail ? { mail } : {}),
+    ...(waiting.length ? { waiting } : {}),
   }
 }
 
