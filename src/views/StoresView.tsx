@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { shopsFromHome, storeLabel, storeOptions, visibleStoreItems } from '../domain/shopping'
+import { storeItem, storeLabel, storeOptions, visibleStoreItems } from '../domain/shopping'
 import type { StoreType, Task } from '../domain/types'
 import { newId } from '../format'
 import { Card, Empty, Toggle } from '../ui'
@@ -19,16 +19,7 @@ export function StoresView({ activeStore, tasks, onStore, onToggle, onAdd }: {
     event.preventDefault()
     const cleanTitle = title.trim()
     if (!cleanTitle) return
-    const id = newId('item')
-    const isOnline = shopsFromHome(activeStore)
-    onAdd({
-      id, taskId: id, domain: 'personal', title: cleanTitle, completed: false,
-      estimateMin: 5, originalEstimateMin: 5, priority: 3,
-      energy: isOnline ? 'shallow' : 'errand',
-      place: isOnline ? ['home'] : ['out'],
-      storeType: activeStore,
-      pinned: false, carries: 0, metadataComplete: true,
-    })
+    onAdd(storeItem(cleanTitle, activeStore, newId('item')))
     setTitle('')
   }
 

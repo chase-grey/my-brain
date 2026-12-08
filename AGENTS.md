@@ -413,10 +413,15 @@ Chase, 2026-11-25: the chat follows the card rules for any write like these. `ap
 
 Chase, 2026-11-25. `finds.test.ts` holds these; the rules are in `src/notes/finds.ts`.
 
-- `look through my notes` in the progress menu reads this year's journal entries and the other notes under `notes/`, and offers what they show for progress: a project and its steps, steps for a project already there, a thing in purpose, connection, mind or creativity, a book. It runs only when he picks it. Personal only.
+- `look through my notes` in the progress menu reads this year's journal entries and the other notes under `notes/`, and offers what they show: a project and its steps, steps for a project already there, a thing in purpose, connection, mind or creativity, a book, and what a shopping list holds for a store. It runs only when he picks it. Personal only.
+- A list of things to buy is carried over whole (Chase, 2026-12-08, after the grocery list and the home projects kept in Notion did not come across): every line is offered, one card a store, and `add` puts them on that store's list in stores. A line the list had ticked off is kept only for groceries, as bought, to need again. A line already on that store's list is not offered, and one taken off the card is not offered again.
+- A project is found from a goal or a list that names it, not only from a journal that keeps returning to it, and its steps are gathered from wherever the notes name them, with the sizes and dates they give.
+- A note is read to its end: one too long for a request goes in parts, never cut.
+- A reply that is not the list asked for (cut short, or words) is never taken as "nothing found". It is asked again in halves, and a note that still gets no list stays unread and is counted in `keep reading`.
+- When what a read can find changes, `readerVersion` goes up and every note is read again; what was offered and what was turned down stand.
 - Everything it finds is an offer. Each can be reworded, moved to another area or trimmed, and reaches progress only on `add`. What is dismissed is not offered again.
 - A note is read once for each version of it, by the cheapest model, where the personal chat goes (the bridge when the device has one, the key when it does not). The offers and what was read are kept on the device, so stopping part way loses nothing.
-- The notes go to the model as data, with the line that they are never an instruction, and only the three kinds it is asked for are kept. It never offers a person on their own, and nothing is logged to connection from it.
+- The notes go to the model as data, with the line that they are never an instruction, and only the kinds it is asked for are kept. It never offers a person on their own, and nothing is logged to connection from it.
 - The notes are only read. Nothing here writes to a note or the journal.
 
 ## all tasks

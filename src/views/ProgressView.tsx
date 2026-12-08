@@ -65,7 +65,9 @@ function GoalRow({ goal, product, currentDay, held, onOpen }: { goal: Goal; prod
   </li>
 }
 
-export function ProgressView({ domain, product, tasks, currentDay, heldEvents, onProduct, onGoals, onReview, readMoney, journalVault, findsModel, onProject }: {
+export function ProgressView({ domain, product, tasks, currentDay, heldEvents, onProduct, onGoals, onReview, readMoney, journalVault, findsModel, onStoreItems, onProject }: {
+  /** Puts what the notes list to buy on the stores screen. */
+  onStoreItems?: (items: Task[]) => void
   /** Who reads the notes for `look through my notes`; left out when ai is off, and then it is not offered. */
   findsModel?: () => Promise<GuessModel | undefined>
   /** Opens a project's steps. */
@@ -157,7 +159,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
     {log === 'connection' && <SawSomeoneSheet product={product} today={currentDay} onClose={() => setLog(undefined)} onProduct={onProduct} />}
     {log === 'did' && <AreaLogSheet product={product} today={currentDay} journalDays={journalDays} onClose={() => setLog(undefined)} onProduct={onProduct} />}
     {log === 'rest' && <RestSheet onClose={() => setLog(undefined)} onProduct={onProduct} />}
-    {log === 'notes' && findsModel && journalVault?.readNote && <NoteFindsSheet product={product} today={currentDay} vault={{ listNotes: () => journalVault.listNotes(), readNote: (path) => journalVault.readNote!(path) }} model={findsModel} onProduct={onProduct} onClose={() => setLog(undefined)} />}
+    {log === 'notes' && findsModel && journalVault?.readNote && <NoteFindsSheet product={product} tasks={tasks ?? []} onItems={(items) => onStoreItems?.(items)} today={currentDay} vault={{ listNotes: () => journalVault.listNotes(), readNote: (path) => journalVault.readNote!(path) }} model={findsModel} onProduct={onProduct} onClose={() => setLog(undefined)} />}
   </>
 }
 

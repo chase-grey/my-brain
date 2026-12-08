@@ -31,3 +31,16 @@ export function visibleStoreItems(tasks: Task[], storeType: StoreType): Task[] {
     .filter((task) => storeType === 'grocery' || !task.completed)
     .sort((a, b) => Number(a.completed) - Number(b.completed))
 }
+
+/** An item for a store's list, as the stores screen adds one. */
+export function storeItem(title: string, storeType: StoreType, id: string): Task {
+  const fromHome = shopsFromHome(storeType)
+  return {
+    id, taskId: id, domain: 'personal', title, completed: false,
+    estimateMin: 5, originalEstimateMin: 5, priority: 3,
+    energy: fromHome ? 'shallow' : 'errand',
+    place: fromHome ? ['home'] : ['out'],
+    storeType,
+    pinned: false, carries: 0, metadataComplete: true,
+  }
+}

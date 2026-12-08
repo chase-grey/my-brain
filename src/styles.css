@@ -526,6 +526,9 @@ button.row-main { min-height: 3rem; }
 .find-head select { width: auto; min-height: 2.25rem; padding-block: 0.25rem; }
 .find-steps { display: flex; flex-direction: column; gap: 0.4rem; }
 .find-steps li { display: grid; grid-template-columns: minmax(0, 1fr) 5.25rem auto; align-items: center; gap: 0.5rem; }
+.find-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0 0.75rem; }
+.find-items li { display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; min-height: 2.25rem; }
+.find-items li.is-done .row-title { color: var(--muted); text-decoration: line-through; }
 .find .actions { padding-bottom: 0.25rem; }
 .challenge-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .challenge-head > button:first-child { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 0.1rem; min-height: 2.75rem; padding: 0.3rem 0; text-align: left; }

@@ -884,6 +884,30 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     }
   }
 
+  /** A whole list for the stores screen at once. To Do is given them one at a time, so a long list is not turned away for coming too fast. */
+  function insertStoreItems(items: Task[]) {
+    const mine = items.filter((item) => item.domain === activeDomain && item.storeType)
+    if (!mine.length) return
+    const localNext = [...tasksRef.current, ...mine]
+    commitTasks(localNext)
+    const remote = remoteTasks()
+    if (!remote) { void persistPersonalMetadata(localNext); return }
+    void (async () => {
+      try {
+        const listId = activeDomain === 'personal' && personalData ? await personalData.tasks.defaultListId() : outlookTaskList
+        for (const item of mine) {
+          const made = await remote.createTask(listId, item)
+          // To Do makes every task open; one the list had ticked off is closed there as it is here.
+          const created = item.completed ? await remote.updateTask(made, { completed: true }) : made
+          commitTasks(tasksRef.current.map((task) => task.id === item.id ? { ...task, ...created, completed: task.completed, taskId: created.id } : task))
+        }
+        await persistPersonalMetadata(tasksRef.current)
+      } catch (error) {
+        reportSync(error)
+      }
+    })()
+  }
+
   function completeTask(id: string) {
     const task = tasksRef.current.find((item) => item.id === id)
     if (!task) return undefined
@@ -1209,7 +1233,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
           calendar={eventsOn(calendarEvents, currentDay)} inbox={activeDomain === 'personal' ? inboxCounts : undefined} mailAppUrl={activeDomain === 'personal' ? besideThisApp(settings.mailAppUrl) : ''} />}
         {shownView === 'tasks' && <TasksView domain={activeDomain} tasks={tasks} currentDay={currentDay} projects={activeProjects} onToggle={toggleComplete} onOpen={editTask} />}
         {shownView === 'dashboard' && <WorkScreens currentDay={currentDay} />}
-        {shownView === 'progress' && <ProgressView domain={activeDomain} product={product} tasks={tasks} journalVault={activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : undefined} currentDay={currentDay} heldEvents={heldEvents} onProduct={setProduct} onGoals={() => setView('goals')} onReview={reviews.open} readMoney={activeDomain === 'personal' ? moneyReader(settings) : undefined} findsModel={activeDomain === 'personal' && settings.aiMode !== 'off' ? () => guessModel('personal', settings) : undefined} onProject={openProject} />}
+        {shownView === 'progress' && <ProgressView domain={activeDomain} product={product} tasks={tasks} journalVault={activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : undefined} currentDay={currentDay} heldEvents={heldEvents} onProduct={setProduct} onGoals={() => setView('goals')} onReview={reviews.open} readMoney={activeDomain === 'personal' ? moneyReader(settings) : undefined} findsModel={activeDomain === 'personal' && settings.aiMode !== 'off' ? () => guessModel('personal', settings) : undefined} onStoreItems={insertStoreItems} onProject={openProject} />}
         {shownView === 'chat' && chat}
         {shownView === 'goals' && <GoalsView domain={activeDomain} product={product} tasks={tasks} currentDay={currentDay} heldEvents={heldEvents} canHold={activeDomain === 'personal' && connectionStatus === 'connected'} holdError={syncError} onProduct={setProduct} onEditGoal={(id, changes) => { updateGoal(id, changes) }} onHold={(id) => holdAction(() => holdGoal(id))} onRelease={(id) => holdAction(() => releaseGoal(id))} onProject={openProject} onProjectDone={finishProject} />}
         {shownView === 'stores' && <StoresView activeStore={activeStore} tasks={tasks} onStore={setActiveStore} onToggle={toggleComplete} onAdd={addTask} />}

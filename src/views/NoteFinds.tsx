@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { VaultStore } from '../companion/githubVault'
 import type { GuessModel } from '../companion/taskGuesses'
-import { FIND_AREAS, findInNotes, loadFinds, saveFinds, withFind, withoutFind, type Find, type FindArea, type FindProgress, type KeptFinds } from '../notes/finds'
+import { storeOptions } from '../domain/shopping'
+import type { StoreType, Task } from '../domain/types'
+import { FIND_AREAS, findInNotes, itemTasks, loadFinds, saveFinds, withFind, withoutFind, withoutItem, type Find, type FindArea, type FindProgress, type KeptFinds } from '../notes/finds'
 import { newId, shortDate } from '../format'
 import { Icon } from '../navIcons'
 import type { ProductState } from '../productState'
@@ -10,7 +12,24 @@ import { TimeInput } from './TimeInput'
 
 const day = (value: string) => shortDate(value).replace(/^[a-z]+, /, '')
 
-function FindCard({ find, onChange, onAdd, onDismiss }: { find: Find; onChange: (find: Find) => void; onAdd: () => void; onDismiss: () => void }) {
+function FindCard({ find, onChange, onAdd, onDismiss, onDrop }: { find: Find; onChange: (find: Find) => void; onAdd: () => void; onDismiss: () => void; onDrop: (title: string) => void }) {
+  if (find.kind === 'items') {
+    const need = find.items.filter((item) => !item.have).length
+    return <li className="find">
+      <div className="find-head">
+        <select aria-label="store" value={find.store} onChange={(event) => onChange({ ...find, store: event.target.value as StoreType, title: event.target.value })}>{storeOptions.map((store) => <option key={store.value} value={store.value}>{store.shortLabel.toLowerCase()}</option>)}</select>
+        <small>{need === find.items.length ? `${need} to buy` : `${need} to buy · ${find.items.length - need} bought`}</small>
+      </div>
+      <ul className="find-items" aria-label="items">{find.items.map((item) => <li key={item.title} className={item.have ? 'is-done' : ''}>
+        <span className="row-title">{item.title}</span>
+        <button className="row-remove" type="button" aria-label={`remove ${item.title}`} title="remove" onClick={() => onDrop(item.title)}><Icon name="close" size={16} /></button>
+      </li>)}</ul>
+      <div className="actions">
+        <button className="primary small" type="button" onClick={onAdd}>add</button>
+        <button className="secondary small" type="button" onClick={onDismiss}>dismiss</button>
+      </div>
+    </li>
+  }
   const stepsFor = find.kind === 'project' && find.projectId
   return <li className="find">
     <div className="find-head">
@@ -38,8 +57,12 @@ function FindCard({ find, onChange, onAdd, onDismiss }: { find: Find; onChange: 
  * What the year's notes show, as offers. It reads on opening, a batch at a time, and each find can be reworded,
  * moved to another area or trimmed before it is added. Nothing reaches progress until `add`.
  */
-export function NoteFindsSheet({ product, today, vault, model, onProduct, onClose }: {
+export function NoteFindsSheet({ product, tasks, today, vault, model, onProduct, onItems, onClose }: {
   product: ProductState
+  /** For the store items already there. */
+  tasks: Task[]
+  /** Puts a store's list on the stores screen. */
+  onItems: (items: Task[]) => void
   today: string
   vault: Pick<VaultStore, 'listNotes' | 'readNote'>
   /** Who reads: where the personal chat goes. Nothing when there is no ai to read with. */
@@ -57,7 +80,10 @@ export function NoteFindsSheet({ product, today, vault, model, onProduct, onClos
   const keptRef = useRef(kept)
   const productRef = useRef(product)
   productRef.current = product
+  const tasksRef = useRef(tasks)
+  tasksRef.current = tasks
   const stop = useRef(false)
+  const added = useRef<Task[]>([])
 
   function keep(next: KeptFinds): void {
     keptRef.current = next
@@ -74,7 +100,7 @@ export function NoteFindsSheet({ product, today, vault, model, onProduct, onClos
       if (!reader) throw new Error('there is no ai to read with')
       const result = await findInNotes({
         vault, model: reader, year: today.slice(0, 4), newId: () => newId('find'),
-        state: () => productRef.current,
+        state: () => ({ ...productRef.current, tasks: tasksRef.current }),
         current: () => keptRef.current,
         keep,
         onProgress: setProgress,
@@ -94,7 +120,12 @@ export function NoteFindsSheet({ product, today, vault, model, onProduct, onClos
 
   const change = (find: Find) => keep({ ...keptRef.current, finds: keptRef.current.finds.map((item) => item.id === find.id ? find : item) })
   function add(find: Find): void {
-    onProduct((current) => withFind(current, find, today, () => newId(find.kind)))
+    if (find.kind === 'items') {
+      // A store picked on the card can be one the other card has too; the items already going in are counted.
+      const items = itemTasks(find, [...tasksRef.current, ...added.current], () => newId('item'))
+      added.current.push(...items)
+      if (items.length) onItems(items)
+    } else onProduct((current) => withFind(current, find, today, () => newId(find.kind)))
     keep(withoutFind(keptRef.current, find.id, false))
     setDealt(true)
   }
@@ -108,7 +139,7 @@ export function NoteFindsSheet({ product, today, vault, model, onProduct, onClos
     <div className="stack note-finds">
       {reading && <p className="note" role="status">{progress?.total ? `reading ${Math.min(progress.read + 1, progress.total)} of ${progress.total}` : 'reading'}</p>}
       {error && <p className="note is-error" role="alert">{error}</p>}
-      {kept.finds.length > 0 && <ul className="finds">{kept.finds.map((find) => <FindCard key={find.id} find={find} onChange={change} onAdd={() => add(find)} onDismiss={() => dismiss(find)} />)}</ul>}
+      {kept.finds.length > 0 && <ul className="finds">{kept.finds.map((find) => <FindCard key={find.id} find={find} onChange={change} onAdd={() => add(find)} onDismiss={() => dismiss(find)} onDrop={(title) => keep(withoutItem(keptRef.current, find.id, title))} />)}</ul>}
       {!reading && !error && !kept.finds.length && (dealt ? <Done label="all sorted" /> : <Empty>nothing new</Empty>)}
       <div className="actions">
         {ready.length > 1 && <button className="primary" type="button" onClick={() => ready.forEach(add)}>add all</button>}
