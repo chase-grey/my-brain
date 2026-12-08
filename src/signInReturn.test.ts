@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { holdPlace, isSignInResponse, keptSignInResponse, rememberPlace, signInArrival, signInSpace, signInWindowMs, takeSignInResponse } from './signInReturn'
+import { holdPlace, isSignInResponse, keptSignInResponse, rememberPlace, signInArrival, signInWindowMs, takeSignInResponse } from './signInReturn'
 
 function memory(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { values: Map<string, string> } {
   const values = new Map<string, string>()
@@ -47,26 +47,6 @@ describe('coming back from a microsoft sign-in', () => {
     takeSignInResponse(memory(), { hash: '#error=access_denied&state=xyz', pathname: '/', search: '' }, () => {})
     expect(keptSignInResponse()).toBe('#error=access_denied&state=xyz')
     expect(keptSignInResponse()).toBeUndefined()
-  })
-
-  it('hands an answer about the work account only to the work sign-in, and opens the app in work', () => {
-    const store = memory()
-    rememberPlace(store, '#chat', 'work')
-    takeSignInResponse(store, { hash: '#code=abc&state=xyz', pathname: '/', search: '' }, () => {})
-    expect(store.values.size).toBe(0)
-    expect(signInSpace()).toBe('work')
-    expect(keptSignInResponse()).toBeUndefined()
-    expect(keptSignInResponse('work')).toBe('#code=abc&state=xyz')
-    expect(keptSignInResponse('work')).toBeUndefined()
-  })
-
-  it('opens the app in personal after a personal sign-in, and never gives its answer to work', () => {
-    const store = memory()
-    rememberPlace(store, '#settings')
-    takeSignInResponse(store, { hash: '#code=abc&state=xyz', pathname: '/', search: '' }, () => {})
-    expect(signInSpace()).toBe('personal')
-    expect(keptSignInResponse('work')).toBeUndefined()
-    expect(keptSignInResponse()).toBe('#code=abc&state=xyz')
   })
 
   it('comes back to the bare page when no screen was remembered', () => {

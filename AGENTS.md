@@ -145,13 +145,14 @@ Chase, 2026-11-25. `speech.test.ts`, `stopPhrase.test.ts`, `context.test.ts` and
 
 ## work chat on the phone
 
-Chase, 2026-12-08. `phoneRelay.test.ts` and `signInReturn.test.ts` hold these; the whole of it is in `docs/phone-chat.md`.
+Chase, 2026-12-08. The whole of it is in `docs/phone-chat.md`.
 
 - Away from the work pc the work chat goes by work OneDrive, the road he chose: each message is a file in the app's own folder there (`relay/in`), the bridge answers it with the same Claude Code as the chat at the desk, and the answer comes back beside it (`relay/out`). Work words still go nowhere else: never the personal key, Jev or the personal account, and never a model on the phone.
 - Nothing waits on the answer. A message shows `waiting for the work pc`, more can be typed behind it, and each answer lands under the message it answers. One with no answer after a week stops waiting and says so.
 - A message that opens with `journal` is a brain dump: it goes to that day's work journal under its time and is not sent to claude, as a Transcribe recording titled `journal` does.
 - A phone thread is a Claude Code session on the pc. `past chats` at the desk lists the phone's threads and carries one on.
-- The work sign-in is a registration of its own (`VITE_WORK_MICROSOFT_CLIENT_ID`, `src/data/workMicrosoftAuth.ts`), asked for the app's folder on OneDrive and nothing else. Do not add a scope to it, and do not read or write outside `relay/` with it. Its answer from microsoft is kept apart from the personal sign-in's (`keptSignInResponse('work')`), and the app opens in work when it comes back from one.
+- The work sign-in is the Transcribe app's (Chase, 2026-12-08: "just use how mark's app works"): a code typed at microsoft, on the registration the company already approved, asked for `Files.ReadWrite` and nothing else (`src/data/workMicrosoftAuth.ts`). That reaches every file on work OneDrive, so the code does the narrowing: `WorkRelayFiles` is the only thing that uses the sign-in and reaches only `Apps/my brain work/relay/in` and `relay/out`. Do not add a scope, and do not read or write anywhere else with it. It is offered in the phone app only, what keeps it signed in is stored sealed, never as it came, and it shares nothing with the personal sign-in.
+- `phoneRelay.test.ts` and `workMicrosoftAuth.test.ts` hold these.
 - The relay carries words only. The files leave OneDrive after a week, on the bridge's side.
 
 ## the personal chat's budget and mail

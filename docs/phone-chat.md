@@ -35,28 +35,33 @@ phone work chat ◄── work OneDrive  Apps/my brain work/relay/out/<same name
 
 ## the sign-in
 
-The phone needs to write to work OneDrive. That is a second app registration, apart from `my brain`
-(which takes personal accounts only), asked for one permission: `Files.ReadWrite.AppFolder`, the
-app's own folder and nothing else. No mail, calendar, tasks or other files.
+The phone needs to write to work OneDrive. It signs in the way the Transcribe app does (Chase,
+2026-12-08: "just use how mark's app works"): with a code. `connect work onedrive` asks microsoft
+for a code and shows it; `copy and open microsoft` opens the page where it is typed, signed in as
+the work account; the chat waits and opens when that is done.
 
-- `VITE_WORK_MICROSOFT_CLIENT_ID` is its id. A build without it shows `only on the work pc`, as
-  before.
-- `VITE_WORK_MICROSOFT_TENANT` is left out for a registration that takes any work account, and
-  names the directory for one made inside Epic's own.
-- OneDrive names the app's folder after the registration, and the bridge looks in
-  `OneDrive - Epic\Apps\my brain work\relay`. A registration under another name needs
-  `-PhoneRelayPath` on the bridge.
-- `GET /chat/status` says whether the bridge has found the folder (`phone.found`).
-
-Whether Epic lets this registration be consented to is not known until it is tried. To Do was
-refused in 2026-11. If it is refused, everything here stands but the phone's side of the road, which
-would need another way onto work OneDrive.
+- The registration is the one the company already approved for its own office tools, the one
+  Transcribe uses, so nothing is registered and nothing new is consented to. Its id and the
+  directory's are `VITE_WORK_MICROSOFT_CLIENT_ID` and `VITE_WORK_MICROSOFT_TENANT`. A build without
+  both shows `only on the work pc`.
+- It is asked for `Files.ReadWrite` and nothing else, the one permission Transcribe found that
+  registration gives without an administrator. That is the whole of OneDrive's files, so the
+  narrowing is in the code: `WorkRelayFiles` builds every address and only for a file in
+  `Apps/my brain work/relay/in` or `relay/out`.
+- Phone app only. Microsoft answers a code sign-in to a program, not to a page, so the requests go
+  through the android shell (`CapacitorHttp`, already in the apk) and a browser is not offered it.
+- What microsoft hands back to stay signed in is kept sealed: encrypted with a key the webview
+  holds and will not give out. The company's policy ends a sign-in now and then; the chat then
+  shows `connect work onedrive` again.
+- The steps and microsoft's error codes go to the sign-in log (`work code asked`, `work signed
+  in`, `work token failed`), never a code or a token.
+- The bridge looks in `OneDrive - Epic\Apps\my brain workelay`; `GET /chat/status` says whether
+  it has found the folder (`phone.found`).
 
 ## where it lives
 
 - `src/companion/phoneRelay.ts`: the files, waiting, collecting answers. `phoneRelay.test.ts`.
-- `src/data/workMicrosoftAuth.ts`: the work sign-in. `signInReturn.ts` keeps its answer apart from
-  the personal one.
+- `src/data/workMicrosoftAuth.ts`: the work sign-in and the relay folder. `workMicrosoftAuth.test.ts`.
 - `ChatView.tsx`: with no bridge and work OneDrive connected, the work chat sends through the relay.
 - `work/bridge/phone-relay.ps1`: answering, the journal rule, the thread ledger
   (`%LOCALAPPDATA%\my-brain\phone-threads.json`). `GET /chat/phone`, `DELETE /chat/phone/{id}`.

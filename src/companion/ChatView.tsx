@@ -24,7 +24,7 @@ import { CompanionError, createAnthropicCompanion, createBridgeCompanion, type A
 import { buildSystemPrompt, pastePrompt } from './companionPrompt'
 import { continuesThread } from './context'
 import { newId } from '../format'
-import { configuredWorkClientId, workMicrosoftAuth, type WorkMicrosoftAuth } from '../data/workMicrosoftAuth'
+import { configuredWorkSignIn, workMicrosoftAuth, WorkSignInNeeded, type WorkCode } from '../data/workMicrosoftAuth'
 import { fileText } from './attachments'
 import { collectReplies, phonePromptLine, postRelay, withPhoneChats, withReply } from './phoneRelay'
 import { attachMail, type MailReader } from './mailTools'
@@ -40,8 +40,8 @@ import { routeWithJev } from './route'
 type BridgeState = 'checking' | 'ready' | 'offline'
 /** The personal chat on the work pc's Claude Code: being looked for, in use, or not here. */
 type Borrow = 'checking' | 'ready' | 'off'
-/** The work chat away from the work pc, through work onedrive: not in this build, being looked for, waiting on a sign-in, or there. */
-type Away = 'off' | 'checking' | 'connect' | 'ready'
+/** The work chat away from the work pc, through work onedrive: not on this device, waiting on a sign-in, or there. */
+type Away = 'off' | 'connect' | 'ready'
 /** How often an open chat looks for the work pc's answers. */
 const relayPollMs = 8000
 
@@ -200,10 +200,12 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   // On a device that has reached the work bridge before, the personal chat asks it first and spends the personal key only when it is away.
   const [borrow, setBorrow] = useState<Borrow>(() => domain === 'personal' && settings.aiMode !== 'off' && bridgeReachedBefore() ? 'checking' : 'off')
   const [openingMail, setOpeningMail] = useState(false)
-  const workClientId = domain === 'work' ? configuredWorkClientId() : undefined
-  const [away, setAway] = useState<Away>(workClientId ? 'checking' : 'off')
-  const [workAuth, setWorkAuth] = useState<WorkMicrosoftAuth>()
+  const workAuth = useMemo(() => { const signIn = domain === 'work' ? configuredWorkSignIn() : undefined; return signIn && workMicrosoftAuth(signIn) }, [domain])
+  const [away, setAway] = useState<Away>(() => workAuth ? workAuth.connected() ? 'ready' : 'connect' : 'off')
+  // The code microsoft is waiting for, while it is being typed there.
+  const [workCode, setWorkCode] = useState<WorkCode>()
   const [connectFailed, setConnectFailed] = useState(false)
+  useEffect(() => (workCode ? holdUpdates() : undefined), [workCode])
   const mailRef = useRef(mail)
   mailRef.current = mail
   const conversationRef = useRef(conversation)
@@ -289,29 +291,23 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   }, [domain])
 
   // With no work pc to reach, the work chat goes through work onedrive once that is connected.
-  useEffect(() => {
-    if (!workClientId) return
-    let cancelled = false
-    workMicrosoftAuth(workClientId).then((auth) => {
-      if (cancelled) return
-      setWorkAuth(auth)
-      setAway(auth.account() ? 'ready' : 'connect')
-    }, () => { if (!cancelled) setAway('connect') })
-    return () => { cancelled = true }
-  }, [workClientId])
   const relayFiles = useMemo(() => away === 'ready' && workAuth ? workAuth.files() : undefined, [away, workAuth])
   const viaRelay = domain === 'work' && bridge === 'offline' && Boolean(relayFiles)
 
+  // The sign-in is a code typed at microsoft, in the phone's browser; the chat waits here for it.
   async function connectWork() {
-    if (!workClientId) return
+    if (!workAuth || workCode) return
     setConnectFailed(false)
     try {
-      const auth = workAuth ?? await workMicrosoftAuth(workClientId)
-      await auth.signIn()
-      setWorkAuth(auth)
+      const code = await workAuth.askCode()
+      setWorkCode(code)
+      await workAuth.finish(code)
       setAway('ready')
-    } catch {
+    } catch (error) {
+      noteDevice('chat', 'work connect failed', { kind: errorLine(error) }, true)
       setConnectFailed(true)
+    } finally {
+      setWorkCode(undefined)
     }
   }
 
@@ -331,7 +327,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       } catch (error) {
         noteDevice('chat', 'relay read failed', { kind: errorLine(error) }, true)
         // A sign-in that has run out is asked for again, rather than waiting on answers that cannot be read.
-        if (error instanceof Error && error.name === 'InteractionRequiredAuthError') setAway('connect')
+        if (error instanceof WorkSignInNeeded) setAway('connect')
       } finally {
         busy = false
       }
@@ -508,7 +504,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       const current = conversationRef.current.id === next.id ? conversationRef.current : loadHistory(domain).find((item) => item.id === next.id) ?? next
       if (conversationRef.current.id === next.id) update(withReply(current, waiting, failed))
       else saveConversation(domain, withReply(current, waiting, failed))
-      if (error instanceof Error && error.name === 'InteractionRequiredAuthError') setAway('connect')
+      if (error instanceof WorkSignInNeeded) setAway('connect')
     }
   }
 
@@ -680,8 +676,8 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   }, [mailId, mail, mailOff, domain])
 
   // While the bridge is still being looked for, a missing key is not yet the answer.
-  const lookingForWork = bridge === 'checking' || (domain === 'work' && bridge === 'offline' && away === 'checking')
-  const unavailable = domain === 'personal' ? !hasKey && borrow !== 'checking' : bridge === 'offline' && !viaRelay && away !== 'checking'
+  const lookingForWork = bridge === 'checking'
+  const unavailable = domain === 'personal' ? !hasKey && borrow !== 'checking' : bridge === 'offline' && !viaRelay
 
   async function copyPlan() {
     if (!await copyText(pastePrompt({ summary: summaryRef.current, userName }))) return
@@ -741,7 +737,9 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
           : settings.aiMode === 'off'
             ? <>ai is off · <button className="link" type="button" onClick={onSettings}>turn it on in settings</button></>
             : <>no api key · <button className="link" type="button" onClick={onSettings}>add one in settings</button></>
-        : away === 'connect'
+        : workCode
+          ? <>{workCode.userCode} · <a className="link" href={`${workCode.uri}?otc=${encodeURIComponent(workCode.userCode)}`} target="_blank" rel="noreferrer" onClick={() => { void navigator.clipboard?.writeText(workCode.userCode).catch(() => {}) }}>copy and open microsoft</a></>
+          : away === 'connect'
           ? <>{connectFailed ? "couldn't connect · " : ''}<button className="link" type="button" onClick={() => { void connectWork() }}>connect work onedrive</button></>
           : 'only on the work pc'}</Empty>
       : <AssistantRuntimeProvider runtime={runtime}>
