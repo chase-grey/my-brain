@@ -28,6 +28,21 @@ export function mayReportIssues({ domain, owner, token }: { domain: 'personal' |
   return domain === 'personal' && owner && token.length > 0
 }
 
+/**
+ * The chat's `report issues` switch. Kept here rather than in the chat itself, which is drawn anew whenever its screen
+ * is left or it moves in or out of the dock: that put the switch back off without him touching it. It starts off when
+ * the app opens and only the switch changes it.
+ */
+let reportSwitch = false
+
+export function reportingOn(): boolean {
+  return reportSwitch
+}
+
+export function switchReporting(on: boolean): void {
+  reportSwitch = on
+}
+
 export const issueBodyLimit = 4000
 
 export type TrackedIssue = {

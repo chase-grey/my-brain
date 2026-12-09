@@ -4,7 +4,7 @@ import { describeAction } from '../companion/actions'
 import { buildSystemPrompt } from '../companion/companionPrompt'
 import { companionTools, executeTool, type CompanionActions, type PlanSummary } from '../companion/companionTools'
 import { syncedFields } from '../settingsSync'
-import { GitHubIssues, issueBodyLimit, mayReportIssues, issueProgress, issuesWaiting, shownIssues, type IssueStore, type TrackedIssue } from './issues'
+import { GitHubIssues, issueBodyLimit, mayReportIssues, reportingOn, switchReporting, issueProgress, issuesWaiting, shownIssues, type IssueStore, type TrackedIssue } from './issues'
 
 const actions = {} as CompanionActions
 const summary: PlanSummary = { today: '2026-11-25', openCount: 0, dueToday: [], overdue: [], thisWeek: [], suggested: [], goals: [], projects: [] }
@@ -100,10 +100,21 @@ describe('reporting an issue from chat', () => {
   })
 
   it('leaves report issues on for the open chat: only its switch changes it, never a filed report', () => {
-    expect(chat).toContain('const [reporting, setReporting] = useState(false)')
-    // The one other mention is the switch itself.
+    // Drawn anew (screen left, dock changed), the chat picks up what the switch was left at.
+    expect(chat).toContain('const [reporting, setReporting] = useState(reportingOn)')
+    // The one place that changes it is the switch itself.
     expect(chat.match(/setReporting\(/g)).toHaveLength(1)
-    expect(chat).toContain('onChange={(event) => setReporting(event.target.checked)}')
+    expect(chat.match(/switchReporting\(/g)).toHaveLength(1)
+    expect(chat.match(/changeReporting\(/g)).toHaveLength(1)
+    expect(chat).toContain('onChange={(event) => changeReporting(event.target.checked)}')
+  })
+
+  it('keeps the report issues switch as it was set while the app stays open', () => {
+    expect(reportingOn()).toBe(false)
+    switchReporting(true)
+    expect(reportingOn()).toBe(true)
+    switchReporting(false)
+    expect(reportingOn()).toBe(false)
   })
 
   it('carries the issue token to the other devices with the other keys', () => {
