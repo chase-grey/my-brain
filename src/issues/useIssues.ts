@@ -37,7 +37,7 @@ export function useIssues(token: string): { store?: IssueStore; issues?: Tracked
   return { store, issues, error, reload }
 }
 
-/** How many filed issues wait on an answer or a merge, for the dot on settings. Quiet when it cannot tell. */
+/** How many filed issues wait on an answer or a merge, for the line in the … menu. Quiet when it cannot tell. */
 export function useIssuesWaiting(token: string): number {
   const clean = cleanToken(token)
   const [waiting, setWaiting] = useState(0)

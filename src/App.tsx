@@ -245,9 +245,9 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const [placeOverride, setPlaceOverride] = useState<Place | undefined>()
   const [activeStore, setActiveStore] = useState<StoreType>('grocery')
   const [settings, setSettings] = useState(() => loadSettings(activeDomain))
-  // An issue the fixer cannot move without an answer or a merge puts the same dot on settings that a waiting update does.
+  // An issue the fixer cannot move without an answer or a merge gets a line in the … menu. The dot is for a waiting update alone.
   const issuesWaiting = useIssuesWaiting(activeDomain === 'personal' ? settings.issueToken : '')
-  const settingsDot = updateReady || issuesWaiting > 0
+  const settingsDot = updateReady
   const [product, setProduct] = useState<ProductState>(() => loadProductState(activeDomain, account.owner))
   const settingsRef = useRef(settings)
   settingsRef.current = settings

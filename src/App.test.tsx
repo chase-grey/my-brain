@@ -31,3 +31,12 @@ it('reads the message the mail app handed over from the hash', () => {
   expect(mailIdFromHash('#chat/talk')).toBeUndefined()
   expect(mailIdFromHash('#chat/mail/%E0%A4%A')).toBeUndefined()
 })
+
+it('puts the dot on … and on settings for a waiting update and nothing else', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8')
+  expect(source).toMatch(/const settingsDot = updateReady\r?\n/)
+  const dots = source.split('\n').filter((line) => line.includes('nav-dot'))
+  expect(dots.length).toBeGreaterThan(0)
+  for (const line of dots) expect(line).toContain('settingsDot &&')
+})
