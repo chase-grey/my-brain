@@ -119,6 +119,23 @@ describe('anthropic companion', () => {
     await expect(first.pending!.decide('d1', true)).rejects.toThrow('already decided')
   })
 
+  it('keeps a card actionable after a newer message, running it without picking the old turn back up', async () => {
+    const gated = fakeActions()
+    const client = { createMessage: vi.fn() } as unknown as AnthropicClient
+    vi.mocked(client.createMessage)
+      .mockResolvedValueOnce(reply([{ type: 'tool_use', id: 'd1', name: 'delete_task', input: { id: 't1' } }], 'tool_use'))
+      .mockResolvedValueOnce(reply([{ type: 'text', text: 'sure' }]))
+    const companion = createAnthropicCompanion({ client, model: 'm', history: () => [], systemPrompt: () => 'sys', actions: () => gated })
+
+    const first = await companion.send('delete the plumber task')
+    await companion.send('and what is on today')
+    const decision = await first.pending!.decide('d1', true)
+    expect(gated.removeTask).toHaveBeenCalledWith('t1')
+    expect(decision.action.status).toBe('done')
+    expect(decision.reply).toBeUndefined()
+    expect(client.createMessage).toHaveBeenCalledTimes(2)
+  })
+
   it('tells the model when the user dismisses a card', async () => {
     const gated = fakeActions()
     const client = { createMessage: vi.fn() } as unknown as AnthropicClient

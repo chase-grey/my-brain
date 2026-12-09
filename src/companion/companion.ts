@@ -105,7 +105,11 @@ export function createAnthropicCompanion(deps: {
   type Gate = { use: ToolUseBlock; action: CompanionAction }
   type Tools = ReturnType<typeof companionTools>
   /** `rung` is set only under auto; `allTools` is what a hand-off restores when the route left some out. */
-  type Run = { messages: AnthropicMessage[]; system: string; tools: Tools; allTools: Tools; callsLeft: number; model: string; effort?: string; rung?: number }
+  type Run = { messages: AnthropicMessage[]; system: string; tools: Tools; allTools: Tools; callsLeft: number; model: string; effort?: string; rung?: number; message: number }
+
+  // Counts the messages sent. A card left waiting under an older message still runs when approved, but the model's turn
+  // behind it is not picked up again: the newer message has moved on, and what became of the card reads back with the thread.
+  let sent = 0
 
   const canHandOff = (run: Run) => run.rung !== undefined && (run.rung < topRung || run.tools.length < run.allTools.length)
 
@@ -198,7 +202,7 @@ export function createAnthropicCompanion(deps: {
           decided.set(id, { type: 'tool_result', tool_use_id: id, content: 'the user dismissed this action in the app. do not retry it; carry on without it.', is_error: true })
           decision = { action: { ...gate.action, status: 'dismissed' } }
         }
-        if (decided.size === gates.length) {
+        if (decided.size === gates.length && run.message === sent) {
           run.messages.push({ role: 'user', content: [...results, ...gates.map((item) => decided.get(item.use.id)!)] })
           decision.reply = await runLoop(run)
         }
@@ -209,6 +213,7 @@ export function createAnthropicCompanion(deps: {
 
   return {
     async send(text, attachments = []) {
+      const message = ++sent
       const turns = deps.history()
       const available = { hasVault: Boolean(deps.vault), hasCalendar: deps.hasCalendar?.() ?? false, hasMail: Boolean(deps.mail?.()), hasIssues: Boolean(deps.issues?.()) }
       const allTools = companionTools(available)
@@ -227,7 +232,7 @@ export function createAnthropicCompanion(deps: {
       const start = auto
         ? { ...rungs[route.rung], rung: route.rung, tools: companionTools({ ...available, skip: route.skip }) }
         : { model: deps.model, effort: deps.effort, tools: allTools }
-      return runLoop({ messages, system: deps.systemPrompt(memoryIndex), allTools, callsLeft: maxModelCalls, ...start })
+      return runLoop({ messages, system: deps.systemPrompt(memoryIndex), allTools, callsLeft: maxModelCalls, message, ...start })
     },
   }
 }
