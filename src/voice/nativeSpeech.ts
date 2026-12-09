@@ -7,7 +7,9 @@ export function nativeEndReason(message: string): ListenEnd {
   const text = message.toLowerCase()
   if (text.includes('no match') || text.includes('no speech')) return 'silence'
   if (text.includes('permission')) return 'blocked'
-  if (text.includes('network') || text.includes('not available') || text.includes('busy')) return 'unavailable'
+  if (text.includes('network') || text.includes('not available') || text.includes('audio')) return 'unavailable'
+  // "RecognitionService busy", "Client side error" and the rest: android's recognizer gives these when a stretch is
+  // started straight after the last one ended, and works when asked again. `dictate` tries again before giving up.
   return 'error'
 }
 

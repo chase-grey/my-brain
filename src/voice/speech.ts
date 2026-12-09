@@ -43,10 +43,13 @@ export function synthesisSupported(): boolean {
   return isNativeApp() || (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function')
 }
 
-function endReason(code: string): ListenEnd {
+/**
+ * The browser recognizer's error codes as endings. `aborted` the app did not ask for (chrome drops a recognizer that was
+ * started too soon after the last) is a passing error, not a stop: taking it for one ended listening with nothing said.
+ */
+export function endReason(code: string): ListenEnd {
   if (code === 'no-speech') return 'silence'
   if (code === 'not-allowed' || code === 'service-not-allowed') return 'blocked'
-  if (code === 'aborted') return 'cancelled'
   if (code === 'network' || code === 'audio-capture') return 'unavailable'
   return 'error'
 }
@@ -76,8 +79,9 @@ export function listen(on: (event: ListenEvent) => void, lang = navigator.langua
     on({ kind: 'interim', text })
   }
   recognizer.onerror = (event) => {
+    if (reason === 'cancelled') return
     reason = endReason(event.error)
-    if (reason !== 'silence' && reason !== 'cancelled') noteDevice('voice', 'recognizer error', { code: event.error }, true)
+    if (reason !== 'silence') noteDevice('voice', 'recognizer error', { code: event.error }, true)
   }
   recognizer.onend = () => {
     if (finished) return
@@ -105,6 +109,10 @@ export type DictationEnd = 'pause' | 'silence' | 'stopped' | 'blocked' | 'unavai
 export const pauseMs = 2000
 /** How long to wait for a first word before giving up. */
 export const silenceMs = 8000
+/** How many times in a row a stretch that failed is started again before the failure is reported. */
+export const retries = 3
+/** The wait before the first retry; each one after waits that much longer. */
+export const retryMs = 400
 
 // Chrome on android repeats earlier words in every result when left running, so there each stretch ends at a pause and the next one starts.
 function staysOpen(): boolean {
@@ -126,6 +134,8 @@ export function dictate(
   let committed = ''
   let stretch = ''
   let stretches = 0
+  // Stretches that failed in a row. A recognizer that is busy, or was asked again too soon, fails once and then works.
+  let failures = 0
   // Someone is mid-sentence in a stretch that has given no words yet. Neither clock runs until it is over.
   let speaking = false
   let finished = false
@@ -163,6 +173,7 @@ export function dictate(
     stretches += 1
     cancelStretch = hear((event) => {
       if (finished) return
+      if (event.kind !== 'end') failures = 0
       if (event.kind === 'interim') {
         if (event.text === stretch) return
         stretch = event.text
@@ -184,6 +195,14 @@ export function dictate(
         }
         // A stretch that ends at once would otherwise spin; give the recognizer a moment.
         restartTimer = setTimeout(start, Date.now() - startedAt < 500 ? 300 : 0)
+      } else if (event.reason === 'error' && failures < retries) {
+        failures += 1
+        if (speaking) {
+          speaking = false
+          wait()
+        }
+        noteDevice('voice', 'stretch failed, trying again', { failures })
+        restartTimer = setTimeout(start, retryMs * failures)
       } else {
         finish(event.reason === 'cancelled' ? 'stopped' : event.reason)
       }
