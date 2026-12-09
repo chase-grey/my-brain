@@ -19,6 +19,32 @@ export class AnthropicError extends Error {
   constructor(readonly status: number, readonly responseBody: string, readonly service = 'anthropic') {
     super(`${service} returned ${status}`)
   }
+
+  /** Why the service turned the request down, in its own words, when it said. */
+  get reason(): string | undefined {
+    try {
+      const body = JSON.parse(this.responseBody) as { error?: { message?: unknown } | string; message?: unknown }
+      const said = typeof body.error === 'string' ? body.error : body.error?.message ?? body.message
+      return typeof said === 'string' && said.trim() ? said.trim().slice(0, 300) : undefined
+    } catch {
+      return undefined
+    }
+  }
+}
+
+const isThinking = (block: ContentBlock) => (block.type as string) === 'thinking' || (block.type as string) === 'redacted_thinking'
+
+export function carriesThinking(messages: AnthropicMessage[]): boolean {
+  return messages.some((message) => typeof message.content !== 'string' && message.content.some(isThinking))
+}
+
+/**
+ * The conversation without the models' own reasoning. A model's reasoning is tied to the tools and the messages it was
+ * written against, and the api refuses a request that sends it back after either has changed; without it the request
+ * is taken as it stands.
+ */
+export function withoutThinking(messages: AnthropicMessage[]): AnthropicMessage[] {
+  return messages.map((message) => typeof message.content === 'string' ? message : { ...message, content: message.content.filter((block) => !isThinking(block)) })
 }
 
 /** What the companion needs from a model service, whichever wire it speaks. */

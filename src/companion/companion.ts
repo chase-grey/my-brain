@@ -1,5 +1,5 @@
 import { actionLine, describeAction, type CompanionAction } from './actions'
-import { AnthropicError, textOf, toolUses, type AnthropicMessage, type ChatClient, type ContentBlock, type ToolUseBlock } from './anthropicClient'
+import { AnthropicError, carriesThinking, textOf, toolUses, withoutThinking, type AnthropicMessage, type ChatClient, type ContentBlock, type ToolUseBlock } from './anthropicClient'
 import { fileText, fromBase64, userContent, type Attachment } from './attachments'
 import { BridgeUnreachableError, type BridgeCompanionClient } from './bridgeCompanion'
 import { autoModel } from '../settings'
@@ -40,7 +40,8 @@ export interface Companion {
 export const maxModelCalls = 6
 
 export class CompanionError extends Error {
-  constructor(readonly kind: 'auth' | 'busy' | 'vault' | 'unreachable' | 'tool-cap' | 'http', message: string) {
+  /** `detail` is the service's own reason for a refused request, shown under the message and never read aloud. */
+  constructor(readonly kind: 'auth' | 'busy' | 'vault' | 'unreachable' | 'tool-cap' | 'http', message: string, readonly detail?: string) {
     super(message)
   }
 }
@@ -114,6 +115,8 @@ export function createAnthropicCompanion(deps: {
     run.model = rungs[run.rung].model
     run.effort = rungs[run.rung].effort
     run.tools = run.allTools
+    // The tools and the model have both just changed, and the api refuses reasoning sent back after that.
+    run.messages = withoutThinking(run.messages)
     // The call that only handed off does not count against the turn.
     run.callsLeft += 1
     return true
@@ -129,7 +132,13 @@ export function createAnthropicCompanion(deps: {
       while (run.callsLeft > 0) {
         run.callsLeft -= 1
         const tools = canHandOff(run) ? [...run.tools, handOffTool] : run.tools
-        const response = await deps.client.createMessage({ model: run.model, system: run.system, messages: run.messages, tools, ...(run.effort ? { output_config: { effort: run.effort } } : {}) })
+        const ask = () => deps.client.createMessage({ model: run.model, system: run.system, messages: run.messages, tools, ...(run.effort ? { output_config: { effort: run.effort } } : {}) })
+        const response = await ask().catch((error: unknown) => {
+          // A refused request that carried reasoning is asked once more without it: that is the one refusal the app can mend itself.
+          if (!(error instanceof AnthropicError) || error.status !== 400 || !carriesThinking(run.messages)) throw error
+          run.messages = withoutThinking(run.messages)
+          return ask()
+        })
         const uses = toolUses(response.content)
         const handingOff = run.rung !== undefined && uses.some((use) => use.name === handOffTool.name)
         // What a model says while passing the request on is not the answer.
@@ -300,7 +309,7 @@ export function mapCompanionError(error: unknown): CompanionError {
   if (error instanceof AnthropicError) {
     if (error.status === 401 || error.status === 403) return new CompanionError('auth', `${error.service} rejected the api key`)
     if (error.status === 429 || error.status >= 500) return new CompanionError('busy', `${error.service} is busy, try again`)
-    return new CompanionError('http', `${error.service} returned ${error.status}`)
+    return new CompanionError('http', `${error.service} returned ${error.status}`, error.reason)
   }
   if (error instanceof GitHubError) return new CompanionError('vault', error.message)
   if (error instanceof BridgeUnreachableError) return new CompanionError('unreachable', error.message)

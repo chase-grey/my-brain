@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AnthropicClient, type MessagesResponse } from './anthropicClient'
+import { AnthropicClient, AnthropicError, type ContentBlock, type MessagesResponse } from './anthropicClient'
 import { BridgeCompanionClient } from './bridgeCompanion'
 import { CompanionError, createAnthropicCompanion, createBridgeCompanion, maxModelCalls } from './companion'
 import type { CompanionActions } from './companionTools'
@@ -18,6 +18,51 @@ function companionWith(responses: MessagesResponse[], history = [] as Parameters
 }
 
 describe('anthropic companion', () => {
+  const thought = { type: 'thinking', thinking: '', signature: 'sig' } as unknown as ContentBlock
+  const sentTypes = (client: AnthropicClient, call: number) => vi.mocked(client.createMessage).mock.calls[call][0].messages.flatMap((message) => typeof message.content === 'string' ? [] : message.content.map((block) => block.type as string))
+
+  it('hands off without the weaker model\'s reasoning, which the api refuses once the tools have changed', async () => {
+    const client = { createMessage: vi.fn() } as unknown as AnthropicClient
+    vi.mocked(client.createMessage)
+      .mockResolvedValueOnce(reply([thought, { type: 'tool_use', id: 'h1', name: 'hand_off', input: {} }], 'tool_use'))
+      .mockResolvedValueOnce(reply([{ type: 'text', text: 'here' }]))
+    const result = await createAnthropicCompanion({ client, model: 'auto', history: () => [], systemPrompt: () => 'sys', actions: () => actions }).send('plan my week')
+    expect(result.text).toBe('here')
+    const calls = vi.mocked(client.createMessage).mock.calls.map((call) => call[0])
+    expect(calls.map((call) => call.model)).toEqual(['claude-sonnet-5-5', 'claude-opus-5-5'])
+    // The tool list differs between the first request and the second, so nothing written against the first may go back.
+    expect(calls[0].tools?.map((tool) => tool.name)).toContain('hand_off')
+    expect(calls[1].tools?.map((tool) => tool.name)).not.toContain('hand_off')
+    expect(sentTypes(client, 1)).toEqual(['tool_use', 'tool_result'])
+  })
+
+  it('keeps a model\'s reasoning between its own tool calls', async () => {
+    const { client, companion } = companionWith([
+      reply([thought, { type: 'tool_use', id: 'tu1', name: 'create_task', input: { title: 'call plumber' } }], 'tool_use'),
+      reply([{ type: 'text', text: 'done' }]),
+    ])
+    await companion.send('add a task to call the plumber')
+    expect(sentTypes(client, 1)).toEqual(['thinking', 'tool_use', 'tool_result'])
+  })
+
+  it('asks once more without the reasoning when a request that carried it is refused', async () => {
+    const client = { createMessage: vi.fn() } as unknown as AnthropicClient
+    vi.mocked(client.createMessage)
+      .mockResolvedValueOnce(reply([thought, { type: 'tool_use', id: 'tu1', name: 'create_task', input: { title: 'call plumber' } }], 'tool_use'))
+      .mockRejectedValueOnce(new AnthropicError(400, '{"type":"error","error":{"type":"invalid_request_error","message":"messages.1.content.0: Invalid `signature` in `thinking` block."}}'))
+      .mockResolvedValueOnce(reply([{ type: 'text', text: 'done' }]))
+    const result = await createAnthropicCompanion({ client, model: 'm', history: () => [], systemPrompt: () => 'sys', actions: () => actions }).send('add it')
+    expect(result.text).toBe('done')
+    expect(sentTypes(client, 2)).toEqual(['tool_use', 'tool_result'])
+  })
+
+  it('says why a request was refused, and does not ask again when there was no reasoning to drop', async () => {
+    const client = { createMessage: vi.fn().mockRejectedValue(new AnthropicError(400, '{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: too large"}}')) } as unknown as AnthropicClient
+    const failed = await createAnthropicCompanion({ client, model: 'm', history: () => [], systemPrompt: () => 'sys', actions: () => actions }).send('hey').catch((error: unknown) => error)
+    expect(failed).toMatchObject({ kind: 'http', message: 'anthropic returned 400', detail: 'max_tokens: too large' })
+    expect(client.createMessage).toHaveBeenCalledTimes(1)
+  })
+
   it('sends the chosen effort with every request and leaves it out when unset', async () => {
     const client = { createMessage: vi.fn().mockResolvedValue(reply([{ type: 'text', text: 'hi' }])) } as unknown as AnthropicClient
     await createAnthropicCompanion({ client, model: 'claude-opus-5-5', effort: 'low', history: () => [], systemPrompt: () => 'sys', actions: () => actions }).send('hey')

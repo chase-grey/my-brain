@@ -388,9 +388,12 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
 
   function failTurn(error: unknown) {
     const text = error instanceof CompanionError ? error.message : 'something went wrong'
-    noteDevice('chat', 'reply failed', { space: domain, kind: error instanceof CompanionError ? error.kind : domain === 'work' ? 'other' : errorLine(error), spoken: voiceRef.current.on }, true)
+    const detail = error instanceof CompanionError ? error.detail : undefined
+    // Work lines carry a kind only. The service's reason names fields and limits; anything it quotes is cut.
+    const why = detail && domain !== 'work' ? { why: errorLine({ name: text, message: detail }) } : {}
+    noteDevice('chat', 'reply failed', { space: domain, kind: error instanceof CompanionError ? error.kind : domain === 'work' ? 'other' : errorLine(error), ...why, spoken: voiceRef.current.on }, true)
     if (error instanceof CompanionError && error.kind === 'unreachable' && domain === 'work') setBridge('offline')
-    appendTurn({ role: 'assistant', text, at: new Date().toISOString(), error: true })
+    appendTurn({ role: 'assistant', text: detail ? `${text}: ${detail.toLowerCase()}` : text, at: new Date().toISOString(), error: true })
     voiceRef.current.say(text, 'stop')
   }
 
