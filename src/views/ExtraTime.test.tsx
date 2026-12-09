@@ -30,6 +30,33 @@ it('stays while a length stands, and says the length', () => {
   expect(html).toContain('>hide<')
 })
 
+const steps = [
+  { id: 's1', projectId: 'p1', title: 'Sand the shelf', estimateMin: 20 },
+  { id: 's2', projectId: 'p1', title: 'Paint the shelf', estimateMin: 60 },
+  { id: 's3', projectId: 'p1', title: 'Hang the shelf', estimateMin: 10 },
+]
+const projects = [{ project: { id: 'p1', title: 'Shelf' }, steps }]
+
+it('asks what to work on once a length is picked: general tasks or a project', () => {
+  expect(card({ startAsked: true, projects })).not.toContain('work on')
+  const html = card({ pickedMin: 30, projects })
+  expect(html).toContain('>work on<')
+  expect(html).toContain('>general tasks<')
+  expect(html).toContain('>Shelf<')
+  expect(html).toContain('nothing fits this window')
+})
+
+it('offers the steps of the picked project that fit, in its order', () => {
+  const html = card({ pickedMin: 30, projects, workOn: 'p1' })
+  expect(html).toContain('Sand the shelf')
+  expect(html).toContain('Hang the shelf')
+  expect(html).not.toContain('Paint the shelf')
+  expect(html.indexOf('Sand the shelf')).toBeLessThan(html.indexOf('Hang the shelf'))
+  expect(html).toContain('add to today')
+  expect(html).not.toContain('nothing fits')
+  expect(html).not.toContain('light')
+})
+
 it('puts the slider on the stop for a length', () => {
   expect(stopFor(0)).toBe(0)
   expect(timeStops[stopFor(45)]).toBe(45)

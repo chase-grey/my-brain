@@ -13,7 +13,7 @@ import { stepTask, stepTaskId, type ProjectSession } from '../domain/projectStep
 import { retriageLabel, splitOverdue } from '../domain/overdue'
 import { duration, weekday } from '../format'
 import { Card, Done, Menu, TaskRow, Toggle } from '../ui'
-import { ExtraTimeCard } from './ExtraTime'
+import { ExtraTimeCard, type ProjectChoice } from './ExtraTime'
 import { elsewhereHint } from '../domain/whereabouts'
 import { GoneCard, WherePicker } from './Whereabouts'
 
@@ -97,14 +97,15 @@ export function CalendarCard({ events }: { events: CalendarBlock[] }) {
   </Card>
 }
 
-export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, habits, habitEntries, onHabitPart, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onConfirm, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], canPlanProject = false, onPlanProject, onProject, onProjectOff }: {
+export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, habits, habitEntries, onHabitPart, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onConfirm, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], projectChoices = [], onAddSteps, onProject, onProjectOff }: {
   /** Opens the retriage step for the overdue tasks that are not starred. */
   onRetriage?: () => void
   /** The projects pulled into today, each with the steps picked for it. */
   sessions?: ProjectSession[]
-  /** There is a project with steps left that is not on today yet. */
-  canPlanProject?: boolean
-  onPlanProject?: () => void
+  /** The projects with steps that could be worked on in the time he has. */
+  projectChoices?: ProjectChoice[]
+  /** Puts the picked steps of a project on today. */
+  onAddSteps?: (projectId: string, stepIds: string[]) => void
   onProject?: (projectId: string) => void
   onProjectOff?: (projectId: string) => void
   domain: Domain
@@ -155,6 +156,12 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
   const mailLine = domain === 'personal' && mailAppUrl ? inboxLine(inbox) : undefined
   const personalHabits = domain === 'personal' ? habits.filter((habit) => habit.domain === 'personal') : []
   const [askingGone, setAskingGone] = useState(false)
+  // Today holds only what is due. More comes once he says how long he has: general tasks with the rest of the
+  // week beside them, or the steps of one project. Gone keeps the week, since there is no extra time then.
+  const [workOn, setWorkOn] = useState<string>()
+  const picked = pickedMin !== undefined && pickedMin > 0
+  const shownWorkOn = projectChoices.some((choice) => choice.project.id === workOn) ? workOn : undefined
+  const showWeek = Boolean(gone) || (picked && !shownWorkOn)
 
   return <>
     <header className="view-head">
@@ -182,15 +189,14 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
 
     <HabitCard date={currentDay} entries={habitEntries} habits={personalHabits} onToggle={onHabitPart} />
 
-    <Card title="this week" aside={weeklyCommitments.length > 0 && <span className="count">{weeklyCommitments.length}</span>}>
+    {!gone && <ExtraTimeCard plan={plan} pickedMin={pickedMin} energy={energy} energyOptions={energyOptions} onMinutes={onMinutes} onEnergy={onEnergy} weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin} onFloorNight={onFloorNight} onStrategic={onStrategic} onToggle={onToggle} onOpen={onOpen}
+      projects={projectChoices} workOn={shownWorkOn} onWorkOn={setWorkOn} onAddSteps={onAddSteps} />}
+
+    {showWeek && <Card title="this week" aside={weeklyCommitments.length > 0 && <span className="count">{weeklyCommitments.length}</span>}>
       {weeklyCommitments.length
         ? <ul className="rows">{weeklyCommitments.map((task) => <TaskRow key={task.id} task={task} done={false} hint={task.dueDate ? `due ${weekday(task.dueDate)}` : undefined} onToggle={() => onToggle(task.id)} onOpen={() => onOpen(task.id)} />)}</ul>
         : <Done label="nothing else due this week" />}
-    </Card>
-
-    {!gone && <ExtraTimeCard plan={plan} pickedMin={pickedMin} energy={energy} energyOptions={energyOptions} onMinutes={onMinutes} onEnergy={onEnergy} weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin} onFloorNight={onFloorNight} onStrategic={onStrategic} onToggle={onToggle} onOpen={onOpen} />}
-
-    {canPlanProject && !gone && <button className="card linkcard extra-ask" type="button" onClick={onPlanProject}><span className="row-title">work on a project</span></button>}
+    </Card>}
 
     {mailLine && !gone && <a className="card linkcard" href={mailAppUrl} target="_blank" rel="noreferrer"><span className="row-title">email</span><small>{mailLine}</small></a>}
 

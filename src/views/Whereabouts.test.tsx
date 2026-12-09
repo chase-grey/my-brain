@@ -26,6 +26,16 @@ it('shows everything while he is here', () => {
   expect(html).not.toContain('i’m back')
 })
 
+it('shows only what is due today until a length is picked, then the rest of the week', () => {
+  const html = today()
+  expect(html).toContain('pay rent')
+  expect(html).not.toContain('renew plates')
+  expect(html).not.toContain('this week')
+  const picked = today({ pickedMin: 60 })
+  expect(picked).toContain('renew plates')
+  expect(picked).toContain('this week')
+})
+
 it('gone keeps what is due today and this week, and puts the rest away', () => {
   const html = today({ gone: '2026-12-03' })
   expect(html).toContain('back thu, dec 3')
