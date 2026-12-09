@@ -10,6 +10,7 @@ import { placeOptions, priorityLabels, type TaskGuess } from '../domain/taskGues
 import { storeOptions } from '../domain/shopping'
 import type { Domain, Energy, Habit, HabitEntry, Place, Project, Task } from '../domain/types'
 import { stepTask, stepTaskId, type ProjectSession } from '../domain/projectSteps'
+import { retriageLabel, splitOverdue } from '../domain/overdue'
 import { duration, weekday } from '../format'
 import { Card, Done, Menu, TaskRow, Toggle } from '../ui'
 import { ExtraTimeCard } from './ExtraTime'
@@ -96,7 +97,9 @@ export function CalendarCard({ events }: { events: CalendarBlock[] }) {
   </Card>
 }
 
-export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, habits, habitEntries, onHabitPart, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onConfirm, onTasks, openCount, openMin, onToggle, onOpen, doneTasks, calendar, inbox, mailAppUrl, sessions = [], canPlanProject = false, onPlanProject, onProject, onProjectOff }: {
+export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, habits, habitEntries, onHabitPart, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onConfirm, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], canPlanProject = false, onPlanProject, onProject, onProjectOff }: {
+  /** Opens the retriage step for the overdue tasks that are not starred. */
+  onRetriage?: () => void
   /** The projects pulled into today, each with the steps picked for it. */
   sessions?: ProjectSession[]
   /** There is a project with steps left that is not on today yet. */
@@ -143,9 +146,12 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
   inbox?: InboxCounts
   mailAppUrl: string
 }) {
+  // Overdue tasks wait behind one retriage row, except a starred one, which keeps its own row at the very top.
+  const { starred, toRetriage, rest } = splitOverdue(commitments, currentDay)
+  const listed = starred.length + rest.length
   // A task ticked off leaves this list for done today at the bottom; the count still says how far through the day is.
-  const open = commitments.filter((task) => !isDoneToday(task, currentDay))
-  const done = commitments.length - open.length
+  const open = rest.filter((task) => !isDoneToday(task, currentDay))
+  const done = rest.length - open.length
   const mailLine = domain === 'personal' && mailAppUrl ? inboxLine(inbox) : undefined
   const personalHabits = domain === 'personal' ? habits.filter((habit) => habit.domain === 'personal') : []
   const [askingGone, setAskingGone] = useState(false)
@@ -158,10 +164,16 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
 
     <GoneCard gone={gone} asking={askingGone} currentDay={currentDay} onGone={onGone} onCancel={() => setAskingGone(false)} />
 
-    <Card title="today" aside={commitments.length > 0 && <span className="count" key={done}>{done}/{commitments.length}</span>}>
-      {open.length
-        ? <ul className="rows">{open.map((task) => <TaskRow key={task.id} task={task} done={false} hint={commitmentHint(task, currentDay, place)} onToggle={() => onToggle(task.id)} onOpen={() => onOpen(task.id)} />)}</ul>
-        : commitments.length ? <Done label="all done today" /> : <Done label="nothing due today" />}
+    <Card title="today" aside={listed > 0 && <span className="count" key={done}>{done}/{listed}</span>}>
+      {open.length || starred.length || toRetriage.length
+        ? <ul className="rows">
+          {starred.map((task) => <TaskRow key={task.id} task={task} done={false} hint={commitmentHint(task, currentDay, place)} onToggle={() => onToggle(task.id)} onOpen={() => onOpen(task.id)} />)}
+          {toRetriage.length > 0 && <li className="row retriage-row">
+            <button className="row-main" type="button" onClick={onRetriage}><span className="row-title">{retriageLabel(toRetriage.length)}</span></button>
+          </li>}
+          {open.map((task) => <TaskRow key={task.id} task={task} done={false} hint={commitmentHint(task, currentDay, place)} onToggle={() => onToggle(task.id)} onOpen={() => onOpen(task.id)} />)}
+        </ul>
+        : listed ? <Done label="all done today" /> : <Done label="nothing due today" />}
     </Card>
 
     {sessions.map((session) => <ProjectSessionCard key={session.project.id} session={session} onToggle={onToggle} onOpen={() => onProject?.(session.project.id)} onOff={() => onProjectOff?.(session.project.id)} />)}

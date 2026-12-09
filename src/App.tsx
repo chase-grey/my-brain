@@ -66,6 +66,8 @@ import { checkForUpdate, holdUpdates, useAppUpdate } from './appUpdate'
 import { useIssuesWaiting } from './issues/useIssues'
 import { TaskPage } from './views/TaskPage'
 import { ProjectPicker, ProjectSheet } from './views/ProjectSheet'
+import { RetriageSheet } from './views/RetriageSheet'
+import { splitOverdue } from './domain/overdue'
 import { TripsView } from './views/TripsView'
 import { WorkScreens } from './views/WorkScreens'
 import { WelcomeView } from './views/WelcomeView'
@@ -320,6 +322,9 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const gone = isGone(where.backOn, currentDay) ? where.backOn : undefined
   const openTasks = useMemo(() => tasks.filter((task) => task.domain === activeDomain && !isDoneToday(task, currentDay) && !task.storeType), [activeDomain, currentDay, tasks])
   const commitments = useMemo(() => todayCommitments(tasks, currentDay, activeDomain), [activeDomain, currentDay, tasks])
+  // The overdue tasks that are not starred: today shows one row for them, which opens the retriage step.
+  const toRetriage = useMemo(() => splitOverdue(commitments, currentDay).toRetriage, [commitments, currentDay])
+  const [retriaging, setRetriaging] = useState(false)
   const weeklyCommitments = useMemo(() => thisWeekCommitments(tasks, currentDay, activeDomain), [activeDomain, currentDay, tasks])
   const plan = useMemo(() => buildNowPlan(openTasks, {
     domain: activeDomain,
@@ -1147,6 +1152,25 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     leaveTask(after)
   }
 
+  /** Saves several tasks changed together, from the retriage step, and stays where it is. */
+  function updateTasks(changed: Task[]) {
+    const byId = new Map(changed.filter((task) => task.domain === activeDomain).map((task) => [task.id, task]))
+    if (!byId.size) return
+    const before = tasksRef.current
+    const next = before.map((task) => byId.get(task.id) ?? task)
+    commitTasks(next)
+    void persistPersonalMetadata(next)
+    const remote = remoteTasks()
+    if (remote) {
+      for (const previous of before) {
+        const updated = byId.get(previous.id)
+        if (!updated || !previous.providerListId || updated.dueDate === previous.dueDate) continue
+        void remote.updateTask(previous, { dueDate: updated.dueDate }).catch((error: unknown) => reportSync(error))
+      }
+    }
+    if (!splitOverdue(todayCommitments(next, currentDay, activeDomain), currentDay).toRetriage.length) setRetriaging(false)
+  }
+
   function toggleComplete(id: string) {
     const stepId = stepIdOf(id)
     if (stepId) return toggleStep(stepId)
@@ -1264,7 +1288,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
           weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin}
           onFloorNight={() => setProduct((current) => ({ ...current, dayOverrides: [...current.dayOverrides, { date: currentDay, domain: activeDomain, kind: 'floor' }] }))}
           onStrategic={(minutes) => setProduct((current) => ({ ...current, activities: [...current.activities, { id: newId('activity'), domain: activeDomain, kind: 'strategic', occurredAt: new Date().toISOString(), minutes }] }))}
-          untriaged={untriaged} guesses={guesses} projects={activeProjects} onConfirm={confirmGuess} onTasks={() => setView('tasks')} openCount={openTasks.length} openMin={openEstimate} onToggle={toggleComplete} onOpen={editTask} doneTasks={doneToday(tasks, product.activities, currentDay, activeDomain, stepsDoneOn(product, currentDay, activeDomain))}
+          untriaged={untriaged} guesses={guesses} projects={activeProjects} onConfirm={confirmGuess} onTasks={() => setView('tasks')} openCount={openTasks.length} openMin={openEstimate} onToggle={toggleComplete} onOpen={editTask} onRetriage={() => setRetriaging(true)} doneTasks={doneToday(tasks, product.activities, currentDay, activeDomain, stepsDoneOn(product, currentDay, activeDomain))}
           sessions={sessions} canPlanProject={planProjects.some((project) => !sessions.some((session) => session.project.id === project.id && session.open.length))} onPlanProject={() => setProjectOpen({ planning: true })} onProject={openProject} onProjectOff={(id) => setProduct((current) => withoutSession(current, id, currentDay))}
           calendar={eventsOn(calendarEvents, currentDay)} inbox={activeDomain === 'personal' ? inboxCounts : undefined} mailAppUrl={activeDomain === 'personal' ? besideThisApp(settings.mailAppUrl) : ''} />}
         {shownView === 'tasks' && <TasksView domain={activeDomain} tasks={tasks} currentDay={currentDay} projects={activeProjects} onToggle={toggleComplete} onOpen={editTask} />}
@@ -1291,6 +1315,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     {docked && <aside className="dock">{chat}</aside>}
     {projectOpen && shownProject && <ProjectSheet key={shownProject.id} project={shownProject} product={product} tasks={tasks} today={currentDay} planning={projectOpen.planning} canBlock={canBlock} onProduct={setProduct} onTask={toggleComplete} onOpenTask={editTask} onAddTask={insertTask} onBlock={blockTime} onUnblock={(id) => holdAction(() => unblockTime(id))} onDone={() => finishProject(shownProject.id)} onClose={() => setProjectOpen(undefined)} />}
     {projectOpen && !shownProject && projectOpen.planning && planProjects.length > 0 && <ProjectPicker projects={planProjects} product={product} onPick={(id) => setProjectOpen({ id, planning: true })} onClose={() => setProjectOpen(undefined)} />}
+    {retriaging && toRetriage.length > 0 && shownView === 'today' && <RetriageSheet key={activeDomain} tasks={toRetriage} currentDay={currentDay} onUpdate={updateTasks}
+      onChat={(attachment) => { setChatAttachment(attachment); setRetriaging(false); if (!docked) setView('chat') }} onClose={() => setRetriaging(false)} />}
     {reviews.overlay}
     {touring && <Tour view={view} aiOn={settings.aiMode !== 'off'} onView={setView} />}
     <UpdateToast />
