@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { CalendarBlock } from '../data/calendarGraphProvider'
 import { timeRange } from '../domain/calendar'
 import { RING_DOMAINS, type RingCommitment } from '../domain/lifeRing'
-import { stepsLeftMin } from '../domain/projectSteps'
+import { projectLeftMin } from '../domain/allTasks'
 import { restReading } from '../domain/rest'
 import type { Commitment, Domain, Goal, GoalShape, LifeDomain, Project, Task } from '../domain/types'
 import { duration, newId, shortDate } from '../format'
@@ -143,7 +143,7 @@ export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canH
 
     <Card title="projects">
       {projects.length > 0 && <ul className="rows">{projects.map((project) => {
-        const remaining = tasks.filter((task) => task.projectId === project.id && !task.completed).reduce((sum, task) => sum + task.estimateMin, 0) + stepsLeftMin(product, project.id)
+        const remaining = projectLeftMin(product, tasks, project.id, currentDay, project.domain)
         const goal = product.goals.find((item) => item.id === project.goalId)
         return <li className="row" key={project.id}>
           <button className="row-main" type="button" onClick={() => onProject?.(project.id)}><span className="row-title">{project.title}</span><small>{[project.mode, goal?.title].filter(Boolean).join(' · ')}</small></button>

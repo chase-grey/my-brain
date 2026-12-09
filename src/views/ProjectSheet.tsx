@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import {
-  defaultStepMin, fitSteps, newStep, openSteps, stepTask, stepsOf, withSession, withStep, withStepMoved, withStepToggled, withoutStep,
+  defaultStepMin, fitSteps, newStep, openSteps, stepTask, stepsLeftMin, stepsOf, withSession, withStep, withStepMoved, withStepToggled, withoutStep,
   type ProjectStep,
 } from '../domain/projectSteps'
 import { blocksFor, type BlockInput } from '../domain/timeBlock'
-import type { Project } from '../domain/types'
+import { projectLeftMin, projectTasks, taskLine } from '../domain/allTasks'
+import type { Project, Task } from '../domain/types'
 import { duration, newId } from '../format'
 import type { ProductState } from '../productState'
 import { Sheet, TaskRow, Toggle } from '../ui'
@@ -38,14 +39,20 @@ function StepEditor({ step, first, last, onProduct, onClose }: { step: ProjectSt
  * A project: its steps, kept in the order they would be done, and the two ways time is given to it. `today`
  * takes a length and offers the steps that fit it; `block time` sets a later day aside in the calendar.
  */
-export function ProjectSheet({ project, product, today, planning = false, canBlock, onProduct, onBlock, onUnblock, onDone, onClose }: {
+export function ProjectSheet({ project, product, tasks = [], today, planning = false, canBlock, onProduct, onTask, onOpenTask, onBlock, onUnblock, onDone, onClose }: {
   project: Project
   product: ProductState
+  /** Every task of the space; the ones on this project are listed under its steps, with their times. */
+  tasks?: Task[]
   today: string
   /** Opened to work on it today: the length is asked for first. */
   planning?: boolean
   canBlock: boolean
   onProduct: SetProduct
+  /** Ticks one of the project's tasks off, as on today. */
+  onTask?: (id: string) => void
+  /** Opens one of the project's tasks, where its time and the rest are changed. */
+  onOpenTask?: (id: string) => void
   onBlock: (input: BlockInput) => Promise<unknown>
   onUnblock: (id: string) => void
   onDone: () => void
@@ -65,7 +72,8 @@ export function ProjectSheet({ project, product, today, planning = false, canBlo
   const fit = length ? fitSteps(open, length).map((step) => step.id) : []
   const chosen = (picked ?? fit).filter((id) => open.some((step) => step.id === id))
   const chosenMin = open.filter((step) => chosen.includes(step.id)).reduce((sum, step) => sum + step.estimateMin, 0)
-  const left = open.reduce((sum, step) => sum + step.estimateMin, 0)
+  const own = projectTasks(tasks, project.id, today, project.domain)
+  const left = projectLeftMin(product, tasks, project.id, today, project.domain)
   const blocks = blocksFor(product.timeBlocks, { projectId: project.id })
 
   function add(event: React.FormEvent): void {
@@ -93,6 +101,13 @@ export function ProjectSheet({ project, product, today, planning = false, canBlo
         <TimeInput key={addKey} label="time" placeholder={duration(defaultStepMin)} minutes={minutes} onMinutes={setMinutes} optional />
         <button className="secondary" type="submit" disabled={!title.trim()}>add</button>
       </form>
+      {own.length > 0 && <section className="project-tasks" aria-label="tasks">
+        <h3>tasks</h3>
+        <ul className="rows">{own.map(({ task, group }) => <TaskRow key={task.id} task={task} done={false}
+          hint={group === 'sort' ? 'new to sort' : taskLine(task, group, today, [])}
+          onOpen={onOpenTask ? () => { onOpenTask(task.id); onClose() } : undefined}
+          onToggle={() => onTask?.(task.id)} />)}</ul>
+      </section>}
       {(left > 0 || done > 0) && <p className="fit">{[left > 0 && `${duration(left)} left`, done > 0 && `${done} done`].filter(Boolean).join(' · ')}</p>}
 
       {open.length > 0 && <section className="project-today" aria-label="today">
@@ -124,7 +139,8 @@ export function ProjectSheet({ project, product, today, planning = false, canBlo
 export function ProjectPicker({ projects, product, onPick, onClose }: { projects: Project[]; product: ProductState; onPick: (id: string) => void; onClose: () => void }) {
   return <Sheet title="work on a project" onClose={onClose}>
     <ul className="rows">{projects.map((project) => {
-      const left = openSteps(product, project.id).reduce((sum, step) => sum + step.estimateMin, 0)
+      // The steps are what a length of time is fitted to, so the picker shows theirs.
+      const left = stepsLeftMin(product, project.id)
       return <li className="row" key={project.id}>
         <button className="row-main" type="button" onClick={() => onPick(project.id)}><span className="row-title">{project.title}</span></button>
         <span className="row-meta">{duration(left)}</span>
