@@ -219,7 +219,8 @@ button.row-main { min-height: 3rem; }
 .primary.small, .secondary.small { min-height: 2.25rem; padding: 0 0.9rem; font-size: 0.9rem; }
 
 .composer { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; align-items: end; padding: 0.5rem 0 0.25rem; background: var(--bg); }
-.composer-input { resize: none; max-height: 10rem; }
+/* the browser sizes the message box from its own wrapping (field-sizing), so it stays one line until the words reach the edge. A script measuring a hidden copy grew it a few words early. */
+.composer-input { resize: none; field-sizing: content; max-height: 10rem; overflow-y: auto; }
 .composer-send { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .composer-send:disabled { opacity: 0.5; }
 /* picked for the next message: a photo as a thumbnail, anything else by name */

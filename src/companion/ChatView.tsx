@@ -779,7 +779,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
               </li>)}
             </ul>}
             <ComposerPrimitive.Root className="composer">
-              <ComposerPrimitive.Input className="composer-input" aria-label="message" placeholder={lookingForWork || borrow === 'checking' ? 'checking work pc' : openingMail ? 'opening email' : voice.state === 'listening' ? 'listening' : 'message'} rows={1} maxRows={6} />
+              <MessageBox placeholder={lookingForWork || borrow === 'checking' ? 'checking work pc' : openingMail ? 'opening email' : voice.state === 'listening' ? 'listening' : 'message'} />
               {button === 'voice'
                 ? <button className={`composer-mic${voice.state !== 'idle' ? ` is-${voice.state}` : ''}`} type="button" aria-pressed={voice.on} aria-label={voice.on ? 'stop' : 'talk'} disabled={sending && !voice.on} onClick={voice.toggle}><Icon name="waveform" size={20} /></button>
                 : attached.length
@@ -790,6 +790,14 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
         </ActionHandlersContext.Provider>
       </AssistantRuntimeProvider>}
   </section>
+}
+
+/** The message box. The browser sizes it from its own wrapping (`field-sizing: content` on `.composer-input`), so it stays one line
+ *  until the words reach its edge. The autosize that measured a hidden copy grew it a few words early. */
+export function MessageBox({ placeholder }: { placeholder: string }) {
+  return <ComposerPrimitive.Input className="composer-input" aria-label="message" placeholder={placeholder} asChild>
+    <textarea rows={1} />
+  </ComposerPrimitive.Input>
 }
 
 export function HistoryList({ items, currentId, onOpen, onDelete, onDeleteAll }: {

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { AssistantRuntimeProvider, ThreadPrimitive, useExternalStoreRuntime } from '@assistant-ui/react'
-import { AssistantMessage, HistoryList, UserMessage, composerButton, toMessage } from './ChatView'
+import { AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime } from '@assistant-ui/react'
+import { AssistantMessage, HistoryList, MessageBox, UserMessage, composerButton, toMessage } from './ChatView'
 import type { CompanionTurn } from './companionStore'
 
 function Thread({ turns }: { turns: CompanionTurn[] }) {
@@ -63,6 +63,22 @@ it('shows one button beside the message box: voice until there is something to s
   // Spoken words land in the box while voice is on; the button stays the way out of voice.
   expect(composerButton({ ...idle, voiceOn: true, hasText: true })).toBe('voice')
   expect(composerButton({ ...idle, voiceSupported: false })).toBe('send')
+})
+
+it('leaves the message box to the browser to size, so it grows only when the words wrap', () => {
+  function Box() {
+    const runtime = useExternalStoreRuntime({ messages: [] as CompanionTurn[], convertMessage: toMessage, isRunning: false, onNew: async () => {} })
+    return <AssistantRuntimeProvider runtime={runtime}>
+      <ThreadPrimitive.Root><ComposerPrimitive.Root><MessageBox placeholder="message" /></ComposerPrimitive.Root></ThreadPrimitive.Root>
+    </AssistantRuntimeProvider>
+  }
+  const html = renderToStaticMarkup(<Box />)
+  const box = html.match(/<textarea[^>]*>/)?.[0] ?? ''
+  expect(box).toContain('class="composer-input"')
+  expect(box).toContain('aria-label="message"')
+  expect(box).toContain('rows="1"')
+  // no height worked out from a hidden copy of the box
+  expect(box).not.toContain('height')
 })
 
 it('never draws a picture from an address in a reply', () => {
