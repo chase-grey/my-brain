@@ -1,4 +1,5 @@
 import { compareCandidates, endOfWeek } from './personalNow'
+import { stepsLeftMin, type StepFields } from './projectSteps'
 import { remindedBy } from './remind'
 import { priorityLabels } from './taskGuess'
 import type { Domain, Project, Task } from './types'
@@ -58,6 +59,21 @@ export function taskGroups(tasks: Task[], today: string, domain: Domain, query =
           : [...found].sort(byDue)
     return [{ id, title, tasks: sorted }]
   })
+}
+
+/**
+ * A project's tasks still to do, read the way the tasks screen reads them: overdue, today, this week, later, no
+ * date, then new to sort. Routines are left out, since they are never finished.
+ */
+export function projectTasks(tasks: Task[], projectId: string, today: string, domain: Domain): { task: Task; group: TaskGroupId }[] {
+  return taskGroups(tasks.filter((task) => task.projectId === projectId), today, domain)
+    .filter((group) => group.id !== 'routines')
+    .flatMap((group) => group.tasks.map((task) => ({ task, group: group.id })))
+}
+
+/** How long a project's work still takes: its open steps and its open tasks (AGENTS.md, "project steps"). */
+export function projectLeftMin(state: StepFields, tasks: Task[], projectId: string, today: string, domain: Domain): number {
+  return stepsLeftMin(state, projectId) + projectTasks(tasks, projectId, today, domain).reduce((sum, item) => sum + item.task.estimateMin, 0)
 }
 
 /** The line under a task's title: when it is due, how much it matters when that is not normal, its project, and the day it is hidden until. */

@@ -1280,7 +1280,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     </div>
 
     {docked && <aside className="dock">{chat}</aside>}
-    {projectOpen && shownProject && <ProjectSheet key={shownProject.id} project={shownProject} product={product} today={currentDay} planning={projectOpen.planning} canBlock={canBlock} onProduct={setProduct} onBlock={blockTime} onUnblock={(id) => holdAction(() => unblockTime(id))} onDone={() => finishProject(shownProject.id)} onClose={() => setProjectOpen(undefined)} />}
+    {projectOpen && shownProject && <ProjectSheet key={shownProject.id} project={shownProject} product={product} tasks={tasks} today={currentDay} planning={projectOpen.planning} canBlock={canBlock} onProduct={setProduct} onTask={toggleComplete} onOpenTask={editTask} onBlock={blockTime} onUnblock={(id) => holdAction(() => unblockTime(id))} onDone={() => finishProject(shownProject.id)} onClose={() => setProjectOpen(undefined)} />}
     {projectOpen && !shownProject && projectOpen.planning && planProjects.length > 0 && <ProjectPicker projects={planProjects} product={product} onPick={(id) => setProjectOpen({ id, planning: true })} onClose={() => setProjectOpen(undefined)} />}
     {reviews.overlay}
     {touring && <Tour view={view} aiOn={settings.aiMode !== 'off'} onView={setView} />}

@@ -6,7 +6,7 @@ import {
 } from '../domain/areas'
 import { RING_DOMAINS, type RingArc } from '../domain/lifeRing'
 import { ratingOf } from '../domain/sliceRating'
-import { stepsLeftMin } from '../domain/projectSteps'
+import { projectLeftMin } from '../domain/allTasks'
 import type { Task } from '../domain/types'
 import { duration, newId, shortDate } from '../format'
 import { Icon } from '../navIcons'
@@ -212,7 +212,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
         const work = projectWork(project, product, product.activities, today)
         if (work.tasks) parts.push(`${work.tasks} ${work.tasks === 1 ? 'task' : 'tasks'}`)
         if (work.minutes) parts.push(duration(work.minutes))
-        const left = tasks.filter((task) => task.projectId === project.id && !task.completed).reduce((sum, task) => sum + task.estimateMin, 0) + stepsLeftMin(product, project.id)
+        const left = projectLeftMin(product, tasks, project.id, today, project.domain)
         if (left) parts.push(`${duration(left)} left`)
       }
     }
