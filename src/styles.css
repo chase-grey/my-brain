@@ -156,6 +156,16 @@ button.row-main { min-height: 3rem; }
 .inline-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; align-items: end; padding: 0.25rem 0 0.6rem; }
 .inline-form .primary { grid-column: 1 / -1; }
 .add-line { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; padding: 0.25rem 0 0.75rem; }
+/* quick add: the field, then any open picker, then the chips, which sit on the keyboard */
+.quick-add { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem 0; }
+.quick-add.is-pinned { position: sticky; bottom: max(var(--tabbar), var(--keyboard)); z-index: 4; margin-top: 0.75rem; border-top: 1px solid var(--border); background: var(--bg); }
+.quick-line { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; }
+.quick-line input, .quick-options input { min-height: 2.75rem; padding: 0.55rem 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font-size: 16px; }
+.quick-line input { width: 100%; }
+.quick-options input { min-height: 2.5rem; padding-block: 0.3rem; }
+.quick-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.quick-chips button { flex: none; display: inline-flex; align-items: center; }
+.quick-chips button.selected svg { fill: currentColor; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.25rem 0 0.5rem; }
 .actions .primary, .actions .secondary { flex: 1 1 10rem; }
 .primary { min-height: 2.75rem; padding: 0 1.1rem; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -320,7 +330,7 @@ button.row-main { min-height: 3rem; }
   /* card screens: src/fitColumns.ts picks the columns, the width and the zoom from the window, both ways. single-column screens keep a readable measure */
   .main { max-width: 120rem; }
   .main:has(.is-deck) { max-width: none; }
-  .view-chat, .view-journal, .view-notes, .view-task, .view-stores { align-self: center; width: 100%; max-width: 44rem; }
+  .view-chat, .view-journal, .view-notes, .view-task, .view-stores, .quick-add.is-pinned { align-self: center; width: 100%; max-width: 44rem; }
   .content.is-deck, .content.view-dashboard { zoom: var(--deck-zoom, 1); }
   .content.is-deck, .dash { display: block; columns: var(--deck-cols, 1); column-gap: 1rem; width: 100%; max-width: var(--deck-width, none); margin-inline: auto; }
   .content.is-deck > *, .dash > * { margin-bottom: 1rem; break-inside: avoid; }

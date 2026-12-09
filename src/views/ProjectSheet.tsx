@@ -11,6 +11,8 @@ import type { ProductState } from '../productState'
 import { Sheet, TaskRow, Toggle } from '../ui'
 import { BlockList, BlockTimeSheet } from './BlockTimeSheet'
 import { TimeInput } from './TimeInput'
+import { QuickAdd } from './QuickAdd'
+import { quickDefaults } from '../domain/quickAdd'
 
 type SetProduct = React.Dispatch<React.SetStateAction<ProductState>>
 
@@ -39,7 +41,7 @@ function StepEditor({ step, first, last, onProduct, onClose }: { step: ProjectSt
  * A project: its steps, kept in the order they would be done, and the two ways time is given to it. `today`
  * takes a length and offers the steps that fit it; `block time` sets a later day aside in the calendar.
  */
-export function ProjectSheet({ project, product, tasks = [], today, planning = false, canBlock, onProduct, onTask, onOpenTask, onBlock, onUnblock, onDone, onClose }: {
+export function ProjectSheet({ project, product, tasks = [], today, planning = false, canBlock, onProduct, onTask, onOpenTask, onAddTask, onBlock, onUnblock, onDone, onClose }: {
   project: Project
   product: ProductState
   /** Every task of the space; the ones on this project are listed under its steps, with their times. */
@@ -53,6 +55,8 @@ export function ProjectSheet({ project, product, tasks = [], today, planning = f
   onTask?: (id: string) => void
   /** Opens one of the project's tasks, where its time and the rest are changed. */
   onOpenTask?: (id: string) => void
+  /** Adds a task to the project from the bar, and stays on it. */
+  onAddTask?: (task: Task) => void
   onBlock: (input: BlockInput) => Promise<unknown>
   onUnblock: (id: string) => void
   onDone: () => void
@@ -108,6 +112,7 @@ export function ProjectSheet({ project, product, tasks = [], today, planning = f
           onOpen={onOpenTask ? () => { onOpenTask(task.id); onClose() } : undefined}
           onToggle={() => onTask?.(task.id)} />)}</ul>
       </section>}
+      {onAddTask && <QuickAdd domain={project.domain} currentDay={today} projects={[project]} defaults={quickDefaults({ from: 'project', day: today, projectId: project.id })} onAdd={onAddTask} />}
       {(left > 0 || done > 0) && <p className="fit">{[left > 0 && `${duration(left)} left`, done > 0 && `${done} done`].filter(Boolean).join(' · ')}</p>}
 
       {open.length > 0 && <section className="project-today" aria-label="today">
