@@ -183,6 +183,12 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   // The journal's days, while one is being picked to attach.
   const [journal, setJournal] = useState<{ days?: string[] }>()
   const [sending, setSending] = useState(false)
+  // A card from an earlier message can be approved while a newer one is still being answered: the chat is busy until both are done.
+  const busyRef = useRef(0)
+  const busy = (on: boolean) => {
+    busyRef.current = Math.max(0, busyRef.current + (on ? 1 : -1))
+    setSending(busyRef.current > 0)
+  }
   // Picked for the next message and not sent yet.
   const [attached, setAttached] = useState<Attachment[]>([])
   const attachedRef = useRef(attached)
@@ -413,7 +419,8 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     voiceRef.current.say(text)
   }
 
-  // A new message closes any card still waiting: the model's turn behind it is abandoned, so nothing runs later by surprise.
+  // Leaving a thread (reopening another, a handed-over email) closes any card still waiting on it. A new message in the
+  // same thread does not: an earlier card stays on screen and can still be approved or dismissed.
   function expirePending() {
     if (!pendingRef.current.size) return
     pendingRef.current.clear()
@@ -517,7 +524,6 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     if ((!text && !attachments.length) || sending || !companion) return
     attachedRef.current = []
     setAttached([])
-    expirePending()
     const before = conversationRef.current
     const turn: CompanionTurn = { role: 'user', text, at: new Date().toISOString(), ...(attachments.length ? { attachments } : {}) }
     const pinned = pinnedRef.current
@@ -529,7 +535,14 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       if (kept !== undefined) return kept
       // A thread opened about an email is about that email until a new chat is started, however long it sits and whatever the message says.
       kept = before.mail ? true : continuesThread({ turns: before.turns, follows, pinned, now: Date.now() })
-      if (!kept) undosRef.current.clear()
+      if (!kept) {
+        // The message starts a new thread, so the old one's cards leave the screen with it.
+        undosRef.current.clear()
+        if (pendingRef.current.size) {
+          pendingRef.current.clear()
+          saveConversation(domain, { ...before, turns: withStatusForAll(before.turns, ['pending'], 'expired') })
+        }
+      }
       update({ ...(kept ? before : newConversation()), turns: [...(kept ? before.turns : []), turn] })
       return kept
     }
@@ -540,7 +553,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     conversationRef.current = shown
     setConversation(shown)
     if (domain === 'work') settle()
-    setSending(true)
+    busy(true)
     try {
       const reply = await companion.send(text, attachments)
       settle()
@@ -549,7 +562,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       settle()
       failTurn(error)
     } finally {
-      setSending(false)
+      busy(false)
     }
   }
 
@@ -559,7 +572,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     pendingRef.current.delete(approvalId)
     update({ ...conversationRef.current, turns: withAction(conversationRef.current.turns, approvalId, { status: 'running' }) })
     const last = !pending.ids.some((id) => pendingRef.current.has(id))
-    if (last) setSending(true)
+    if (last) busy(true)
     try {
       const decision = await pending.decide(approvalId, approved)
       if (decision.undo) undosRef.current.set(approvalId, decision.undo)
@@ -569,7 +582,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       update({ ...conversationRef.current, turns: withAction(conversationRef.current.turns, approvalId, { status: 'failed', error: error instanceof Error ? error.message : 'failed' }) })
       failTurn(error)
     } finally {
-      if (last) setSending(false)
+      if (last) busy(false)
     }
   }
 
