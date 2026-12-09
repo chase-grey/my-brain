@@ -32,7 +32,7 @@ import { memoryFolders } from './memory'
 import { clearHistory, conversationTitle, conversationUpdatedAt, deleteConversation, loadHistory, newConversation, saveConversation, type CompanionConversation, type CompanionTurn } from './companionStore'
 import type { CompanionActions, PlanSummary } from './companionTools'
 import { GitHubVault, normalizeBranch, normalizeRepo, vaultConfigured, type VaultStore } from './githubVault'
-import { GitHubIssues, mayReportIssues, type IssueStore } from '../issues/issues'
+import { GitHubIssues, mayReportIssues, reportingOn, switchReporting, type IssueStore } from '../issues/issues'
 import { JevClient } from './jev'
 import { OpenAiCompatClient } from './openAiClient'
 import { routeWithJev } from './route'
@@ -250,10 +250,14 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   const vault = useMemo<VaultStore | undefined>(() => hasGitHubVault ? new GitHubVault(vaultConfig) : fallbackVault, [hasGitHubVault, fallbackVault, vaultConfig.repo, vaultConfig.token, vaultConfig.branch])
 
   // Reports about the apps are filed from the owner's personal chat only, and only while he has switched it on here:
-  // the switch starts off every time the chat opens and goes off again once a report is filed.
+  // the switch starts off when the app opens and stays as he set it, also when the chat is drawn anew, until he changes it.
   const issueToken = compact(settings.issueToken)
   const canReport = mayReportIssues({ domain, owner, token: issueToken })
-  const [reporting, setReporting] = useState(false)
+  const [reporting, setReporting] = useState(reportingOn)
+  const changeReporting = (on: boolean) => {
+    switchReporting(on)
+    setReporting(on)
+  }
   const issues = useMemo<IssueStore | undefined>(() => canReport && reporting ? new GitHubIssues(issueToken) : undefined, [canReport, reporting, issueToken])
   // Read when a message is sent and when a card is approved, so switching it off also stops a card already on screen.
   const issuesRef = useRef(issues)
@@ -736,7 +740,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
           {anthropic && model !== autoModel && <label className="menu-field">effort<select className="picker" aria-label="effort" value={settings.chatEffort} onChange={(event) => onChangeSettings?.({ chatEffort: event.target.value as AppSettings['chatEffort'] })}>
             {effortOptions.map((level) => <option key={level} value={level}>{level}</option>)}
           </select></label>}
-          {canReport && <label className="menu-field">report issues<input type="checkbox" role="switch" checked={reporting} onChange={(event) => setReporting(event.target.checked)} /></label>}
+          {canReport && <label className="menu-field">report issues<input type="checkbox" role="switch" checked={reporting} onChange={(event) => changeReporting(event.target.checked)} /></label>}
         </>}
         items={[
           { label: 'new chat', onSelect: startNew, disabled: !conversation.turns.length && !conversation.mail },
