@@ -7,9 +7,9 @@ import { isNativeApp } from '../native/platform'
 export type VoiceState = 'idle' | 'listening' | 'speaking'
 
 export function endMessage(reason: DictationEnd): string | undefined {
-  if (reason === 'blocked') return 'microphone blocked · allow it for this site'
-  if (reason === 'unavailable') return 'speech recognition needs a microphone and a connection'
-  if (reason === 'error') return 'speech recognition failed'
+  if (reason === 'blocked') return 'microphone blocked · allow it, then tap to try again'
+  if (reason === 'unavailable') return 'no microphone or no connection · tap to try again'
+  if (reason === 'error') return "couldn't hear you · tap to try again"
   return undefined
 }
 

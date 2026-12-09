@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { chunksForSpeech, dictate, pauseMs, silenceMs, speakable, voiceAllowed, type ListenEnd, type ListenEvent, type listen } from './speech'
+import { chunksForSpeech, dictate, endReason, pauseMs, retries, retryMs, silenceMs, speakable, voiceAllowed, type ListenEnd, type ListenEvent, type listen } from './speech'
 import { nativeEndReason } from './nativeSpeech'
 import { endMessage } from './useVoice'
 
@@ -156,6 +156,46 @@ describe('hearing a whole message', () => {
     vi.useRealTimers()
   })
 
+  it('tries a failed stretch again before giving up, and keeps the words', () => {
+    const { voice, text, end } = start()
+    voice.breath('add milk')
+    vi.advanceTimersByTime(300)
+    expect(voice.count()).toBe(2)
+    voice.end('error')
+    expect(end).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(retryMs)
+    expect(voice.count()).toBe(3)
+    voice.interim('and eggs')
+    expect(text).toHaveBeenLastCalledWith('add milk and eggs')
+    vi.useRealTimers()
+  })
+
+  it('reports an error that keeps coming back', () => {
+    const { voice, end } = start()
+    for (let n = 1; n <= retries; n += 1) {
+      voice.end('error')
+      expect(end).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(retryMs * n)
+    }
+    expect(voice.count()).toBe(retries + 1)
+    voice.end('error')
+    expect(end).toHaveBeenCalledExactlyOnceWith('error')
+    vi.useRealTimers()
+  })
+
+  it('counts failures again once something is heard', () => {
+    const { voice, end } = start()
+    for (let round = 0; round < 3; round += 1) {
+      for (let n = 1; n <= retries; n += 1) {
+        voice.end('error')
+        vi.advanceTimersByTime(retryMs * n)
+      }
+      voice.speech()
+    }
+    expect(end).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
   it('ends without a word when cancelled', () => {
     const { voice, end, cancel } = start()
     voice.interim('never mind')
@@ -170,8 +210,11 @@ describe('hearing a whole message', () => {
 it('only explains the endings the user can do something about', () => {
   expect(endMessage('blocked')).toContain('microphone')
   expect(endMessage('unavailable')).toContain('connection')
+  expect(endMessage('error')).toContain('try again')
+  for (const reason of ['blocked', 'unavailable', 'error'] as const) expect(endMessage(reason)).toBe(endMessage(reason)?.toLowerCase())
   expect(endMessage('silence')).toBeUndefined()
   expect(endMessage('pause')).toBeUndefined()
+  expect(endMessage('stopped')).toBeUndefined()
 })
 
 it('maps the android recognizer messages onto the same endings', () => {
@@ -179,5 +222,15 @@ it('maps the android recognizer messages onto the same endings', () => {
   expect(nativeEndReason('No speech input')).toBe('silence')
   expect(nativeEndReason('Insufficient permissions')).toBe('blocked')
   expect(nativeEndReason('Network timeout')).toBe('unavailable')
+  expect(nativeEndReason('Audio recording error')).toBe('unavailable')
+  // Passing ones, tried again by `dictate`.
   expect(nativeEndReason('Client side error')).toBe('error')
+  expect(nativeEndReason('RecognitionService busy')).toBe('error')
+})
+
+it('does not take an abort the app never asked for as a stop', () => {
+  expect(endReason('aborted')).toBe('error')
+  expect(endReason('no-speech')).toBe('silence')
+  expect(endReason('not-allowed')).toBe('blocked')
+  expect(endReason('network')).toBe('unavailable')
 })
