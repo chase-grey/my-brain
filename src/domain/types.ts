@@ -219,6 +219,8 @@ export type PersonRef = {
   id: string
   displayName: string
   lastSeenOn?: string
+  /** The slice of connection they were last seen under. */
+  part?: 'romantic' | 'friends' | 'family'
 }
 
 export type RestCheckIn = {

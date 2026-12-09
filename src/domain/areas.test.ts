@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AREA_KEEP_DAYS, CHECK_AREAS, areaReading, areaReadings, challengeStanding, dueThings, emptyAreaFields, mindFacts, projectThingId, projectWork, settleAreas, thingsOf,
+  AREA_KEEP_DAYS, CHECK_AREAS, CONNECTION_PARTS, areaReading, areaReadings, challengeStanding, dueThings, emptyAreaFields, mindFacts, projectThingId, projectWork, settleAreas, thingsOf,
   withBookFinished, withHappy, withLog, withTap, withoutThing, type AreaFields, type AreaThing, type Challenge,
 } from './areas'
 import { buildLifeRing } from './lifeRing'
@@ -133,6 +133,63 @@ describe('the wheel', () => {
     expect(ring.find((arc) => arc.domain === 'creativity')).toMatchObject({ fill: 0, focus: true, stale: true })
     expect(ring.find((arc) => arc.domain === 'purpose')).toMatchObject({ state: 'dormant', focus: false })
     expect(ring.find((arc) => arc.domain === 'purpose')?.fill).toBeUndefined()
+  })
+})
+
+describe('connection in three', () => {
+  const dates = thing({ id: 'd', area: 'connection', part: 'romantic', title: 'date night', happy: 'not', happyOn: today })
+  const home = thing({ id: 'h', area: 'connection', part: 'family', title: 'call home', happy: 'happy', happyOn: today })
+  const club = thing({ id: 'k', area: 'connection', title: 'run club', happy: 'happy', happyOn: today })
+  const game = thing({ id: 'g', area: 'connection', part: 'friends', title: 'game night', happy: 'happy', happyOn: today })
+
+  it('is romantic, friends and family, in that order', () => {
+    expect([...CONNECTION_PARTS]).toEqual(['romantic', 'friends', 'family'])
+  })
+
+  it('reads each slice from its own things, and puts what names no slice in friends', () => {
+    const state = fields({ areaThings: [dates, home, club] })
+    expect(areaReading('connection', state, today, {}, 'romantic')).toMatchObject({ part: 'romantic', fill: 0, drifting: true })
+    expect(areaReading('connection', state, today, {}, 'family')).toMatchObject({ fill: 1, drifting: false })
+    expect(areaReading('connection', state, today, {}, 'friends').things.map((item) => item.thing.title)).toEqual(['run club'])
+  })
+
+  it('fills connection with the average of its slices, each weighing the same, and leaves an empty one out', () => {
+    expect(areaReading('connection', fields({ areaThings: [dates, club, game] }), today).fill).toBe(0.5)
+    expect(areaReading('connection', fields({ areaThings: [dates, club, game, home] }), today).fill).toBeCloseTo(2 / 3)
+    expect(areaReading('connection', fields(), today).fill).toBeUndefined()
+    expect(dueThings(fields({ areaThings: [{ ...dates, happyOn: '2026-09-01' }, home] }), today).map((item) => item.title)).toEqual(['date night'])
+  })
+
+  it('moves a challenge only with what was logged in its own slice', () => {
+    const family = challenge({ id: 'f', area: 'connection', part: 'family', title: 'see family', target: 2 })
+    const friends = challenge({ id: 'r', area: 'connection', title: 'see friends', target: 2 })
+    let state = { ...emptyProductState, areaChallenges: [family, friends] }
+    state = withSawSomeone(state, 'Mum', today, undefined, 'family')
+    expect(challengeStanding(family, state, today).count).toBe(1)
+    expect(challengeStanding(friends, state, today).count).toBe(0)
+    // Someone seen again with no slice named is logged where they were last seen.
+    state = withSawSomeone(state, 'Mum', today)
+    expect(challengeStanding(family, state, today).count).toBe(2)
+    expect(state.people.find((item) => item.displayName === 'Mum')?.part).toBe('family')
+  })
+
+  it('gives the wheel three slices in connection\'s place, each with a rating of its own', () => {
+    const areas = areaReadings(fields({ areaThings: [dates, home] }), today)
+    const connection = (ratings: { domain: 'connection' | 'friends' | 'family'; percent: number; on: string }[] = []) => buildLifeRing([], [], today, [], undefined, { areas, ratings }).find((arc) => arc.domain === 'connection')!
+    expect(connection().parts!.map((arc) => [arc.part, arc.fill, arc.state])).toEqual([['romantic', 0, 'ready'], ['friends', undefined, 'dormant'], ['family', 1, 'ready']])
+    expect(connection()).toMatchObject({ fill: 0.5, focus: true })
+    expect(connection().rated).toBeUndefined()
+    const rated = connection([{ domain: 'friends', percent: 60, on: today }])
+    expect(rated.parts![1]).toMatchObject({ fill: 0.6, rated: { domain: 'friends' } })
+    expect(rated.fill).toBeCloseTo((0 + 0.6 + 1) / 3)
+  })
+
+  it('lets a rating connection had before the split stand for each slice until that slice is rated', () => {
+    const areas = areaReadings(fields({ areaThings: [dates] }), today)
+    const ring = buildLifeRing([], [], today, [], undefined, { areas, ratings: [{ domain: 'connection', percent: 70, on: today }, { domain: 'family', percent: 90, on: today }] })
+    const connection = ring.find((arc) => arc.domain === 'connection')!
+    expect(connection.parts!.map((arc) => [arc.fill, arc.rated?.domain])).toEqual([[0.7, 'connection'], [0.7, 'connection'], [0.9, 'family']])
+    expect(connection.parts![0].measured).toBe(0)
   })
 })
 

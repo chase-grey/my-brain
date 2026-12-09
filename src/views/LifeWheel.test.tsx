@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { areaReadings, emptyAreaFields } from '../domain/areas'
 import { buildLifeRing } from '../domain/lifeRing'
 import { LifeWheel, sliceHealth } from './LifeWheel'
 
@@ -51,4 +52,21 @@ it('dims every other slice while one is selected', () => {
   expect(html.match(/is-dim/g)).toHaveLength(7)
   expect(html).toContain('is-selected')
   expect(html).toContain('is-compact')
+})
+
+it('draws connection as romantic, friends and family, sharing the place connection had', () => {
+  const split = buildLifeRing([], [], today, [], undefined, { areas: areaReadings(emptyAreaFields, today) })
+  const html = renderToStaticMarkup(<LifeWheel arcs={split} selected="friends" onSelect={() => {}} />)
+  expect(html.match(/role="button"/g)).toHaveLength(10)
+  expect(html).not.toContain('>connection<')
+  const clock = (name: string) => {
+    const [, x, y] = html.match(new RegExp(`x="(-?[\\d.]+)" y="(-?[\\d.]+)"[^>]*>${name}<`))!
+    return (Math.atan2(Number(x), -Number(y)) * 6 / Math.PI + 12) % 12
+  }
+  // Connection ran from half past ten to twelve; the three follow each other inside it, and the rest have not moved.
+  expect(['romantic', 'friends', 'family'].map((name) => Math.round(clock(name) * 4) / 4)).toEqual([10.75, 11.25, 11.75])
+  expect(Math.round(clock('purpose') * 4) / 4).toBe(9.75)
+  expect(Math.round(clock('body') * 4) / 4).toBe(0.75)
+  expect(html.match(/is-dim/g)).toHaveLength(9)
+  expect(html).toContain('aria-label="friends · dormant" aria-pressed="true"')
 })

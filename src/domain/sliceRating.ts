@@ -1,8 +1,12 @@
+import type { ConnectionPart } from './areas'
 import type { LifeDomain } from './types'
+
+/** What a rating is for: one of the eight areas, or one of connection's three slices. */
+export type RatedSlice = LifeDomain | ConnectionPart
 
 /** His own percent for a slice, set by hand. While one stands the slice shows it, not what was measured. */
 export type SliceRating = {
-  domain: LifeDomain
+  domain: RatedSlice
   percent: number
   on: string
   /** The moment it was set or cleared. The newest stands on every device. */
@@ -17,7 +21,7 @@ export type RatingReading = SliceRating & {
 
 export const RATING_STALE_DAYS = 35
 
-export function ratingOf(ratings: SliceRating[], domain: LifeDomain, today: string): RatingReading | undefined {
+export function ratingOf(ratings: SliceRating[], domain: RatedSlice, today: string): RatingReading | undefined {
   const rating = ratings.find((item) => item.domain === domain && !item.cleared)
   if (!rating) return undefined
   const stale = new Date(`${today}T00:00:00Z`)
@@ -26,13 +30,13 @@ export function ratingOf(ratings: SliceRating[], domain: LifeDomain, today: stri
 }
 
 /** One rating a slice: a new one replaces the last. */
-export function withSliceRating<T extends { sliceRatings: SliceRating[] }>(state: T, domain: LifeDomain, percent: number, on: string, at = new Date().toISOString()): T {
+export function withSliceRating<T extends { sliceRatings: SliceRating[] }>(state: T, domain: RatedSlice, percent: number, on: string, at = new Date().toISOString()): T {
   const kept = Math.min(100, Math.max(0, Math.round(Number.isFinite(percent) ? percent : 0)))
   return { ...state, sliceRatings: [...state.sliceRatings.filter((item) => item.domain !== domain), { domain, percent: kept, on, at }] }
 }
 
 /** Clearing is written down, not forgotten: a device that still held the old rating would otherwise bring it back. */
-export function withoutSliceRating<T extends { sliceRatings: SliceRating[] }>(state: T, domain: LifeDomain, at = new Date().toISOString()): T {
+export function withoutSliceRating<T extends { sliceRatings: SliceRating[] }>(state: T, domain: RatedSlice, at = new Date().toISOString()): T {
   const held = state.sliceRatings.find((item) => item.domain === domain)
   if (!held || held.cleared) return state
   return { ...state, sliceRatings: [...state.sliceRatings.filter((item) => item !== held), { domain, percent: held.percent, on: held.on, at, cleared: true }] }

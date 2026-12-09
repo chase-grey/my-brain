@@ -20,7 +20,8 @@ it('shows the wheel above the week and goals on personal, and bars only on work'
 it('drops a switched-off area from the wheel and will not open it', () => {
   vi.stubGlobal('location', { hash: '#progress/projects' })
   const html = renderToStaticMarkup(<ProgressView domain="personal" product={{ ...product, ringOff: ['projects'] }} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />)
-  expect(html.match(/class="slice-hit"/g)).toHaveLength(7)
+  // Seven areas, with connection drawn as its three slices.
+  expect(html.match(/class="slice-hit"/g)).toHaveLength(9)
   expect(html).not.toContain('projects')
   expect(html).toContain('this week')
 })
@@ -76,7 +77,7 @@ it('dims a slice whose answer is more than 35 days old and says the check-in is 
 
 it('opens every slice on the same rating card: the percent, its bar and the slider', () => {
   const state = { ...product, moneyGoals: [{ id: 'g', title: 'saved', kind: 'reach' as const, figure: 'savings' as const, amount: 100, startOn: '2026-10-01', startValue: 0 }], moneySnapshots: [{ on: '2026-11-01', figures: { savings: 50 } }] as never, areaThings: [{ id: 'm', area: 'purpose' as const, title: 'mentoring', happy: 'happy' as const, happyOn: '2026-11-01' }] }
-  for (const slice of ['purpose', 'connection', 'body', 'mind', 'creativity', 'projects', 'money', 'rest']) {
+  for (const slice of ['purpose', 'romantic', 'friends', 'family', 'body', 'mind', 'creativity', 'projects', 'money', 'rest']) {
     vi.stubGlobal('location', { hash: `#progress/${slice}` })
     const html = renderToStaticMarkup(<ProgressView domain="personal" product={state} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />)
     expect(html.match(/class="card slice-detail slice-head"/g), slice).toHaveLength(1)
@@ -95,4 +96,20 @@ it('shows the percent he gave a slice in place of what was measured, with a way 
   expect(html).toContain('mine · nov 3')
   expect(html).toContain('<span>measured</span><small>75%</small>')
   expect(html).toContain('clear my rating')
+})
+
+it('opens connection a slice at a time, each with its own things, and never as a whole', () => {
+  const state = { ...emptyProductState, areaThings: [
+    { id: 'd', area: 'connection' as const, part: 'romantic' as const, title: 'date night', happy: 'not' as const, happyOn: '2026-11-01' },
+    { id: 'c', area: 'connection' as const, part: 'family' as const, title: 'call home', happy: 'happy' as const, happyOn: '2026-11-01' },
+  ] }
+  const at = (hash: string) => { vi.stubGlobal('location', { hash }); return renderToStaticMarkup(<ProgressView domain="personal" product={state} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />) }
+  const family = at('#progress/family')
+  expect(family).toContain('<h1 class="slice-title">family</h1>')
+  expect(family).toContain('call home')
+  expect(family).not.toContain('date night')
+  expect(family).toContain('aria-label="family · 100%"')
+  expect(family).toContain('aria-label="romantic · 0%"')
+  expect(family).toContain('aria-label="friends · dormant"')
+  expect(at('#progress/connection')).toContain('this week')
 })

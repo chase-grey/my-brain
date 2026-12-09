@@ -340,6 +340,18 @@ Chase, 2026-11-25. Purpose, connection, mind, creativity and projects are judged
 - Journal days are counted from file names. An entry is never opened for this.
 - Logs, finished challenges and finished books are kept 400 days.
 
+## connection in three
+
+Chase, 2026-12-09. `areas.test.ts`, `LifeWheel.test.tsx` and `ProgressView.test.tsx` hold these; the rules are in `src/domain/areas.ts` (`CONNECTION_PARTS`) and `buildLifeRing`.
+
+- Connection is three slices: romantic, friends, family, in that order. They share the eighth of the wheel connection had, wear its hue, and the other seven areas do not move. The wheel names the three and not connection.
+- Each is a slice like any other: it opens on the same rating card, takes a rating of its own, and holds its own things, challenges and log. Connection never opens as a whole.
+- Everything kept in connection is in one of the three (`part`). What names none, as everything from before the split does, is friends, and a thing or a challenge is moved from its own sheet.
+- Connection as one area (lists, reviews, the areas switch in goals) is the average of the three that have a fill, each weighing the same. Switching connection off takes all three.
+- `saw someone` asks which of the three, starting on the slice it was opened from. A challenge moves only with what was logged in its own slice.
+- A rating given to connection before the split stands for each of the three until that one is rated itself.
+- Reviews say each connection thing, challenge and rating with its slice. A new place that lists what is in connection says which of the three, and one that opens a slice goes through `openSlices`.
+
 ## money and rest extras
 
 - Money shows the saving rate (newest income minus newest spending) and says when the newest numbers are more than a month old.

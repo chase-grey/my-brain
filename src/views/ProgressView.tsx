@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { CalendarBlock } from '../data/calendarGraphProvider'
 import type { VaultStore } from '../companion/githubVault'
 import type { GuessModel } from '../companion/taskGuesses'
-import { areaReadings } from '../domain/areas'
+import { areaReadings, isConnectionPart } from '../domain/areas'
 import { bodyReading, TRACKER_GOALS_LINK } from '../domain/bodyTracker'
 import { timeRange } from '../domain/calendar'
 import { goalProgress } from '../domain/goals'
-import { buildLifeRing, RING_DOMAINS, type RingArc } from '../domain/lifeRing'
+import { buildLifeRing, openSlices, RING_DOMAINS, sliceName, type RingArc } from '../domain/lifeRing'
+import type { RatedSlice } from '../domain/sliceRating'
 import { moneyReading } from '../domain/money'
 import { buildWeekReceipt } from '../domain/receipt'
 import { restReading } from '../domain/rest'
@@ -26,10 +27,10 @@ import { SliceHead } from './SliceRating'
 
 type LogKind = 'connection' | 'did' | 'money' | 'rest' | 'notes'
 
-function sliceFromHash(): LifeDomain | undefined {
+function sliceFromHash(): RatedSlice | undefined {
   if (typeof location === 'undefined') return undefined
   const [name, slice] = location.hash.replace(/^#/, '').split('/')
-  return name === 'progress' && RING_DOMAINS.includes(slice as LifeDomain) ? slice as LifeDomain : undefined
+  return name === 'progress' && (RING_DOMAINS.includes(slice as LifeDomain) || isConnectionPart(slice)) ? slice as RatedSlice : undefined
 }
 
 function weekElapsed(): number {
@@ -89,7 +90,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
 }) {
   const journalDays = useJournalDays(domain === 'personal' ? journalVault : undefined)
   const [log, setLog] = useState<LogKind>()
-  const [slice, setSlice] = useState<LifeDomain | undefined>(sliceFromHash)
+  const [slice, setSlice] = useState<RatedSlice | undefined>(sliceFromHash)
   const pushed = useRef(false)
   useEffect(() => {
     const onPop = () => { pushed.current = false; setSlice(sliceFromHash()) }
@@ -97,7 +98,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  function openSlice(next: LifeDomain): void {
+  function openSlice(next: RatedSlice): void {
     setSlice(next)
     if (pushed.current) history.replaceState(null, '', `#progress/${next}`)
     else { history.pushState(null, '', `#progress/${next}`); pushed.current = true }
@@ -114,15 +115,17 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   const receipt = commitment ? buildWeekReceipt(commitment, product.activities.filter((item) => item.domain === domain), product.dayOverrides) : undefined
   const waiting = product.delegations.filter((item) => item.domain === domain && item.status !== 'delivered')
   const ring = domain === 'personal' ? buildLifeRing(product.ringEvidence, product.ringCommitments, currentDay, product.ringOff, product.bodyTracker && bodyReading(product.bodyTracker, currentDay), { money: moneyReading(product.moneyGoals, product.moneySnapshots, currentDay), rest: restReading(product.restDays, product.restGoals, currentDay), areas: areaReadings(product, currentDay, { projects: product.projects, activities: product.activities, journalDays }), ratings: product.sliceRatings }) : []
-  const open = domain === 'personal' ? ring.find((arc) => arc.domain === slice) : undefined
+  // Connection opens a slice at a time, never as a whole.
+  const open = domain === 'personal' ? openSlices(ring).find((arc) => sliceName(arc) === slice) : undefined
+  const openName = open && sliceName(open)
 
   return <>
     <header className={`view-head${domain === 'personal' ? ' wheel-head' : ''}${open ? ' is-open' : ''}`} style={open ? { '--hue': wheelHue[open.domain] } as React.CSSProperties : undefined}>
       {open
         ? <button className="icon-button" type="button" aria-label="back to the wheel" onClick={closeSlice}><Icon name="back" /></button>
         : <h1>progress</h1>}
-      {domain === 'personal' && <LifeWheel arcs={ring} selected={open?.domain} compact={!!open} onSelect={openSlice} />}
-      {open && <h1 className="slice-title">{open.domain}</h1>}
+      {domain === 'personal' && <LifeWheel arcs={ring} selected={openName} compact={!!open} onSelect={openSlice} />}
+      {open && <h1 className="slice-title">{openName}</h1>}
       {(domain === 'personal' || onReview) && <Menu items={[
         ...(domain === 'personal' ? [
           { label: 'saw someone', onSelect: () => setLog('connection') },
@@ -135,10 +138,10 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
       ]} />}
     </header>
 
-    {open && <SliceHead key={`rating-${open.domain}`} arc={open} today={currentDay} onProduct={onProduct} />}
+    {open && <SliceHead key={`rating-${openName}`} arc={open} today={currentDay} onProduct={onProduct} />}
     {open?.domain === 'money' && <MoneyDetail arc={open} product={product} day={currentDay} onProduct={onProduct} readMoney={readMoney} />}
     {open?.domain === 'rest' && hasPhoneRest(product) && <RestDetail arc={open} product={product} day={currentDay} onProduct={onProduct} onCheckIn={() => setLog('rest')} />}
-    {open?.area && <AreaDetail key={open.domain} arc={open} product={product} tasks={tasks} today={currentDay} journalDays={journalDays} onProduct={onProduct} onGoals={onGoals} onProject={onProject} />}
+    {open?.area && <AreaDetail key={openName} arc={open} product={product} tasks={tasks} today={currentDay} journalDays={journalDays} onProduct={onProduct} onGoals={onGoals} onProject={onProject} />}
     {open && !open.money && !open.rest && !open.area && <SliceDetail key={open.domain} arc={open} onGoals={onGoals} />}
 
     {!open && <Card title="this week" aside={receipt && <span className="count">{receipt.paid ? 'paid' : `${hours(receipt.remainingMin)} left`}</span>}>

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import {
-  CHECK_AREAS, HAPPY, areaReading, challengeText, happyLabels, mindFacts, projectThingId, projectWork, thingsOf,
+  CHECK_AREAS, CONNECTION_PARTS, HAPPY, areaReading, isConnectionPart, partOf, challengeText, happyLabels, mindFacts, projectThingId, projectWork, thingsOf,
   withBook, withBookFinished, withChallenge, withHappy, withLog, withReadDay, withTap, withThing, withoutBook, withoutChallenge, withoutLog, withoutThing,
-  type AreaContext, type AreaReading, type AreaThing, type Challenge, type ChallengeCounts, type ChallengeStanding, type CheckArea, type Happy,
+  type AreaContext, type AreaReading, type AreaThing, type Challenge, type ChallengeCounts, type ChallengeStanding, type CheckArea, type ConnectionPart, type Happy,
 } from '../domain/areas'
 import { RING_DOMAINS, type RingArc } from '../domain/lifeRing'
 import { ratingOf } from '../domain/sliceRating'
@@ -18,6 +18,7 @@ import { RatingSlider } from './SliceRating'
 
 type SetProduct = React.Dispatch<React.SetStateAction<ProductState>>
 
+const partOptions = CONNECTION_PARTS.map((value) => ({ value, label: value }))
 const happyOptions: { value: Happy | ''; label: string }[] = HAPPY.map((value) => ({ value, label: happyLabels[value] }))
 const day = (value: string) => shortDate(value).replace(/^[a-z]+, /, '')
 const contextOf = (product: ProductState, journalDays: string[]): AreaContext => ({ projects: product.projects, activities: product.activities, journalDays })
@@ -26,9 +27,10 @@ function HappyPick({ thing, today, onProduct }: { thing: AreaThing; today: strin
   return <Segmented label={`happy with how often · ${thing.title}`} options={happyOptions} value={thing.happy ?? ''} onChange={(value) => { if (value) onProduct((current) => withHappy(current, thing, value, today)) }} />
 }
 
-function ThingSheet({ area, thing, today, onClose, onProduct }: { area: CheckArea; thing?: AreaThing; today: string; onClose: () => void; onProduct: SetProduct }) {
+function ThingSheet({ area, part: slice, thing, today, onClose, onProduct }: { area: CheckArea; /** The slice of connection it is being added from. */ part?: ConnectionPart; thing?: AreaThing; today: string; onClose: () => void; onProduct: SetProduct }) {
   const [title, setTitle] = useState(thing?.title ?? '')
   const [streak, setStreak] = useState(thing?.streak !== undefined ? String(thing.streak) : '')
+  const [part, setPart] = useState<ConnectionPart>(thing ? partOf(thing) : slice ?? 'friends')
 
   function save(event: React.FormEvent): void {
     event.preventDefault()
@@ -38,13 +40,14 @@ function ThingSheet({ area, thing, today, onClose, onProduct }: { area: CheckAre
     const { streak: _streak, streakOn: _streakOn, ...kept } = thing ?? { id: newId('thing'), area, title: name }
     // The streak's date moves only when the number does.
     const run = count === undefined ? {} : { streak: count, streakOn: count === thing?.streak && thing.streakOn ? thing.streakOn : today }
-    onProduct((current) => withThing(current, { ...kept, title: name, ...run }))
+    onProduct((current) => withThing(current, { ...kept, title: name, ...(area === 'connection' ? { part } : {}), ...run }))
     onClose()
   }
 
-  return <Sheet title={thing ? thing.title : `add to ${area}`} onClose={onClose}>
+  return <Sheet title={thing ? thing.title : `add to ${slice ?? area}`} onClose={onClose}>
     <form className="stack" onSubmit={save}>
       <Field label="name"><input autoFocus={!thing} value={title} onChange={(event) => setTitle(event.target.value)} /></Field>
+      {area === 'connection' && <Segmented label="in" options={partOptions} value={part} onChange={setPart} />}
       <Field label="streak"><input inputMode="numeric" min="0" type="number" value={streak} onChange={(event) => setStreak(event.target.value)} /></Field>
       <div className="actions">
         <button className="primary" type="submit" disabled={!title.trim()}>save</button>
@@ -57,13 +60,17 @@ function ThingSheet({ area, thing, today, onClose, onProduct }: { area: CheckAre
 
 const countsLabels: Record<ChallengeCounts, string> = { logs: 'what i mark', journal: 'journal days', books: 'books finished' }
 
-function ChallengeSheet({ area, challenge, things, today, context, onClose, onProduct }: { area: CheckArea; challenge?: Challenge; things: AreaThing[]; today: string; context: AreaContext; onClose: () => void; onProduct: SetProduct }) {
+function ChallengeSheet({ area, part: slice, challenge, things, today, context, onClose, onProduct }: { area: CheckArea; part?: ConnectionPart; challenge?: Challenge; things: AreaThing[]; today: string; context: AreaContext; onClose: () => void; onProduct: SetProduct }) {
   const [title, setTitle] = useState(challenge?.title ?? '')
   const [target, setTarget] = useState(challenge ? String(challenge.target) : '')
   const [by, setBy] = useState(challenge?.by ?? '')
   const [thingId, setThingId] = useState(challenge?.thingId ?? '')
   const [counts, setCounts] = useState<ChallengeCounts>(challenge?.counts ?? 'logs')
+  const [part, setPart] = useState<ConnectionPart>(challenge ? partOf(challenge) : slice ?? 'friends')
   const ready = title.trim() && Number(target) >= 1
+  // A challenge counts for the things of the slice it is in.
+  const mine = area === 'connection' ? things.filter((thing) => partOf(thing) === part) : things
+  const name = area === 'connection' ? part : area
 
   function save(event: React.FormEvent): void {
     event.preventDefault()
@@ -71,7 +78,7 @@ function ChallengeSheet({ area, challenge, things, today, context, onClose, onPr
     const next: Challenge = {
       id: challenge?.id ?? newId('challenge'), area, title: title.trim(), target: Math.round(Number(target)), counts,
       startOn: challenge?.startOn ?? today, taps: challenge?.taps ?? 0,
-      ...(by ? { by } : {}), ...(thingId && counts === 'logs' ? { thingId } : {}), ...(challenge?.metOn ? { metOn: challenge.metOn } : {}),
+      ...(area === 'connection' ? { part } : {}), ...(by ? { by } : {}), ...(counts === 'logs' && mine.some((thing) => thing.id === thingId) ? { thingId } : {}), ...(challenge?.metOn ? { metOn: challenge.metOn } : {}),
     }
     onProduct((current) => withChallenge(current, next, today, context))
     onClose()
@@ -80,12 +87,13 @@ function ChallengeSheet({ area, challenge, things, today, context, onClose, onPr
   return <Sheet title={challenge ? 'edit challenge' : 'challenge'} onClose={onClose}>
     <form className="stack" onSubmit={save}>
       <Field label="what"><input autoFocus={!challenge} value={title} onChange={(event) => setTitle(event.target.value)} /></Field>
+      {area === 'connection' && <Segmented label="in" options={partOptions} value={part} onChange={setPart} />}
       <div className="grid-2">
         <Field label="how many"><input inputMode="numeric" min="1" type="number" value={target} onChange={(event) => setTarget(event.target.value)} /></Field>
         <Field label="by"><input type="date" value={by} onChange={(event) => setBy(event.target.value)} /></Field>
       </div>
       {area === 'mind' && <Field label="counts"><select value={counts} onChange={(event) => setCounts(event.target.value as ChallengeCounts)}>{(Object.keys(countsLabels) as ChallengeCounts[]).map((item) => <option key={item} value={item}>{countsLabels[item]}</option>)}</select></Field>}
-      {things.length > 0 && counts === 'logs' && <Field label="for"><select value={thingId} onChange={(event) => setThingId(event.target.value)}><option value="">all of {area}</option>{things.map((thing) => <option key={thing.id} value={thing.id}>{thing.title}</option>)}</select></Field>}
+      {mine.length > 0 && counts === 'logs' && <Field label="for"><select value={mine.some((thing) => thing.id === thingId) ? thingId : ''} onChange={(event) => setThingId(event.target.value)}><option value="">all of {name}</option>{mine.map((thing) => <option key={thing.id} value={thing.id}>{thing.title}</option>)}</select></Field>}
       <div className="actions">
         <button className="primary" type="submit" disabled={!ready}>save</button>
         {challenge && <button className="plain" type="button" onClick={() => { onProduct((current) => withoutChallenge(current, challenge.id)); onClose() }}>remove</button>}
@@ -107,20 +115,23 @@ function ChallengeRow({ standing, today, context, onOpen, onProduct }: { standin
   </li>
 }
 
-/** "saw someone": a name, with the people seen lately one tap away. */
-export function SawSomeoneSheet({ product, today, onClose, onProduct }: { product: ProductState; today: string; onClose: () => void; onProduct: SetProduct }) {
+/** "saw someone": which slice of connection, and a name, with the people seen lately there one tap away. */
+export function SawSomeoneSheet({ part: slice, product, today, onClose, onProduct }: { /** The slice it was opened from. */ part?: ConnectionPart; product: ProductState; today: string; onClose: () => void; onProduct: SetProduct }) {
   const [person, setPerson] = useState('')
   const [thingId, setThingId] = useState('')
-  const things = thingsOf('connection', product)
-  const recent = [...product.people].filter((item) => item.lastSeenOn).sort((a, b) => b.lastSeenOn!.localeCompare(a.lastSeenOn!)).slice(0, 8)
+  const [part, setPart] = useState<ConnectionPart>(slice ?? 'friends')
+  const things = thingsOf('connection', product, [], part)
+  const picked = things.some((thing) => thing.id === thingId) ? thingId : ''
+  const recent = product.people.filter((item) => item.lastSeenOn && partOf(item) === part).sort((a, b) => b.lastSeenOn!.localeCompare(a.lastSeenOn!)).slice(0, 8)
   const save = (name: string) => {
     if (!name.trim()) return
-    onProduct((current) => withSawSomeone(current, name.trim(), today, thingId || undefined))
+    onProduct((current) => withSawSomeone(current, name.trim(), today, picked || undefined, part))
     onClose()
   }
   return <Sheet title="saw someone" onClose={onClose}>
     <form className="stack" onSubmit={(event) => { event.preventDefault(); save(person) }}>
-      {things.length > 0 && <Field label="for"><select value={thingId} onChange={(event) => setThingId(event.target.value)}><option value="">all of connection</option>{things.map((thing) => <option key={thing.id} value={thing.id}>{thing.title}</option>)}</select></Field>}
+      <Segmented label="in" options={partOptions} value={part} onChange={setPart} />
+      {things.length > 0 && <Field label="for"><select value={picked} onChange={(event) => setThingId(event.target.value)}><option value="">all of {part}</option>{things.map((thing) => <option key={thing.id} value={thing.id}>{thing.title}</option>)}</select></Field>}
       {recent.length > 0 && <div className="chips" role="group" aria-label="recent">{recent.map((item) => <button key={item.id} type="button" onClick={() => save(item.displayName)}>{item.displayName}</button>)}</div>}
       <Field label="who"><input autoFocus={!recent.length} value={person} onChange={(event) => setPerson(event.target.value)} /></Field>
       <div className="actions"><button className="primary" type="submit" disabled={!person.trim()}>save</button><button className="plain" type="button" onClick={onClose}>cancel</button></div>
@@ -190,6 +201,7 @@ function Reading({ product, today, onProduct }: { product: ProductState; today: 
 export function AreaDetail({ arc, product, tasks = [], today, journalDays, onProduct, onGoals, onProject }: { arc: RingArc; product: ProductState; tasks?: Task[]; today: string; journalDays: string[]; onProduct: SetProduct; onGoals: () => void; /** Opens a project's steps. */ onProject?: (id: string) => void }) {
   const reading = arc.area!
   const area = reading.area
+  const part = reading.part
   const context = contextOf(product, journalDays)
   const [thing, setThing] = useState<AreaThing | 'new'>()
   const [challenge, setChallenge] = useState<Challenge | 'new'>()
@@ -199,7 +211,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
   const things = reading.things
   const happy = things.filter((item) => item.thing.happy === 'happy').length
   const answered = things.filter((item) => item.thing.happy).length
-  const logs = product.areaLogs.filter((log) => log.area === area).sort((a, b) => b.on.localeCompare(a.on)).slice(0, 5)
+  const logs = product.areaLogs.filter((log) => log.area === area && (!part || partOf(log) === part)).sort((a, b) => b.on.localeCompare(a.on)).slice(0, 5)
   const titleOf = (id?: string) => things.find((item) => item.thing.id === id)?.thing.title
   const facts = area === 'mind' ? mindFacts(product, today, journalDays) : undefined
   const done = area === 'projects' ? product.projects.filter((project) => project.domain === 'personal' && project.status === 'done') : []
@@ -253,7 +265,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
 
     <Card className="slice-detail" title="log" aside={reading.logged28 > 0 ? <span className="count">{reading.logged28} in 28 days</span> : undefined}>
       {logs.length > 0 && <ul className="rows">{logs.map((log) => <li className="row" key={log.id}>
-        <div className="row-main"><span className="row-title">{log.note ?? log.withPeople?.join(', ') ?? titleOf(log.thingId) ?? area}</span><small>{[day(log.on), log.note || log.withPeople ? titleOf(log.thingId) : undefined, log.minutes ? duration(log.minutes) : undefined].filter(Boolean).join(' · ')}</small></div>
+        <div className="row-main"><span className="row-title">{log.note ?? log.withPeople?.join(', ') ?? titleOf(log.thingId) ?? part ?? area}</span><small>{[day(log.on), log.note || log.withPeople ? titleOf(log.thingId) : undefined, log.minutes ? duration(log.minutes) : undefined].filter(Boolean).join(' · ')}</small></div>
         <button className="row-remove" type="button" aria-label="remove" title="remove" onClick={() => onProduct((current) => withoutLog(current, log.id))}><Icon name="close" size={16} /></button>
       </li>)}</ul>}
       <div className="actions"><button className="secondary" type="button" onClick={() => setLogging(true)}>{area === 'connection' ? 'saw someone' : area === 'projects' ? 'worked on' : 'did something'}</button></div>
@@ -263,10 +275,10 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
       <ul className="slice-facts">{done.map((project) => <li key={project.id}><span>{project.title}</span></li>)}</ul>
     </Card>}
 
-    {thing && <ThingSheet area={area} thing={thing === 'new' ? undefined : thing} today={today} onClose={() => setThing(undefined)} onProduct={onProduct} />}
-    {challenge && <ChallengeSheet area={area} challenge={challenge === 'new' ? undefined : challenge} things={things.map((item) => item.thing)} today={today} context={context} onClose={() => setChallenge(undefined)} onProduct={onProduct} />}
+    {thing && <ThingSheet area={area} part={part} thing={thing === 'new' ? undefined : thing} today={today} onClose={() => setThing(undefined)} onProduct={onProduct} />}
+    {challenge && <ChallengeSheet area={area} part={part} challenge={challenge === 'new' ? undefined : challenge} things={things.map((item) => item.thing)} today={today} context={context} onClose={() => setChallenge(undefined)} onProduct={onProduct} />}
     {logging && (area === 'connection'
-      ? <SawSomeoneSheet product={product} today={today} onClose={() => setLogging(false)} onProduct={onProduct} />
+      ? <SawSomeoneSheet part={part} product={product} today={today} onClose={() => setLogging(false)} onProduct={onProduct} />
       : <AreaLogSheet area={area} product={product} today={today} journalDays={journalDays} onClose={() => setLogging(false)} onProduct={onProduct} />)}
   </>
 }
@@ -285,14 +297,15 @@ function RestRating({ product, today, onProduct }: { product: ProductState; toda
 /** What the month review asks again: every thing's answer, and the felt rating for rest. */
 export function AreaCheckIn({ product, today, onProduct }: { product: ProductState; today: string; onProduct: SetProduct }) {
   const context = contextOf(product, [])
-  const readings: AreaReading[] = CHECK_AREAS.filter((area) => !product.ringOff.includes(area)).map((area) => areaReading(area, product, today, context)).filter((reading) => reading.things.length > 0)
+  // Connection is asked a slice at a time.
+  const readings: AreaReading[] = CHECK_AREAS.filter((area) => !product.ringOff.includes(area)).map((area) => areaReading(area, product, today, context)).flatMap((reading) => reading.parts ? CONNECTION_PARTS.map((part) => reading.parts![part]) : [reading]).filter((reading) => reading.things.length > 0)
   const rest = !product.ringOff.includes('rest')
   // A percent he set by hand is asked again with the rest, in the wheel's order.
-  const rated = RING_DOMAINS.filter((area) => !product.ringOff.includes(area)).flatMap((area) => ratingOf(product.sliceRatings, area, today) ?? [])
+  const rated = RING_DOMAINS.filter((area) => !product.ringOff.includes(area)).flatMap((area) => area === 'connection' ? [area, ...CONNECTION_PARTS] : [area]).flatMap((area) => ratingOf(product.sliceRatings, area, today) ?? [])
   if (!readings.length && !rest && !rated.length) return null
   return <Card title="check-in">
-    {readings.map((reading) => <section className="check-area" key={reading.area} style={{ '--hue': wheelHue[reading.area] } as React.CSSProperties}>
-      <h3>{reading.area}</h3>
+    {readings.map((reading) => <section className="check-area" key={reading.part ?? reading.area} style={{ '--hue': wheelHue[reading.area] } as React.CSSProperties}>
+      <h3>{reading.part ?? reading.area}</h3>
       <ul className="things">{reading.things.map(({ thing, due }) => <li key={thing.id}>
         <div className="thing-head"><span className="row-title">{thing.title}</span>{due && thing.happy ? <small><strong>due</strong></small> : null}</div>
         <HappyPick thing={thing} today={today} onProduct={onProduct} />
@@ -304,7 +317,7 @@ export function AreaCheckIn({ product, today, onProduct }: { product: ProductSta
     </section>}
     {rated.length > 0 && <section className="check-area">
       <h3>my ratings</h3>
-      <ul className="things">{rated.map((rating) => <li key={rating.domain} style={{ '--hue': wheelHue[rating.domain] } as React.CSSProperties}>
+      <ul className="things">{rated.map((rating) => <li key={rating.domain} style={{ '--hue': isConnectionPart(rating.domain) ? wheelHue.connection : wheelHue[rating.domain] } as React.CSSProperties}>
         <div className="thing-head"><span className="row-title">{rating.domain}</span>{rating.due ? <small><strong>due</strong></small> : null}</div>
         <RatingSlider domain={rating.domain} start={rating.percent} rated={rating} today={today} onProduct={onProduct} />
       </li>)}</ul>

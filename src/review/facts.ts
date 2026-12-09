@@ -1,4 +1,4 @@
-import { areaReading, challengeText, happyLabels, isCheckArea } from '../domain/areas'
+import { CONNECTION_PARTS, areaReading, challengeText, happyLabels, isCheckArea, isConnectionPart, partOf, type ConnectionPart } from '../domain/areas'
 import { goalProgress } from '../domain/goals'
 import { dueParts, habitDone } from '../domain/habits'
 import { RING_DOMAINS } from '../domain/lifeRing'
@@ -113,9 +113,9 @@ export function buildFacts({ domain, period, today, tasks, product, bumps }: Fac
   const days = Math.max(1, Math.round((Date.parse(addDays(lastDay, 1)) - Date.parse(period.start)) / 86_400_000))
   const areas = RING_DOMAINS.filter((area) => !product.ringOff.includes(area))
   // A percent he gave a slice himself is his word on it, said beside whatever was counted.
-  for (const area of areas) {
+  for (const area of areas.flatMap((item) => item === 'connection' ? [item, ...CONNECTION_PARTS] : [item])) {
     const rating = ratingOf(product.sliceRatings, area, lastDay)
-    if (rating && rating.on <= lastDay) lines.push(`life area ${area}: he rated it ${rating.percent}% himself on ${shortDay(rating.on)}${rating.due ? ' and has not rated it since' : ''}`)
+    if (rating && rating.on <= lastDay) lines.push(`life area ${isConnectionPart(area) ? `connection, ${area}` : area}: he rated it ${rating.percent}% himself on ${shortDay(rating.on)}${rating.due ? ' and has not rated it since' : ''}`)
   }
   areas.forEach((area, index) => {
     if (area === 'body' && product.bodyTracker) {
@@ -152,10 +152,12 @@ export function buildFacts({ domain, period, today, tasks, product, bumps }: Fac
       // His own answers, his challenges, and what he chose to log. Nothing here is scored again.
       const journalDays = cachedJournalDays()
       const reading = areaReading(area, product, lastDay, { projects: product.projects, activities: product.activities, journalDays })
+      // Connection is three slices; each thing and challenge is said with the one it is in.
+      const where = (item: { part?: ConnectionPart }) => area === 'connection' ? `${partOf(item)}, ` : ''
       const said = [
-        ...reading.things.filter((item) => item.thing.happy).map(({ thing, due }) => `${thing.title}: ${happyLabels[thing.happy!]} with how often, said ${shortDay(thing.happyOn!)}${due ? ' and not asked since' : ''}${thing.streak !== undefined ? `, streak ${thing.streak}` : ''}`),
-        ...reading.things.filter((item) => !item.thing.happy).map(({ thing }) => `${thing.title}: never answered`),
-        ...[...reading.challenges, ...reading.past.filter((item) => inPeriod(period, item.challenge.by ?? item.challenge.metOn ?? ''))].map((item) => `challenge "${item.challenge.title}" ${challengeText(item)}${item.challenge.by ? `, by ${shortDay(item.challenge.by)}` : ''}`),
+        ...reading.things.filter((item) => item.thing.happy).map(({ thing, due }) => `${where(thing)}${thing.title}: ${happyLabels[thing.happy!]} with how often, said ${shortDay(thing.happyOn!)}${due ? ' and not asked since' : ''}${thing.streak !== undefined ? `, streak ${thing.streak}` : ''}`),
+        ...reading.things.filter((item) => !item.thing.happy).map(({ thing }) => `${where(thing)}${thing.title}: never answered`),
+        ...[...reading.challenges, ...reading.past.filter((item) => inPeriod(period, item.challenge.by ?? item.challenge.metOn ?? ''))].map((item) => `${where(item.challenge)}challenge "${item.challenge.title}" ${challengeText(item)}${item.challenge.by ? `, by ${shortDay(item.challenge.by)}` : ''}`),
       ]
       const logs = product.areaLogs.filter((log) => log.area === area && inPeriod(period, log.on))
       if (logs.length) said.push(`logged ${logs.length} ${logs.length === 1 ? 'time' : 'times'}${logs.some((log) => log.note) ? `: ${logs.filter((log) => log.note).slice(-5).map((log) => `"${log.note}" ${shortDay(log.on)}`).join(', ')}` : ''}`)

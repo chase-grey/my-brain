@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import type { RingArc } from '../domain/lifeRing'
-import { withSliceRating, withoutSliceRating, type RatingReading } from '../domain/sliceRating'
-import type { LifeDomain } from '../domain/types'
+import { sliceName, type RingArc } from '../domain/lifeRing'
+import { withSliceRating, withoutSliceRating, type RatedSlice, type RatingReading } from '../domain/sliceRating'
 import { shortDate } from '../format'
 import type { ProductState } from '../productState'
 import { Card } from '../ui'
@@ -13,7 +12,7 @@ type SetProduct = React.Dispatch<React.SetStateAction<ProductState>>
 const day = (value: string) => shortDate(value).replace(/^[a-z]+, /, '')
 
 /** The percent for a slice, set by hand. Nothing is kept until `save`. */
-export function RatingSlider({ domain, start, rated, today, onProduct }: { domain: LifeDomain; start: number; rated?: RatingReading; today: string; onProduct: SetProduct }) {
+export function RatingSlider({ domain, start, rated, today, onProduct }: { domain: RatedSlice; start: number; rated?: RatingReading; today: string; onProduct: SetProduct }) {
   const [percent, setPercent] = useState(start)
   const [moved, setMoved] = useState(false)
   return <div className="slice-rate">
@@ -31,11 +30,11 @@ export function SliceHead({ arc, today, onProduct }: { arc: RingArc; today: stri
     <div style={{ '--hue': wheelHue[arc.domain] } as React.CSSProperties}>
       {arc.fill !== undefined && <p className="slice-stat"><strong>{Math.round(arc.fill * 100)}%</strong></p>}
       <div className="slice-bar"><Bar fraction={arc.fill ?? 0} /></div>
-      <RatingSlider key={rated ? 'mine' : 'measured'} domain={arc.domain} start={start} rated={rated} today={today} onProduct={onProduct} />
+      <RatingSlider key={rated ? 'mine' : 'measured'} domain={sliceName(arc)} start={start} rated={rated} today={today} onProduct={onProduct} />
     </div>
     {rated && <>
       {arc.measured !== undefined && <ul className="slice-facts"><li><span>measured</span><small>{Math.round(arc.measured * 100)}%</small></li></ul>}
-      <div className="actions"><button className="plain" type="button" onClick={() => onProduct((current) => withoutSliceRating(current, arc.domain))}>clear my rating</button></div>
+      <div className="actions"><button className="plain" type="button" onClick={() => onProduct((current) => withoutSliceRating(current, rated.domain))}>clear my rating</button></div>
     </>}
   </Card>
 }

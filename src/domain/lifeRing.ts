@@ -1,4 +1,4 @@
-import { isCheckArea, type AreaReading, type CheckArea } from './areas'
+import { CONNECTION_PARTS, isCheckArea, type AreaReading, type CheckArea, type ConnectionPart } from './areas'
 import type { BodyReading } from './bodyTracker'
 import type { MoneyReading } from './money'
 import type { RestReading } from './rest'
@@ -18,6 +18,10 @@ export type RingCommitment = {
 
 export type RingArc = {
   domain: LifeDomain
+  /** Set on one of connection's three slices; `domain` is then connection. */
+  part?: ConnectionPart
+  /** On connection: its three slices. The wheel draws these in its place, and its own fill is their average. */
+  parts?: RingArc[]
   fill?: number
   drift?: number
   state: 'unknown' | 'dormant' | 'establishing' | 'early-signal' | 'ready'
@@ -38,6 +42,11 @@ export type RingArc = {
 }
 
 // Chase's order, 2026-11-24. Lists read it top to bottom; the wheel runs it clockwise starting at 9 o'clock.
+/** Every slice that opens: the ring with connection's three in its place. */
+export const openSlices = (ring: RingArc[]): RingArc[] => ring.flatMap((arc) => arc.parts ?? [arc])
+/** What a slice is called and rated under. */
+export const sliceName = (arc: RingArc) => arc.part ?? arc.domain
+
 export const RING_DOMAINS: LifeDomain[] = ['purpose', 'connection', 'body', 'mind', 'creativity', 'projects', 'money', 'rest']
 
 function median(values: number[]): number | undefined {
@@ -54,13 +63,29 @@ function median(values: number[]): number | undefined {
  */
 export function buildLifeRing(evidence: RingEvidence[], commitments: RingCommitment[], today: string, off: LifeDomain[] = [], body?: BodyReading, more: { money?: MoneyReading; rest?: RestReading; areas?: Record<CheckArea, AreaReading>; ratings?: SliceRating[] } = {}): RingArc[] {
   const todayMs = new Date(`${today}T00:00:00Z`).getTime()
+  const ratings = more.ratings ?? []
   return RING_DOMAINS.filter((domain) => !off.includes(domain)).map((domain) => {
-    const arc = measure(domain)
-    const rated = ratingOf(more.ratings ?? [], domain, today)
+    const split = domain === 'connection' ? more.areas?.connection.parts : undefined
+    if (!split) return withRating(measure(domain), ratingOf(ratings, domain, today))
+    // A rating given to connection before it was split stands for each slice until that slice has one of its own.
+    const parts = CONNECTION_PARTS.map((part) => withRating({ ...fromArea(domain, split[part]), part }, ratingOf(ratings, part, today) ?? ratingOf(ratings, domain, today)))
+    const fills = parts.flatMap((part) => part.fill ?? [])
+    const whole: RingArc = { domain, state: fills.length ? 'ready' : parts.some((part) => part.state === 'unknown') ? 'unknown' : 'dormant', focus: parts.some((part) => part.focus), area: more.areas!.connection, parts }
+    if (fills.length) whole.fill = fills.reduce((sum, fill) => sum + fill, 0) / fills.length
+    if (parts.some((part) => part.stale)) whole.stale = true
+    return whole
+  })
+
+  function withRating(arc: RingArc, rated: ReturnType<typeof ratingOf>): RingArc {
     if (!rated) return arc
     const { stale: _stale, drift: _drift, ...rest } = arc
     return { ...rest, fill: rated.percent / 100, state: 'ready', focus: false, rated, ...(arc.fill !== undefined ? { measured: arc.fill } : {}), ...(rated.due ? { stale: true } : {}) }
-  })
+  }
+
+  function fromArea(domain: LifeDomain, area: AreaReading): RingArc {
+    if (area.fill === undefined) return { domain, state: area.things.length ? 'unknown' : 'dormant', focus: false, area }
+    return { domain, fill: area.fill, state: 'ready', focus: area.drifting, area, ...(area.due ? { stale: true } : {}) }
+  }
 
   function measure(domain: LifeDomain): RingArc {
     if (domain === 'body' && body) {
@@ -75,11 +100,7 @@ export function buildLifeRing(evidence: RingEvidence[], commitments: RingCommitm
       const days = more.rest.daysTracked
       return { domain, fill: more.rest.fill, state: days < 84 ? 'establishing' : days < 182 ? 'early-signal' : 'ready', focus: false, rest: more.rest }
     }
-    if (isCheckArea(domain) && more.areas) {
-      const area = more.areas[domain]
-      if (area.fill === undefined) return { domain, state: area.things.length ? 'unknown' : 'dormant', focus: false, area }
-      return { domain, fill: area.fill, state: 'ready', focus: area.drifting, area, ...(area.due ? { stale: true } : {}) }
-    }
+    if (isCheckArea(domain) && more.areas) return fromArea(domain, more.areas[domain])
     const commitment = commitments.find((item) => item.domain === domain)?.commitment28 ?? 0
     if (commitment === 0) return { domain, state: 'dormant', focus: false }
     const domainEvidence = evidence.filter((item) => item.domain === domain && item.on <= today)

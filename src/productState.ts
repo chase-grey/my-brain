@@ -12,7 +12,7 @@ import type {
   RestCheckIn,
   TravelWindow,
 } from './domain/types'
-import { emptyAreaFields, settleAreas, withLog, type AreaFields } from './domain/areas'
+import { emptyAreaFields, settleAreas, withLog, type AreaFields, type ConnectionPart } from './domain/areas'
 import type { RingCommitment, RingEvidence } from './domain/lifeRing'
 import type { TrackerSummary } from './domain/bodyTracker'
 import { addMoneyReading, type MoneyAccount, type MoneyFigure, type MoneyGoal, type MoneySnapshot } from './domain/money'
@@ -81,14 +81,15 @@ export function withMoneyReading(state: ProductState, on: string, figures: Parti
 }
 
 /** "saw someone": the person, the contact, and a connection log that moves any open challenge there. */
-export function withSawSomeone(state: ProductState, name: string, day: string, thingId?: string): ProductState {
+export function withSawSomeone(state: ProductState, name: string, day: string, thingId?: string, part?: ConnectionPart): ProductState {
   const known = state.people.find((item) => item.displayName === name)
+  const where = part ?? known?.part
   return withLog({
     ...state,
-    people: [...state.people.filter((item) => item !== known), { id: known?.id ?? newKey('person'), displayName: name, lastSeenOn: day }],
+    people: [...state.people.filter((item) => item !== known), { id: known?.id ?? newKey('person'), displayName: name, lastSeenOn: day, ...(where ? { part: where } : {}) }],
     ringEvidence: [...state.ringEvidence, { domain: 'connection', on: day, value: 1 }],
     activities: [...state.activities, { id: newKey('activity'), domain: 'personal', kind: 'connection', occurredAt: new Date().toISOString(), withPeople: [name] }],
-  }, { id: newKey('log'), area: 'connection', on: day, withPeople: [name], ...(thingId ? { thingId } : {}) }, day)
+  }, { id: newKey('log'), area: 'connection', on: day, withPeople: [name], ...(thingId ? { thingId } : {}), ...(where ? { part: where } : {}) }, day)
 }
 
 /** The monthly felt rating. A second one inside the same 28 days replaces the first, so a month never gets two votes. */
