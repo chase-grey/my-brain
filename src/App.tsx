@@ -57,6 +57,8 @@ import { useReviews } from './review/useReviews'
 import { GoalsView, type GoalEdit } from './views/GoalsView'
 import { StoresView } from './views/StoresView'
 import { TasksView } from './views/TasksView'
+import { QuickAdd } from './views/QuickAdd'
+import { quickDefaults } from './domain/quickAdd'
 import { SettingsView, type ConnectionStatus } from './views/SettingsView'
 import { UpdateToast } from './views/UpdateToast'
 import { checkForUpdate, holdUpdates, useAppUpdate } from './appUpdate'
@@ -1273,6 +1275,9 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
         {shownView === 'task' && <TaskPage key={editingTaskId ?? 'new'} domain={activeDomain} existingTask={tasks.find((task) => task.id === editingTaskId)} guess={editingTaskId ? guesses[editingTaskId] : undefined} projects={activeProjects} onAdd={addTask} onUpdate={updateTask} onDelete={deleteTask} onDone={finishTask} onNotMine={delegateTask} onChat={(attachment) => { setChatAttachment(attachment); if (!docked) setView('chat') }} onCancel={() => { setEditingTaskId(undefined); setView(taskFrom.current) }} blocks={editingTaskId ? blocksFor(product.timeBlocks, { taskId: editingTaskId }) : []} onBlock={canBlock ? blockTime : undefined} onUnblock={(id) => holdAction(() => unblockTime(id))} />}
       </div>
 
+      {(shownView === 'today' || shownView === 'tasks') && <QuickAdd key={`${activeDomain}-${shownView}-${currentDay}`} className="is-pinned" domain={activeDomain} currentDay={currentDay} projects={activeProjects}
+        defaults={quickDefaults({ from: shownView, day: currentDay })} onAdd={insertTask} />}
+
       {shownView !== 'task' && <nav className="tabbar" aria-label="primary">
         {primaryViews.map(navButton)}
         <Menu label="more" items={moreItems}><Icon name="more" /><span>more</span>{settingsDot && <i className="nav-dot" aria-hidden="true" />}</Menu>
@@ -1280,7 +1285,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     </div>
 
     {docked && <aside className="dock">{chat}</aside>}
-    {projectOpen && shownProject && <ProjectSheet key={shownProject.id} project={shownProject} product={product} tasks={tasks} today={currentDay} planning={projectOpen.planning} canBlock={canBlock} onProduct={setProduct} onTask={toggleComplete} onOpenTask={editTask} onBlock={blockTime} onUnblock={(id) => holdAction(() => unblockTime(id))} onDone={() => finishProject(shownProject.id)} onClose={() => setProjectOpen(undefined)} />}
+    {projectOpen && shownProject && <ProjectSheet key={shownProject.id} project={shownProject} product={product} tasks={tasks} today={currentDay} planning={projectOpen.planning} canBlock={canBlock} onProduct={setProduct} onTask={toggleComplete} onOpenTask={editTask} onAddTask={insertTask} onBlock={blockTime} onUnblock={(id) => holdAction(() => unblockTime(id))} onDone={() => finishProject(shownProject.id)} onClose={() => setProjectOpen(undefined)} />}
     {projectOpen && !shownProject && projectOpen.planning && planProjects.length > 0 && <ProjectPicker projects={planProjects} product={product} onPick={(id) => setProjectOpen({ id, planning: true })} onClose={() => setProjectOpen(undefined)} />}
     {reviews.overlay}
     {touring && <Tour view={view} aiOn={settings.aiMode !== 'off'} onView={setView} />}
