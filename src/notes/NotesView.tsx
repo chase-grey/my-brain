@@ -468,7 +468,13 @@ function DraftPage({ domain, vault, settings, onBack, onSaved }: { domain: Domai
  * Where the store can only be read and added to (the work journal), the screen is the journal alone.
  * The ai is only ever called from a note's menu, and a note reaches the chat only when it is added by hand.
  */
-export function NotesView({ domain, vault, settings, onSettings, onChat }: {
+/** What the new button asked for before the notes were on screen: a note by this name, or a new entry in today's journal. */
+export type NoteStart = { name: string } | 'journal'
+
+export function NotesView({ domain, vault, settings, onSettings, onChat, start, onStarted }: {
+  start?: NoteStart
+  /** The start has been taken, so coming back to notes later opens the list. */
+  onStarted?: () => void
   domain: Domain
   /** Where the notes are kept: the notes vault, or for work the journal in the vault on the work pc. */
   vault?: JournalStore
@@ -556,6 +562,18 @@ export function NotesView({ domain, vault, settings, onSettings, onChat }: {
     return { favorites: [], groups: plain.folders, notes: plain.notes }
   }, [arrangement, edited, folder, kept, shown])
   const found = useMemo(() => (query.trim() ? findNotes(shown ?? [], root, query) : undefined), [shown, query, root])
+  // A note asked for from the new button opens once the list is here, so its name is checked against the ones taken.
+  useEffect(() => {
+    if (!start || !vault) return
+    if (start === 'journal') setOpen(editable ? { path: journalPath(today()), newEntry: true } : 'draft')
+    else if (!editable) return onStarted?.()
+    else if (!shown) return
+    else {
+      const path = newNotePath(shown, root, start.name)
+      if (path) setOpen({ path })
+    }
+    onStarted?.()
+  }, [editable, onStarted, root, shown, start, vault])
 
   if (!vault) return <section className="chat notes" aria-label={name}>
     <header className="view-head"><h1>{name}</h1></header>

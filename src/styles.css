@@ -172,6 +172,7 @@ button.row-main { min-height: 3rem; }
 .secondary { min-height: 2.75rem; padding: 0 1.1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .plain { min-height: 2.75rem; padding: 0 1.1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-weight: 500; }
 .task-form { padding-bottom: 1.5rem; }
+.new-kinds { margin: 0.25rem 0 0.9rem; }
 .row-actions { padding-top: 0; }
 .links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
 .links a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--accent); }

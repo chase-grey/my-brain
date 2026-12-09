@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { shopsFromHome, storeOptions } from '../domain/shopping'
+import { shopsFromHome, storeItem, storeOptions, storesLine } from '../domain/shopping'
 import type { Attachment } from '../companion/attachments'
 import { taskAttachment } from '../companion/attachments'
 import { localMoment, takesReminder, upcoming } from '../domain/remind'
@@ -16,7 +16,58 @@ function toggleValue<T>(values: T[], value: T): T[] {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value]
 }
 
-export function TaskPage({ domain: initialDomain, existingTask, guess, projects, onAdd, onUpdate, onDelete, onDone, onNotMine, onChat, onCancel, blocks = [], onBlock, onUnblock }: {
+/** What the new button can start. It opens on a task; the rest are one tap away. */
+type NewKind = 'task' | 'buy' | 'note'
+const newKinds: { value: NewKind | 'journal'; label: string }[] = [{ value: 'task', label: 'task' }, { value: 'buy', label: 'to buy' }, { value: 'note', label: 'note' }, { value: 'journal', label: 'journal' }]
+const storeChips = storeOptions.map((store) => ({ value: store.value, label: store.shortLabel.toLowerCase() }))
+
+/** Things to buy, one after another, each on the list of every store picked. */
+function BuyForm({ store, onBuy, onCancel }: { store: StoreType; onBuy: (item: Task) => void; onCancel: () => void }) {
+  const [title, setTitle] = useState('')
+  const [stores, setStores] = useState<StoreType[]>([store])
+  const [added, setAdded] = useState<Task[]>([])
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault()
+    const cleanTitle = title.trim()
+    if (!cleanTitle || !stores.length) return
+    const item = storeItem(cleanTitle, stores, newId('item'))
+    onBuy(item)
+    setAdded((current) => [item, ...current])
+    setTitle('')
+  }
+
+  return <form className="stack task-form" onSubmit={submit}>
+    <Field label="item"><input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} enterKeyHint="done" required /></Field>
+    <div className="field"><span>stores</span><Chips label="stores" options={storeChips} values={stores} onToggle={(value) => setStores((current) => toggleValue(current, value))} /></div>
+    <div className="actions">
+      <button className="primary" type="submit" disabled={!title.trim() || !stores.length}>add</button>
+      <button className="plain" type="button" onClick={onCancel}>{added.length ? 'done' : 'cancel'}</button>
+    </div>
+    {added.length > 0 && <ul className="rows" aria-label="added">{added.map((item) => <li className="row" key={item.id}><div className="row-main"><span className="row-title">{item.title}</span><small>{storesLine(item)}</small></div></li>)}</ul>}
+  </form>
+}
+
+function NoteForm({ onNote, onCancel }: { onNote: (name: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState('')
+  return <form className="stack task-form" onSubmit={(event) => { event.preventDefault(); if (name.trim()) onNote(name.trim()) }}>
+    <Field label="note name"><input autoFocus value={name} onChange={(event) => setName(event.target.value)} enterKeyHint="done" required /></Field>
+    <div className="actions">
+      <button className="primary" type="submit" disabled={!name.trim()}>add note</button>
+      <button className="plain" type="button" onClick={onCancel}>cancel</button>
+    </div>
+  </form>
+}
+
+export function TaskPage({ domain: initialDomain, existingTask, guess, projects, onAdd, onUpdate, onDelete, onDone, onNotMine, onChat, onCancel, blocks = [], onBlock, onUnblock, store = 'grocery', onBuy, onNote, onJournal }: {
+  /** The store a thing to buy starts on: the one last looked at. */
+  store?: StoreType
+  /** Puts a thing to buy on its stores' lists and stays here for the next one. With this, a new page can be switched from a task. */
+  onBuy?: (item: Task) => void
+  /** Opens a new note with this name. */
+  onNote?: (name: string) => void
+  /** Opens today's journal on a new entry. */
+  onJournal?: () => void
   /** Time already blocked in the calendar for this task. */
   blocks?: TimeBlock[]
   /** Blocks time for it in this space's calendar; left out while the calendar cannot be written. */
@@ -56,6 +107,8 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, projects,
   const [projectId, setProjectId] = useState(start?.projectId ?? existingTask?.projectId ?? '')
   const [showDetails, setShowDetails] = useState(Boolean(existingTask))
   const [blocking, setBlocking] = useState(false)
+  const [kind, setKind] = useState<NewKind>('task')
+  const switches = !existingTask && domain === 'personal' && Boolean(onBuy && onNote && onJournal)
 
   function chooseStore(next: StoreType | '') {
     setStoreType(next)
@@ -92,6 +145,8 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, projects,
       planDate: existingTask?.planDate ?? (showDetails ? today() : undefined),
       place: domain === 'personal' ? (places.length ? places : undefined) : ['office'],
       storeType: domain === 'personal' && storeType ? storeType : undefined,
+      // The other stores go with the first one: a store changed here is the only one the item is left on.
+      stores: domain === 'personal' && storeType && storeType === existingTask?.storeType ? existingTask.stores : undefined,
       projectId: projectId || undefined,
       pinned: existingTask?.pinned ?? false, carries: existingTask?.carries ?? 0,
       metadataComplete: existingTask ? true : showDetails,
@@ -103,7 +158,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, projects,
   return <>
     <header className="view-head">
       <button className="icon-button" type="button" aria-label="back" onClick={onCancel}><Icon name="back" /></button>
-      <h1>{existingTask ? (untriaged ? 'sort task' : 'edit task') : 'new task'}</h1>
+      <h1>{existingTask ? (untriaged ? 'sort task' : 'edit task') : kind === 'buy' ? 'to buy' : kind === 'note' ? 'new note' : 'new task'}</h1>
       {existingTask && <Menu label="task options" items={[
         ...(doneAlready ? [] : [{ label: 'mark done', onSelect: () => onDone(existingTask.id) }]),
         ...(untriaged ? [{ label: 'not mine', onSelect: () => onNotMine(existingTask.id) }] : []),
@@ -112,7 +167,11 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, projects,
       ]} />}
     </header>
 
-    <form className="stack task-form" onSubmit={submit}>
+    {switches && <div className="new-kinds"><Segmented label="new" options={newKinds} value={kind} onChange={(value) => { if (value === 'journal') onJournal?.(); else setKind(value) }} /></div>}
+    {switches && kind === 'buy' && <BuyForm store={store} onBuy={onBuy!} onCancel={onCancel} />}
+    {switches && kind === 'note' && <NoteForm onNote={onNote!} onCancel={onCancel} />}
+
+    {kind === 'task' && <form className="stack task-form" onSubmit={submit}>
       <Field label="task"><input autoFocus={!existingTask} value={title} onChange={(event) => setTitle(event.target.value)} required /></Field>
 
       {showDetails && <>
@@ -142,7 +201,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, projects,
         {existingTask && onChat && <button className="secondary" type="button" onClick={addToChat}>add to chat</button>}
         <button className="plain" type="button" onClick={onCancel}>cancel</button>
       </div>
-    </form>
+    </form>}
     {blocking && existingTask && onBlock && <BlockTimeSheet title={title.trim() || existingTask.title} minutes={estimateMin} taskId={existingTask.id} onBlock={onBlock} onClose={() => setBlocking(false)} />}
   </>
 }

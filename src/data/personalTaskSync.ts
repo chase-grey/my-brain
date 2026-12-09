@@ -19,6 +19,7 @@ export function taskMetadata(tasks: Task[]): TaskMeta[] {
     energy: task.energy,
     place: task.place,
     storeType: task.storeType,
+    stores: task.stores,
     recurrence: task.recurrence,
     timeWindow: task.timeWindow,
     lastCompletedDate: task.lastCompletedDate,

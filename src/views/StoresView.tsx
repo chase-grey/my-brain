@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { storeItem, storeLabel, storeOptions, visibleStoreItems } from '../domain/shopping'
+import { storeItem, storeLabel, storeOptions, storesLine, visibleStoreItems } from '../domain/shopping'
 import type { StoreType, Task } from '../domain/types'
 import { newId } from '../format'
 import { Card, Empty, Toggle } from '../ui'
@@ -32,7 +32,7 @@ export function StoresView({ activeStore, tasks, onStore, onToggle, onAdd }: {
     <Card title={label}>
       <form className="add-line" onSubmit={submit}><input aria-label={`add to ${label}`} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="add an item" /><button className="primary" type="submit" disabled={!title.trim()}>add</button></form>
       {items.length
-        ? <ul className="rows">{items.map((item) => <li className={`row${item.completed ? ' is-done' : ''}`} key={item.id}><Toggle done={item.completed} label={`${item.completed ? 'need again' : 'bought'} ${item.title}`} onToggle={() => onToggle(item.id)} /><div className="row-main"><span className="row-title">{item.title}</span></div></li>)}</ul>
+        ? <ul className="rows">{items.map((item) => <li className={`row${item.completed ? ' is-done' : ''}`} key={item.id}><Toggle done={item.completed} label={`${item.completed ? 'need again' : 'bought'} ${item.title}`} onToggle={() => onToggle(item.id)} /><div className="row-main"><span className="row-title">{item.title}</span>{storesLine(item, activeStore) && <small>{storesLine(item, activeStore)}</small>}</div></li>)}</ul>
         : <Empty>nothing on the list</Empty>}
     </Card>
   </>

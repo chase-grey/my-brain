@@ -8,7 +8,7 @@ import type { VaultNote, VaultStore } from '../companion/githubVault'
 import type { GuessModel } from '../companion/taskGuesses'
 import { settleAreas, thingsOf, withBook, withThing, type AreaFields, type CheckArea } from '../domain/areas'
 import { defaultStepMin, stepsOf, withMoreSteps, type StepFields } from '../domain/projectSteps'
-import { storeItem, storeOptions } from '../domain/shopping'
+import { itemStores, storeItem, storeOptions } from '../domain/shopping'
 import type { Project, StoreType, Task } from '../domain/types'
 import { journalDay } from '../journal/journal'
 
@@ -41,7 +41,7 @@ export const maxBatchesPerRun = 30
 const maxDismissed = 500
 const maxDays = 3
 
-export type FindState = AreaFields & StepFields & { projects: Project[]; /** For the store items already there. */ tasks?: Pick<Task, 'title' | 'storeType' | 'domain'>[] }
+export type FindState = AreaFields & StepFields & { projects: Project[]; /** For the store items already there. */ tasks?: Pick<Task, 'title' | 'storeType' | 'stores' | 'domain'>[] }
 
 const flat = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 /** One name for a find however it was worded, so the same thing found twice is one offer and a dismissed one stays dismissed. */
@@ -183,7 +183,7 @@ export function mergeFinds(kept: KeptFinds, found: Find[], state: FindState): Ke
       const at = finds.findIndex((item) => item.kind === 'items' && item.store === find.store)
       const before = at < 0 ? undefined : finds[at] as Extract<Find, { kind: 'items' }>
       const there = new Set([
-        ...(state.tasks ?? []).filter((task) => task.domain === 'personal' && task.storeType === find.store).map((task) => flat(task.title)),
+        ...(state.tasks ?? []).filter((task) => task.domain === 'personal' && itemStores(task).includes(find.store)).map((task) => flat(task.title)),
         ...(before?.items ?? []).map((item) => flat(item.title)),
       ])
       const more = find.items.filter((item) => !there.has(flat(item.title)) && !kept.dismissed.includes(itemKey(item.title)))
@@ -234,8 +234,8 @@ export function withoutItem(kept: KeptFinds, id: string, title: string): KeptFin
 }
 
 /** A store's list as the items the stores screen holds: what the list ticked off is already bought. */
-export function itemTasks(find: Extract<Find, { kind: 'items' }>, have: Pick<Task, 'title' | 'storeType' | 'domain'>[], newId: () => string): Task[] {
-  const there = new Set(have.filter((task) => task.domain === 'personal' && task.storeType === find.store).map((task) => flat(task.title)))
+export function itemTasks(find: Extract<Find, { kind: 'items' }>, have: Pick<Task, 'title' | 'storeType' | 'stores' | 'domain'>[], newId: () => string): Task[] {
+  const there = new Set(have.filter((task) => task.domain === 'personal' && itemStores(task).includes(find.store)).map((task) => flat(task.title)))
   return find.items.flatMap((item) => {
     const title = item.title.trim()
     // Only the grocery list keeps what was bought; on a list moved to another store those lines are left out.

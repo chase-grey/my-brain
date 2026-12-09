@@ -39,6 +39,8 @@ export type TaskMeta = {
   energy: Energy
   place?: Place[]
   storeType?: StoreType
+  /** Every store an item to buy could come from, when there is more than one. `storeType` is the first of them. */
+  stores?: StoreType[]
   recurrence?: Recurrence
   timeWindow?: TimeWindow
   lastCompletedDate?: string
