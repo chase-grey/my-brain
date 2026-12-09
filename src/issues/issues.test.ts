@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import chat from '../companion/ChatView.tsx?raw'
 import { describeAction } from '../companion/actions'
 import { buildSystemPrompt } from '../companion/companionPrompt'
 import { companionTools, executeTool, type CompanionActions, type PlanSummary } from '../companion/companionTools'
@@ -69,6 +68,19 @@ describe('reporting an issue from chat', () => {
     expect(file).toHaveBeenCalledTimes(2)
   })
 
+  it('asks for a short confirmation once filed: the number, never the body again', async () => {
+    const issues = { file: vi.fn(async () => ({ number: 16, url: 'u' })) } as unknown as IssueStore
+    const outcome = await executeTool('report_issue', { app: 'my-brain', title: 'replies run long', body: 'the body of the report' }, { actions, issues })
+    const content = outcome.ok ? outcome.content : ''
+    expect(content).toContain('filed #16')
+    expect(content).not.toContain('the body of the report')
+    expect(content).not.toContain('pull request')
+    const prompt = buildSystemPrompt({ domain: 'personal', summary, vaultAvailable: false, issuesAvailable: true })
+    expect(prompt).toContain('at most a one-line summary')
+    expect(prompt).toContain('never restate the issue')
+    expect(prompt).toContain('a line or two by default')
+  })
+
   it('offers workout tracker as a third app, named plainly on the card', async () => {
     const tool = companionTools({ hasVault: false, hasIssues: true }).find((item) => item.name === 'report_issue')
     expect(JSON.stringify(tool?.input_schema)).toContain('"workout-tracker"')
@@ -88,7 +100,6 @@ describe('reporting an issue from chat', () => {
   })
 
   it('leaves report issues on for the open chat: only its switch changes it, never a filed report', () => {
-    const chat = readFileSync(join(process.cwd(), 'src', 'companion', 'ChatView.tsx'), 'utf8')
     expect(chat).toContain('const [reporting, setReporting] = useState(false)')
     // The one other mention is the switch itself.
     expect(chat.match(/setReporting\(/g)).toHaveLength(1)

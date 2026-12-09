@@ -436,7 +436,7 @@ async function run(name: string, input: Args, { actions, vault, memoryFolder = '
       if (title.length > issueTitleLimit) throw new Error(`title is longer than ${issueTitleLimit} characters`)
       if (body.length > issueBodyLimit) throw new Error(`body is longer than ${issueBodyLimit} characters`)
       const filed = await issues.file(app, title, body)
-      return done({ ok: true, app, number: filed.number, url: filed.url, next: 'the fixer on the work pc picks it up and opens a pull request; where it stands shows under settings.' })
+      return done({ ok: true, app, number: filed.number, url: filed.url, reply: `say only "filed #${filed.number}", with at most a one-line summary. The card already showed the words: do not restate them, and add no offers or caveats.` })
     }
     case 'draft_text':
       requireString(input, 'body')
