@@ -17,7 +17,8 @@ const INNER = 26
 const OUTER = 100
 const LABEL = 112
 const VIEW = { x: 170, y: 118 }
-const GAP = 2.4
+// The space between two slices, in the wheel's own units. It is the same width from the rim to the hub: each side of a slice runs parallel to the seam, half the gap away from it.
+const GAP = 3
 // The first slice starts at 9 o'clock and the rest follow clockwise, so the slices split evenly left and right with a seam at the top and bottom.
 const START = 270
 
@@ -26,9 +27,12 @@ function point(radius: number, degrees: number): string {
   return `${(radius * Math.cos(radians)).toFixed(2)} ${(radius * Math.sin(radians)).toFixed(2)}`
 }
 
-function wedge(from: number, to: number, inner: number, outer: number): string {
+/** A slice between two seams, held `gap / 2` back from each along its whole side. */
+function wedge(from: number, to: number, inner: number, outer: number, gap = GAP): string {
   const large = to - from > 180 ? 1 : 0
-  return `M${point(inner, from)} L${point(outer, from)} A${outer} ${outer} 0 ${large} 1 ${point(outer, to)} L${point(inner, to)} A${inner} ${inner} 0 ${large} 0 ${point(inner, from)} Z`
+  // The angle that puts a point at this radius half a gap away from the seam.
+  const back = (radius: number) => (Math.asin(Math.min(1, gap / 2 / radius)) * 180) / Math.PI
+  return `M${point(inner, from + back(inner))} L${point(outer, from + back(outer))} A${outer} ${outer} 0 ${large} 1 ${point(outer, to - back(outer))} L${point(inner, to - back(inner))} A${inner} ${inner} 0 ${large} 0 ${point(inner, from + back(inner))} Z`
 }
 
 /** How vivid a slice should read: 0 is grey, 1 is the domain's full hue. */
@@ -60,8 +64,8 @@ export function LifeWheel({ arcs, selected, compact, onSelect }: { arcs: RingArc
   return <div className={`wheel-frame${compact ? ' is-compact' : ''}`} ref={frame}>
     <svg className="wheel" viewBox={`-${VIEW.x} -${VIEW.y} ${VIEW.x * 2} ${VIEW.y * 2}`} role="group" aria-label="life wheel">
       {arcs.map((arc, index) => {
-        const from = START + index * step + GAP / 2
-        const to = START + (index + 1) * step - GAP / 2
+        const from = START + index * step
+        const to = START + (index + 1) * step
         const mid = ((from + to) / 2) % 360
         const health = sliceHealth(arc)
         const extent = arc.fill === undefined ? 0 : INNER + (OUTER - INNER) * Math.max(0.12, arc.fill)
@@ -73,7 +77,7 @@ export function LifeWheel({ arcs, selected, compact, onSelect }: { arcs: RingArc
         return <g key={arc.domain} className={`slice${dim ? ' is-dim' : ''}${selected === arc.domain ? ' is-selected' : ''}${arc.state === 'dormant' ? ' is-dormant' : ''}${arc.stale ? ' is-stale' : ''}`} style={{ '--hue': hue } as React.CSSProperties}>
           <path className="slice-track" d={wedge(from, to, INNER, OUTER)} />
           {extent > 0 && <path className="slice-fill" d={wedge(from, to, INNER, extent)} style={{ fill: `color-mix(in oklch, ${hue} ${Math.round(25 + 75 * health)}%, var(--muted))` }} />}
-          <path className="slice-hit" d={wedge(from - GAP / 2, to + GAP / 2, INNER - 4, OUTER + 4)} role="button" tabIndex={0} aria-label={`${label}${arc.fill === undefined ? ` · ${arc.state}` : ` · ${Math.round(arc.fill * 100)}%`}${arc.stale ? ' · check-in due' : ''}`} aria-pressed={selected === arc.domain}
+          <path className="slice-hit" d={wedge(from, to, INNER - 4, OUTER + 4, 0)} role="button" tabIndex={0} aria-label={`${label}${arc.fill === undefined ? ` · ${arc.state}` : ` · ${Math.round(arc.fill * 100)}%`}${arc.stale ? ' · check-in due' : ''}`} aria-pressed={selected === arc.domain}
             onClick={() => onSelect(arc.domain)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(arc.domain) } }} />
           <text className="slice-label" x={lx} y={ly} textAnchor={anchor} dominantBaseline="middle">{label}</text>
         </g>

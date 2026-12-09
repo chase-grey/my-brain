@@ -301,6 +301,8 @@ The week, month and year reviews (`src/review/`) follow these rules. `review.tes
 
 The order is Chase's (2026-11-24): purpose, connection, body, mind, creativity, projects, money, rest. It lives once, in `RING_DOMAINS` in `src/domain/lifeRing.ts`. Lists show it top to bottom, the wheel runs it clockwise with the first slice starting at 9 o'clock (four slices a side, a seam at the top and bottom, never a slice centred there), and reviews read it as importance. Do not reorder it or give any screen its own order without asking.
 
+The gap between two slices is the same width from the rim to the hub (Chase, 2026-12-09): a slice's sides run parallel to the seam, never to a point at the centre (`wedge` in `src/views/LifeWheel.tsx`). `LifeWheel.test.tsx` holds this.
+
 ## rating a slice myself
 
 Chase, 2026-12-08: the slices read too differently from each other, and marking the percent by hand is the light way to do any of them. `sliceRating.test.ts` and `ProgressView.test.tsx` hold these; the rules are in `src/domain/sliceRating.ts`.

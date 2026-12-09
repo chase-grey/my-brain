@@ -30,6 +30,14 @@ it('runs the areas clockwise from 9 o\'clock, four to a side', () => {
   expect(ring.map((arc) => arc.domain)).toEqual(['purpose', 'connection', 'body', 'mind', 'creativity', 'projects', 'money', 'rest'])
 })
 
+it('keeps the gap between slices the same width from the rim to the hub', () => {
+  const html = renderToStaticMarkup(<LifeWheel arcs={ring} onSelect={() => {}} />)
+  // The first slice's first side runs along the seam at 9 o'clock, so its distance from the seam is its y.
+  const [, innerY, outerY] = html.match(/class="slice-track" d="M-?[\d.]+ (-?[\d.]+) L-?[\d.]+ (-?[\d.]+) /)!
+  expect(Number(innerY)).not.toBe(0)
+  expect(Number(innerY)).toBeCloseTo(Number(outerY), 1)
+})
+
 it('reads healthier slices as more of their own hue', () => {
   const body = ring.find((arc) => arc.domain === 'body')!
   const mind = ring.find((arc) => arc.domain === 'mind')!
