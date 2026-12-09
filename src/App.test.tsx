@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Workspace, mailIdFromHash } from './App'
+import { Workspace, mailIdFromHash, mailTaskIdFromHash } from './App'
 import type { DeviceAccount } from './account'
 
 const owner: DeviceAccount = { setupComplete: true, owner: true, name: '', workSpace: true }
@@ -39,4 +39,12 @@ it('puts the dot on … and on settings for a waiting update and nothing else', 
   const dots = source.split('\n').filter((line) => line.includes('nav-dot'))
   expect(dots.length).toBeGreaterThan(0)
   for (const line of dots) expect(line).toContain('settingsDot &&')
+})
+
+it('reads the message the mail app handed over to make a task of', () => {
+  expect(mailTaskIdFromHash(`#task/mail/${encodeURIComponent('AQMk/ab+c=')}`)).toBe('AQMk/ab+c=')
+  expect(mailTaskIdFromHash('#task/mail/')).toBeUndefined()
+  expect(mailTaskIdFromHash('#task/abc')).toBeUndefined()
+  expect(mailTaskIdFromHash('#chat/mail/abc')).toBeUndefined()
+  expect(mailTaskIdFromHash('#task/mail/%E0%A4%A')).toBeUndefined()
 })

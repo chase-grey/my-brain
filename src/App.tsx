@@ -40,7 +40,7 @@ import { openSteps, sessionsOn, stepIdOf, stepsDoneOn, stepsOf, withOpenSteps, w
 import { blockProblem, blockSpan, blocksFor, reconcileBlock, withBlockChange, type BlockCalendar, type BlockInput, type TimeBlock } from './domain/timeBlock'
 import { Icon, type IconName } from './navIcons'
 import { newId, today } from './format'
-import { Menu } from './ui'
+import { Empty, Menu } from './ui'
 import { useKeyboardInset } from './useKeyboardInset'
 import { pushWidget, widgetSnapshot } from './native/widget'
 import { pushReminders } from './native/reminders'
@@ -48,6 +48,9 @@ import { localMoment, remindersFor } from './domain/remind'
 import { syncPhoneRest } from './native/health'
 import { moneyBriefing } from './domain/money'
 import { moneyReader } from './companion/moneyRead'
+import { draftMailTask } from './companion/mailTask'
+import type { MailTaskDraft } from './domain/mailTask'
+import { attachMail } from './companion/mailTools'
 import { guessModel, useTaskGuesses } from './companion/taskGuesses'
 import { nextToSort, sortedTask } from './domain/taskGuess'
 import { TodayView } from './views/TodayView'
@@ -75,7 +78,7 @@ import { Tour } from './views/Tour'
 import { currentStep, stepsFor, useGuide } from './tour'
 import { SetupLanding, landsOnInstall } from './views/SetupLanding'
 import { openInChrome, useInstallPrompt } from './installPrompt'
-import { aboutThisDevice, onDeviceProblem, sendDeviceLog } from './deviceLog'
+import { aboutThisDevice, noteDevice, onDeviceProblem, sendDeviceLog } from './deviceLog'
 
 type View = 'today' | 'tasks' | 'progress' | 'dashboard' | 'chat' | 'notes' | 'journal' | 'stores' | 'trips' | 'goals' | 'settings' | 'task'
 const taskStorageKey = (domain: Domain) => `my-brain.${domain}.tasks.v1`
@@ -107,7 +110,8 @@ const views: View[] = ['today', 'tasks', 'progress', 'dashboard', 'chat', 'notes
 function parseHash(): { view: View; taskId?: string } {
   if (typeof location === 'undefined') return { view: 'today' }
   const [name, id] = location.hash.replace(/^#/, '').split('/')
-  if (name === 'task') return { view: 'task', taskId: id || undefined }
+  // #task/mail/<message id> is a new task, not a task named mail.
+  if (name === 'task') return { view: 'task', taskId: mailTaskIdFromHash(location.hash) ? undefined : id || undefined }
   return { view: views.includes(name as View) ? name as View : 'today' }
 }
 
@@ -123,6 +127,24 @@ export function mailIdFromHash(hash: string): string | undefined {
     return undefined
   }
 }
+
+// #task/mail/<message id> is how the mail app hands a message over to make a task of.
+const mailTaskHash = '#task/mail/'
+
+export function mailTaskIdFromHash(hash: string): string | undefined {
+  if (!hash.startsWith(mailTaskHash)) return undefined
+  try {
+    return decodeURIComponent(hash.slice(mailTaskHash.length)) || undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** How long the form waits on the email and the model before it opens to be filled by hand. */
+const mailTaskWaitMs = 30_000
+
+/** A task being made from an email: read and drafted in the background, then shown as a filled form. */
+type MailTask = { id: string; draft?: MailTaskDraft; problem?: string }
 
 /** A task still under new to sort. */
 function toSort(task: Task): boolean {
@@ -269,6 +291,10 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const [talk, setTalk] = useState(() => typeof location !== 'undefined' && location.hash === talkHash)
   // Captured before the hash effect normalizes it, like the two above. Mail is personal, so the chat it opens is too.
   const [mailId, setMailId] = useState(() => typeof location === 'undefined' ? undefined : mailIdFromHash(location.hash))
+  const [mailTask, setMailTask] = useState<MailTask | undefined>(() => {
+    const id = typeof location === 'undefined' ? undefined : mailTaskIdFromHash(location.hash)
+    return id ? { id } : undefined
+  })
   const [editingTaskId, setEditingTaskId] = useState<string | undefined>(() => parseHash().taskId)
   // The list a task was opened from, to go back to when it is left: the tasks screen, or today.
   const taskFrom = useRef<View>('today')
@@ -467,6 +493,53 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     if (activeDomain === 'personal' && mailId && mailIdFromHash(location.hash)) history.replaceState(null, '', `${location.pathname}${location.search}#chat`)
   }, [mailId, activeDomain])
 
+  // The same for a message handed over to make a task of: a reload opens an empty new task, not the email again.
+  useEffect(() => {
+    if (activeDomain === 'personal' && mailTask && mailTaskIdFromHash(location.hash)) history.replaceState(null, '', `${location.pathname}${location.search}#task`)
+  }, [mailTask?.id, activeDomain])
+
+  // The task from an email is let go with the form it filled.
+  useEffect(() => {
+    if (view !== 'task') setMailTask(undefined)
+  }, [view])
+
+  // The email is read and a task drafted from it once. Whatever goes wrong, the form still opens, to fill by hand.
+  const taskMail = activeDomain === 'personal' && connectionStatus === 'connected' ? personalData?.mail : undefined
+  const taskMailOff = connectionStatus !== 'connected' && (connectionStatus === 'unconfigured' || Boolean(personalData) || Boolean(syncError))
+  const mailTaskOpen = mailTask && !mailTask.draft && !mailTask.problem ? mailTask.id : undefined
+  useEffect(() => {
+    if (!mailTaskOpen || activeDomain !== 'personal') return
+    const failed = (problem: string) => setMailTask((current) => current?.id === mailTaskOpen && !current.draft ? { id: mailTaskOpen, problem } : current)
+    if (!taskMail) {
+      if (taskMailOff) failed('connect microsoft in settings to open that email')
+      return
+    }
+    let cancelled = false
+    const timer = setTimeout(() => {
+      cancelled = true
+      noteDevice('mail task', 'timed out', undefined, true)
+      failed('could not open that email')
+    }, mailTaskWaitMs)
+    void (async () => {
+      try {
+        const mail = attachMail(mailTaskOpen, await taskMail.thread(mailTaskOpen))
+        const model = await guessModel('personal', settingsRef.current).catch(() => undefined)
+        const projects = productRef.current.projects.filter((project) => project.domain === 'personal' && project.status === 'active')
+        const draft = await draftMailTask(mail, projects, model)
+        if (!cancelled) setMailTask((current) => current?.id === mailTaskOpen ? { id: mailTaskOpen, draft } : current)
+      } catch (error) {
+        noteDevice('mail task', 'read failed', error instanceof Error ? error.name : 'error', true)
+        if (!cancelled) failed(`could not open that email: ${error instanceof Error ? error.message.toLowerCase() : 'something went wrong'}`)
+      } finally {
+        clearTimeout(timer)
+      }
+    })()
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [mailTaskOpen, taskMail, taskMailOff, activeDomain])
+
   useEffect(() => {
     const desired = hashFor(view, editingTaskId)
     if (location.hash !== desired) {
@@ -488,6 +561,11 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
       if (handed) {
         setMailId(handed)
         // From the work space the personal one opens instead, and reads the message off the hash as it starts.
+        if (activeDomain !== 'personal') onDomain('personal')
+      }
+      const task = mailTaskIdFromHash(location.hash)
+      if (task) {
+        setMailTask({ id: task })
         if (activeDomain !== 'personal') onDomain('personal')
       }
       const parsed = parseHash()
@@ -1302,7 +1380,11 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
         {(shownView === 'notes' || shownView === 'journal') && <Suspense fallback={<header className="view-head"><h1>{shownView}</h1></header>}><NotesView key={activeDomain} domain={activeDomain} settings={settings} vault={activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : workJournal} onSettings={() => setView('settings')} onChat={(attachment) => { setChatAttachment(attachment); setView('chat') }} start={noteStart} onStarted={noteStarted} /></Suspense>}
         {shownView === 'trips' && <TripsView vault={tripVault} currentDay={currentDay} onSettings={() => setView('settings')} />}
         {shownView === 'settings' && <SettingsView domain={activeDomain} accountName={accountName} connectionStatus={connectionStatus} settings={settings} syncing={syncing} syncedAt={syncedAt[activeDomain]} syncError={syncError} canInstall={install.canPrompt} onInstall={() => void install.install()} onConnect={connectPersonal} onDisconnect={disconnectPersonal} onSync={() => { void (activeDomain === 'work' ? syncWork() : syncPersonal(personalData, true)) }} onSettings={changeSettings} account={account} onAccount={markAccountChanged} />}
-        {shownView === 'task' && <TaskPage key={editingTaskId ?? 'new'} domain={activeDomain} existingTask={tasks.find((task) => task.id === editingTaskId)} guess={editingTaskId ? guesses[editingTaskId] : undefined} projects={activeProjects} onAdd={addTask} onUpdate={updateTask} onDelete={deleteTask} onDone={finishTask} onNotMine={delegateTask} onChat={(attachment) => { setChatAttachment(attachment); if (!docked) setView('chat') }} onCancel={() => { setEditingTaskId(undefined); setView(taskFrom.current) }} blocks={editingTaskId ? blocksFor(product.timeBlocks, { taskId: editingTaskId }) : []} onBlock={canBlock ? blockTime : undefined} onUnblock={(id) => holdAction(() => unblockTime(id))} store={activeStore} onBuy={(item) => { insertTask(item); if (item.storeType) setActiveStore(item.storeType) }} onNote={(name) => { setNoteStart({ name }); setView('notes') }} onJournal={() => { setNoteStart('journal'); setView('notes') }} />}
+        {shownView === 'task' && mailTaskOpen && !editingTaskId && <>
+          <header className="view-head"><button className="icon-button" type="button" aria-label="back" onClick={() => setView(taskFrom.current)}><Icon name="back" /></button><h1>new task</h1></header>
+          <Empty>opening email</Empty>
+        </>}
+        {shownView === 'task' && !(mailTaskOpen && !editingTaskId) && <TaskPage key={editingTaskId ?? (mailTask ? `mail ${mailTask.id}` : 'new')} domain={activeDomain} existingTask={tasks.find((task) => task.id === editingTaskId)} guess={editingTaskId ? guesses[editingTaskId] : undefined} draft={editingTaskId ? undefined : mailTask?.draft} problem={editingTaskId ? undefined : mailTask?.problem} projects={activeProjects} onAdd={addTask} onUpdate={updateTask} onDelete={deleteTask} onDone={finishTask} onNotMine={delegateTask} onChat={(attachment) => { setChatAttachment(attachment); if (!docked) setView('chat') }} onCancel={() => { setEditingTaskId(undefined); setView(taskFrom.current) }} blocks={editingTaskId ? blocksFor(product.timeBlocks, { taskId: editingTaskId }) : []} onBlock={canBlock ? blockTime : undefined} onUnblock={(id) => holdAction(() => unblockTime(id))} store={activeStore} onBuy={(item) => { insertTask(item); if (item.storeType) setActiveStore(item.storeType) }} onNote={(name) => { setNoteStart({ name }); setView('notes') }} onJournal={() => { setNoteStart('journal'); setView('notes') }} />}
       </div>
 
       {(shownView === 'today' || shownView === 'tasks') && <QuickAdd key={`${activeDomain}-${shownView}-${currentDay}`} className="is-pinned" domain={activeDomain} currentDay={currentDay} projects={activeProjects}

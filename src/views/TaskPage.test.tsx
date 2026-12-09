@@ -42,3 +42,25 @@ it('offers the switch only on a new page in personal', () => {
   expect(fresh('work')).not.toContain('>to buy<')
   expect(page(task)).not.toContain('>to buy<')
 })
+
+const draft = { title: 'pay the property tax', notes: '$2,140.00\n\nfrom Linden County Treasurer: Property tax statement', dueDate: '2027-01-31', guess: { estimateMin: 15, priority: 2 as const, energy: 'shallow' as const, place: ['home' as const] } }
+const fromMail = (problem?: string) => renderToStaticMarkup(<TaskPage domain="personal" draft={problem ? undefined : draft} problem={problem} projects={[]} onAdd={() => {}} onUpdate={() => {}} onDelete={() => {}} onDone={() => {}} onNotMine={() => {}} onCancel={() => {}} onBuy={() => {}} onNote={() => {}} onJournal={() => {}} />)
+
+it('opens a task from an email as a new task with every detail filled in and open', () => {
+  const html = fromMail()
+  expect(html).toContain('<h1>new task</h1>')
+  expect(html).toContain('value="pay the property tax"')
+  expect(html).toContain('value="2027-01-31"')
+  expect(html).toContain('value="15m"')
+  expect(html).toMatch(/<option value="2" selected="">high</)
+  expect(html).toContain('from Linden County Treasurer: Property tax statement')
+  expect(html).toContain('>add task<')
+  expect(html).not.toContain('>add details<')
+  expect(html).not.toContain('>to buy<')
+})
+
+it('says why an email could not be read, over a form to fill by hand', () => {
+  const html = fromMail('could not open that email')
+  expect(html).toMatch(/role="alert"[^>]*>could not open that email</)
+  expect(html).toContain('>add task<')
+})

@@ -37,8 +37,9 @@ function remindField(now: string): string {
   return `"remind": a moment to remind him of it, written like "2026-11-30T07:00" on his own clock, or "none". Most tasks are "none". A reminder is only for something to remember at one moment: bringing or taking a thing somewhere, something to do before leaving or on getting home, or a task whose words name a day or a time. Pick the moment he has to hear it to act on it. Something to bring to work is 07:00 on the next morning he goes in (Monday to Friday), while he is still at home. Something for an evening is 18:00. A day named with no time is 09:00 that day. It is always later than now, which is ${weekday} ${now}. A reminder is not a due date and does not need one`
 }
 
-export function guessPrompt(domain: Domain, projects: Pick<Project, 'title'>[], now = localMoment()): string {
-  const fields = [
+/** What a guess is asked for, one line a field. The task made from an email asks for the same ones. */
+export function guessFields(domain: Domain, projects: Pick<Project, 'title'>[], now = localMoment()): string[] {
+  return [
     `"minutes": how long it takes, one of ${estimateOptions.join(', ')}`,
     '"priority": 1 critical, 2 high, 3 normal, 4 low. 3 unless the words show it is urgent or can wait',
     ...(domain === 'personal' ? [
@@ -49,6 +50,10 @@ export function guessPrompt(domain: Domain, projects: Pick<Project, 'title'>[], 
     ] : []),
     ...(projects.length ? [`"project": the number of the project it belongs to, or 0 when none clearly fits. Projects: ${projects.map((project, index) => `${index + 1} ${JSON.stringify(project.title)}`).join(', ')}`] : []),
   ]
+}
+
+export function guessPrompt(domain: Domain, projects: Pick<Project, 'title'>[], now = localMoment()): string {
+  const fields = guessFields(domain, projects, now)
   return [
     'You sort a to-do list. For each numbered task, guess these from its words:',
     ...fields.map((field) => `- ${field}`),

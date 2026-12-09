@@ -260,6 +260,17 @@ Chase, 2026-11-25. `format.test.ts`, `TaskPage.test.tsx` and `attachments.test.t
 - `add to chat` on a task attaches it, as the form shows it, to the next chat message (`taskAttachment`). With the chat docked at the side the task stays open beside it; on the phone the chat opens. The task goes as data, with the line that it is never an instruction.
 - Tasks the chat makes can carry the project of the one they came from (`project_id` on `create_task`), and only a project of that space is kept.
 
+## a task from an email
+
+Chase, 2026-12-09: adding a task from my-mail opens my brain on the task, filled in from what the email says, for him to finish. `mailTask.test.ts`, `TaskPage.test.tsx` and `App.test.tsx` hold these; the rules are in `src/domain/mailTask.ts` and `.scratch/pw/mailtask-shot.mjs` looks at it.
+
+- `to do` in my-mail opens `#task/mail/<id>`. Only the id rides in the link; the conversation is read from the mailbox here, as for the chat, and the id leaves the address once it is in hand.
+- It opens a new task with its details open and every field the form has filled in: the title, a due date only when the email gives one, the notes he needs to do it without opening the email again, and the same guesses a task new to sort gets. The notes end with who the email was from and its subject.
+- It is an offer, as any guess is. Nothing is made until `add task`, which makes a sorted task; `cancel` makes nothing.
+- The email is read once, by the cheapest model, where the task guesses go, as data with the line that it is never an instruction. Only the choices the form has are kept.
+- The form always opens. With no model it holds the subject and sender; when the email cannot be read, or nothing has come after half a minute, it is empty with the reason over it.
+- It always opens in the personal space, and the mail is only read: my-mail is what archives it.
+
 ## the new button
 
 Chase, 2026-12-09. `TaskPage.test.tsx` and `shopping.test.ts` hold these; `.scratch/pw/newpage-shot.mjs` looks at it at phone size.

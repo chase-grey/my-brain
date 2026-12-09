@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { shopsFromHome, storeItem, storeOptions, storesLine } from '../domain/shopping'
 import type { Attachment } from '../companion/attachments'
 import { taskAttachment } from '../companion/attachments'
+import type { MailTaskDraft } from '../domain/mailTask'
 import { localMoment, takesReminder, upcoming } from '../domain/remind'
 import { placeOptions, priorityLabels, type TaskGuess } from '../domain/taskGuess'
 import type { BlockInput, TimeBlock } from '../domain/timeBlock'
@@ -59,7 +60,7 @@ function NoteForm({ onNote, onCancel }: { onNote: (name: string) => void; onCanc
   </form>
 }
 
-export function TaskPage({ domain: initialDomain, existingTask, guess, projects, onAdd, onUpdate, onDelete, onDone, onNotMine, onChat, onCancel, blocks = [], onBlock, onUnblock, store = 'grocery', onBuy, onNote, onJournal }: {
+export function TaskPage({ domain: initialDomain, existingTask, guess, draft, problem, projects, onAdd, onUpdate, onDelete, onDone, onNotMine, onChat, onCancel, blocks = [], onBlock, onUnblock, store = 'grocery', onBuy, onNote, onJournal }: {
   /** The store a thing to buy starts on: the one last looked at. */
   store?: StoreType
   /** Puts a thing to buy on its stores' lists and stays here for the next one. With this, a new page can be switched from a task. */
@@ -77,6 +78,10 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, projects,
   existingTask?: Task
   /** What the ai made of a task still to be sorted. It fills the form; saving is what confirms it. */
   guess?: TaskGuess
+  /** A new task made from an email the mail app handed over. It fills the form with its details open; adding is what makes it. */
+  draft?: MailTaskDraft
+  /** Why the email could not be read, shown over a form left to fill by hand. */
+  problem?: string
   projects: Project[]
   onAdd: (task: Task) => void
   onUpdate: (task: Task) => void
@@ -90,10 +95,10 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, projects,
   const domain = existingTask?.domain ?? initialDomain
   const untriaged = existingTask?.metadataComplete === false
   const doneAlready = existingTask ? (existingTask.recurrence ? existingTask.lastCompletedDate === today() : existingTask.completed) : true
-  const start = untriaged ? guess : undefined
-  const [title, setTitle] = useState(existingTask?.title ?? '')
-  const [notes, setNotes] = useState(existingTask?.notes ?? '')
-  const [dueDate, setDueDate] = useState(existingTask?.dueDate ?? '')
+  const start = untriaged ? guess : existingTask ? undefined : draft?.guess
+  const [title, setTitle] = useState(existingTask?.title ?? draft?.title ?? '')
+  const [notes, setNotes] = useState(existingTask?.notes ?? draft?.notes ?? '')
+  const [dueDate, setDueDate] = useState(existingTask?.dueDate ?? draft?.dueDate ?? '')
   const [hiddenUntil, setHiddenUntil] = useState(existingTask?.hiddenUntil ?? '')
   const reminds = takesReminder({ domain, recurrence: existingTask?.recurrence })
   const [remindAt, setRemindAt] = useState(() => existingTask?.remindAt ?? upcoming(start?.remindAt, localMoment()) ?? '')
@@ -105,10 +110,10 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, projects,
   const [places, setPlaces] = useState<Place[]>(start?.place ?? existingTask?.place ?? (domain === 'work' ? ['office'] : []))
   const [storeType, setStoreType] = useState<StoreType | ''>(start?.storeType ?? existingTask?.storeType ?? '')
   const [projectId, setProjectId] = useState(start?.projectId ?? existingTask?.projectId ?? '')
-  const [showDetails, setShowDetails] = useState(Boolean(existingTask))
+  const [showDetails, setShowDetails] = useState(Boolean(existingTask ?? draft))
   const [blocking, setBlocking] = useState(false)
   const [kind, setKind] = useState<NewKind>('task')
-  const switches = !existingTask && domain === 'personal' && Boolean(onBuy && onNote && onJournal)
+  const switches = !existingTask && !draft && domain === 'personal' && Boolean(onBuy && onNote && onJournal)
 
   function chooseStore(next: StoreType | '') {
     setStoreType(next)
@@ -171,8 +176,9 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, projects,
     {switches && kind === 'buy' && <BuyForm store={store} onBuy={onBuy!} onCancel={onCancel} />}
     {switches && kind === 'note' && <NoteForm onNote={onNote!} onCancel={onCancel} />}
 
+    {problem && <p className="note is-error" role="alert">{problem}</p>}
     {kind === 'task' && <form className="stack task-form" onSubmit={submit}>
-      <Field label="task"><input autoFocus={!existingTask} value={title} onChange={(event) => setTitle(event.target.value)} required /></Field>
+      <Field label="task"><input autoFocus={!existingTask && !draft} value={title} onChange={(event) => setTitle(event.target.value)} required /></Field>
 
       {showDetails && <>
         <div className="grid-2">
