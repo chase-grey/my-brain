@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime } from '@assistant-ui/react'
+import { ReviewList, toReview } from './ActionParts'
 import { AssistantMessage, HistoryList, MessageBox, UserMessage, composerButton, toMessage } from './ChatView'
 import type { CompanionTurn } from './companionStore'
 
@@ -38,6 +39,20 @@ it('renders settled actions as receipt lines and skips the empty text part', () 
   expect(html).toContain('couldn&#x27;t delete task &quot;call plumber&quot;')
   expect(html).toContain('no task with that id')
   expect(html).not.toContain('>undo</button>')
+})
+
+it('gathers every card still waiting, oldest first, and none that were answered', () => {
+  const turns: CompanionTurn[] = [
+    { role: 'assistant', text: '', at: '2026-11-04T10:00:00.000Z', actions: [{ ...base, id: 'w1', status: 'pending' }, { ...base, id: 'd1', status: 'done' }] },
+    { role: 'user', text: 'and the other', at: '2026-11-04T10:01:00.000Z' },
+    { role: 'assistant', text: '', at: '2026-11-04T10:01:05.000Z', actions: [{ ...base, id: 'x1', status: 'dismissed' }, { ...base, id: 'e1', status: 'expired' }, { ...base, id: 'w2', status: 'running' }] },
+  ]
+  expect(toReview(turns).map((action) => action.id)).toEqual(['w1', 'w2'])
+  const html = renderToStaticMarkup(<ReviewList actions={toReview(turns)} respond={async () => {}} />)
+  expect(html).toContain('aria-label="to review"')
+  expect(html.match(/class="action-card"/g)).toHaveLength(2)
+  expect(html.match(/>approve<\/button>/g)).toHaveLength(2)
+  expect(html).toContain('<dt>task</dt><dd>call plumber</dd>')
 })
 
 it('lists past conversations by their first message with a delete button each', () => {

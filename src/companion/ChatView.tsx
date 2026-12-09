@@ -14,7 +14,7 @@ import { journalAttachment, journalDays, journalPath, type JournalStore } from '
 import { JournalDays } from '../journal/JournalDays'
 import { WorkJournal } from '../journal/workJournal'
 import type { CompanionAction, ActionStatus } from './actions'
-import { ActionHandlersContext, ActionPart, type ActionHandlers } from './ActionParts'
+import { ActionHandlersContext, ActionPart, ReviewList, toReview, type ActionHandlers } from './ActionParts'
 import { attachmentAccept, readAttachment, type Attachment } from './attachments'
 import { activeModel, baseUrlFor, modelChoices, modelField, providerOf, usesAnthropic } from './aiProvider'
 import { AnthropicClient } from './anthropicClient'
@@ -182,6 +182,12 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   const [history, setHistory] = useState<CompanionConversation[]>()
   // The journal's days, while one is being picked to attach.
   const [journal, setJournal] = useState<{ days?: string[] }>()
+  // The cards still waiting on an answer in this thread, and whether they are being shown on their own.
+  const waitingCards = useMemo(() => toReview(conversation.turns), [conversation.turns])
+  const [review, setReview] = useState(false)
+  const reviewing = review && waitingCards.length > 0
+  // The list closes itself once the last card is answered, and the next card does not open it again.
+  useEffect(() => { if (!waitingCards.length) setReview(false) }, [waitingCards.length])
   const [sending, setSending] = useState(false)
   // A card from an earlier message can be approved while a newer one is still being answered: the chat is busy until both are done.
   const busyRef = useRef(0)
@@ -440,6 +446,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   function pickJournal() {
     if (!journalStore) return
     setHistory(undefined)
+    setReview(false)
     setJournal({})
     journalStore.listNotes().then((notes) => setJournal((current) => current && { days: journalDays(notes) })).catch(() => {
       setJournal(undefined)
@@ -638,6 +645,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   }
 
   function openHistory() {
+    setReview(false)
     setHistory(loadHistory(domain))
     // On the work pc, the threads typed on the phone are listed with the ones typed here.
     if (domain !== 'work' || bridge !== 'ready') return
@@ -732,6 +740,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     <header className="view-head">
       <h1>chat</h1>
       {!unavailable && domain === 'work' && conversation.sessionId && <button className="pill" type="button" disabled={sending || openedId === conversation.id} onClick={() => { void openInSessionRunner() }}>{openedId === conversation.id ? 'opened in session runner' : 'open in session runner'}</button>}
+      {!unavailable && waitingCards.length > 0 && <button className="secondary small" type="button" aria-pressed={reviewing} onClick={() => { setHistory(undefined); setJournal(undefined); setReview(!reviewing) }}>{reviewing ? 'back to chat' : `${waitingCards.length} to review`}</button>}
       {!unavailable && <Menu
         controls={<>
           <label className="menu-field">model<select className="picker" aria-label="model" value={model} onChange={(event) => onChangeSettings?.({ [modelField(domain, modelSettings)]: event.target.value })}>
@@ -765,7 +774,9 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       : <AssistantRuntimeProvider runtime={runtime}>
         <ActionHandlersContext.Provider value={handlers}>
           <ThreadPrimitive.Root className="thread">
-            {journal
+            {reviewing
+              ? <ReviewList actions={waitingCards} respond={(approvalId, approved) => onRespondToToolApproval({ approvalId, approved })} />
+              : journal
               ? <div className="chat-history"><JournalDays days={journal.days} onOpen={(day) => { void attachJournal(day) }} /></div>
               : history
               ? <HistoryList items={history} currentId={conversation.id} onOpen={reopen} onDelete={remove} onDeleteAll={removeAll} />

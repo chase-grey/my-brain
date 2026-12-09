@@ -66,6 +66,27 @@ function TextDraft({ action }: { action: CompanionAction }) {
   </div>
 }
 
+/** Every card still waiting on an answer, oldest first: the one list of what is pending in a thread. */
+export function toReview(turns: { actions?: CompanionAction[] }[]): CompanionAction[] {
+  return turns.flatMap((turn) => turn.actions ?? []).filter((action) => action.status === 'pending' || action.status === 'running')
+}
+
+function ReviewCard({ action, respond }: { action: CompanionAction; respond: (id: string, approved: boolean) => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const answer = (approved: boolean) => {
+    setBusy(true)
+    void respond(action.id, approved).catch(() => setBusy(false))
+  }
+  return <ApprovalCard action={action} respond={answer} busy={busy || action.status === 'running'} />
+}
+
+/** The waiting cards on their own, the same cards as in the thread: answering one here answers it there. */
+export function ReviewList({ actions, respond }: { actions: CompanionAction[]; respond: (id: string, approved: boolean) => Promise<void> }) {
+  return <div className="chat-history review-list" aria-label="to review">
+    {actions.map((action) => <ReviewCard key={action.id} action={action} respond={respond} />)}
+  </div>
+}
+
 /** Renders one tool-call part of an assistant message. The action record rides in the part's artifact. */
 export function ActionPart(props: ToolCallMessagePartProps) {
   const action = props.artifact as CompanionAction | undefined

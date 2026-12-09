@@ -288,6 +288,9 @@ button.row-main { min-height: 3rem; }
 .icon-button[aria-pressed="true"] { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 .icon-button:disabled { opacity: 0.5; }
 .chat-history { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.25rem 0 0.75rem; }
+/* the waiting cards on their own; the sides leave room for each card's ring */
+.review-list { gap: 0.75rem; padding: 0.25rem 3px 0.75rem; }
+.chat .view-head .secondary { flex: none; }
 .history-list { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
 .history-list li { display: flex; align-items: center; gap: 0.25rem; border-radius: 10px; }
 .history-list li.is-current { background: color-mix(in srgb, var(--accent) 8%, transparent); }

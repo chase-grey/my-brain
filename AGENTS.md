@@ -447,6 +447,7 @@ Chase, 2026-11-25: the chat follows the card rules for any write like these. `ap
 
 - Anything written to a calendar (`block_time`, `hold_in_calendar`), a change to a project's steps (`set_project_steps`) and putting a project on today (`plan_project_session`) wait on a card that shows every step or the day, hour and calendar. Nothing is written until it is approved. A new tool that writes outside the app, or rewrites a list of his, is heavy in `describeAction`.
 - The work chat is Claude Code and cannot call the app's tools. To block time it ends its reply with a `<block-time>` line (`src/companion/proposals.ts`), which the app shows as the same card. That line is the only thing the work chat can ask the app to do; do not add one that writes without a card.
+- Cards not yet answered are also one list (Chase, 2026-12-09): while any wait in the thread the chat's header shows `2 to review`, which opens them on their own, the same cards with the same approve and dismiss (`toReview`, `ReviewList` in `ActionParts.tsx`). The button is not drawn with nothing waiting, and the list closes on the last answer. A new kind of card that waits on him shows there too. `ChatView.test.tsx` holds this; `.scratch/pw/review-shot.mjs` looks at it at phone size.
 
 ## from my notes
 
