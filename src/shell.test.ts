@@ -40,3 +40,9 @@ it('keeps everything at the top edge clear of the status bar', () => {
   for (const line of atTop) expect(line).toContain('var(--top-inset)')
   expect(css).not.toContain('env(safe-area-inset-top)')
 })
+
+// The app has its own dark ground. An extension that darkens pages (Dark Reader) flattens every card and
+// the accent into one colour, so the page tells it to stay out.
+it('keeps dark mode extensions from repainting the app', () => {
+  expect(read('index.html')).toContain('<meta name="darkreader-lock"')
+})
