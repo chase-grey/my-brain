@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AnthropicTool, ChatClient, MessagesRequest, MessagesResponse } from './anthropicClient'
+import { AnthropicError, type AnthropicTool, type ChatClient, type MessagesRequest, type MessagesResponse } from './anthropicClient'
 import { BridgeUnreachableError, type BridgeChatStatus, type BridgeModelRequest } from './bridgeCompanion'
-import { BridgeModelClient, bridgeModelReady, bridgeReachedBefore, forgetBridgeModel, parseReply, rememberBridge, renderPrompt, renderSystem } from './bridgeModel'
+import { BridgeModelClient, KeyFirstClient, borrowedForMs, bridgeModelReady, bridgeReachedBefore, forgetBridgeModel, parseReply, rememberBridge, renderPrompt, renderSystem } from './bridgeModel'
 import { createAnthropicCompanion } from './companion'
 import type { CompanionActions } from './companionTools'
 
@@ -82,11 +82,18 @@ describe('the bridge as the model', () => {
     expect(gone).toHaveBeenCalledOnce()
   })
 
-  it('says the bridge is gone when there is no key to fall back on, and passes other failures up', async () => {
+  it('says the bridge is gone when there is no key to fall back on, and what claude code said when it failed', async () => {
     await expect(new BridgeModelClient({ model: async () => { throw new BridgeUnreachableError() } }).createMessage(request)).rejects.toBeInstanceOf(BridgeUnreachableError)
-    const fallback: ChatClient = { createMessage: vi.fn() }
-    await expect(new BridgeModelClient({ model: async () => ({ result: 'credit balance is too low', isError: true }) }, fallback).createMessage(request)).rejects.toThrow('claude code returned 502')
-    expect(fallback.createMessage).not.toHaveBeenCalled()
+    await expect(new BridgeModelClient({ model: async () => ({ result: 'credit balance is too low', isError: true }) }).createMessage(request)).rejects.toThrow('claude code returned 502')
+  })
+
+  it('carries on with the personal key when claude code on the bridge failed, and leaves the bridge in place', async () => {
+    const answer: MessagesResponse = { id: 'k', content: [{ type: 'text', text: 'from the key' }], stop_reason: 'end_turn' }
+    const fallback: ChatClient = { createMessage: vi.fn(async () => answer) }
+    const gone = vi.fn()
+    expect(await new BridgeModelClient({ model: async () => ({ result: 'credit balance is too low', isError: true }) }, fallback, gone).createMessage(request)).toBe(answer)
+    expect(await new BridgeModelClient({ model: async () => { throw new Error('work bridge returned 500') } }, fallback, gone).createMessage(request)).toBe(answer)
+    expect(gone).not.toHaveBeenCalled()
   })
 
   it('sends a message with a photo to the key, and says it cannot be read when there is no key', async () => {
@@ -137,5 +144,53 @@ describe('looking for the bridge', () => {
     expect(await bridgeModelReady({ status: async () => { throw new BridgeUnreachableError() } })).toBe(false)
     expect(await bridgeModelReady({ status: () => new Promise<BridgeChatStatus>(() => {}) }, 5)).toBe(false)
     expect(await bridgeModelReady({ status: async () => status(true) })).toBe(true)
+  })
+})
+
+describe('the key first, the bridge behind it', () => {
+  const fromKey: MessagesResponse = { id: 'k', content: [{ type: 'text', text: 'from the key' }], stop_reason: 'end_turn' }
+  const fromBridge: MessagesResponse = { id: 'b', content: [{ type: 'text', text: 'from the bridge' }], stop_reason: 'end_turn' }
+
+  it('asks the bridge only when the key\'s service could not answer', async () => {
+    const bridge: ChatClient = { createMessage: vi.fn(async () => fromBridge) }
+    const borrow = vi.fn(async () => bridge)
+    expect(await new KeyFirstClient({ createMessage: async () => fromKey }, borrow).createMessage(request)).toBe(fromKey)
+    expect(borrow).not.toHaveBeenCalled()
+    for (const failure of [new TypeError('failed to fetch'), new AnthropicError(529, '{}'), new AnthropicError(401, '{}'), new AnthropicError(400, '{"error":{"message":"Your credit balance is too low"}}')]) {
+      expect(await new KeyFirstClient({ createMessage: async () => { throw failure } }, borrow).createMessage(request)).toBe(fromBridge)
+    }
+  })
+
+  it('shows what the key\'s service said when the request itself was refused, or there is no bridge', async () => {
+    const refused = new AnthropicError(400, '{"error":{"message":"messages: too long"}}')
+    const borrow = vi.fn(async () => ({ createMessage: async () => fromBridge }))
+    await expect(new KeyFirstClient({ createMessage: async () => { throw refused } }, borrow).createMessage(request)).rejects.toBe(refused)
+    expect(borrow).not.toHaveBeenCalled()
+    const down = new AnthropicError(529, '{}')
+    await expect(new KeyFirstClient({ createMessage: async () => { throw down } }, async () => undefined).createMessage(request)).rejects.toBe(down)
+    await expect(new KeyFirstClient({ createMessage: async () => { throw down } }, async () => ({ createMessage: async () => { throw new Error('bridge too') } })).createMessage(request)).rejects.toBe(down)
+  })
+
+  it('hands the bridge a claude model and no reasoning, and keeps a photo with the key', async () => {
+    const bridge = { createMessage: vi.fn(async (_request: MessagesRequest) => fromBridge) }
+    const thought = { type: 'thinking', thinking: 'hm' } as never
+    const asked: MessagesRequest = { ...request, model: 'gpt-4o', messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: [thought, { type: 'text', text: 'hello' }] }, { role: 'user', content: 'again' }] }
+    await new KeyFirstClient({ createMessage: async () => { throw new TypeError('offline') } }, async () => bridge).createMessage(asked)
+    expect(bridge.createMessage.mock.calls[0][0].model).toBe('')
+    expect(bridge.createMessage.mock.calls[0][0].messages[1].content).toEqual([{ type: 'text', text: 'hello' }])
+    const withPhoto: MessagesRequest = { ...request, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }] }] }
+    await expect(new KeyFirstClient({ createMessage: async () => { throw new TypeError('offline') } }, async () => bridge).createMessage(withPhoto)).rejects.toBeInstanceOf(TypeError)
+  })
+
+  it('stays with the bridge for a while after the key failed, then tries the key again', async () => {
+    let now = 0
+    const key = { createMessage: vi.fn(async (): Promise<MessagesResponse> => { throw new AnthropicError(529, '{}') }) }
+    const client = new KeyFirstClient(key, async () => ({ createMessage: async () => fromBridge }), () => now)
+    await client.createMessage(request)
+    await client.createMessage(request)
+    expect(key.createMessage).toHaveBeenCalledTimes(1)
+    now = borrowedForMs + 1
+    await client.createMessage(request)
+    expect(key.createMessage).toHaveBeenCalledTimes(2)
   })
 })

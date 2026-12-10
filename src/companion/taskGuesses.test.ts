@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { defaultSettings } from '../settings'
 import type { Task } from '../domain/types'
 import { AnthropicClient, type ChatClient } from './anthropicClient'
-import { BridgeModelClient } from './bridgeModel'
+import { BridgeModelClient, KeyFirstClient } from './bridgeModel'
 import { guessModel, guessTasks, prunedGuesses, type KeptGuesses } from './taskGuesses'
 
 const keyed = { ...defaultSettings, anthropicApiKey: 'sk-ant-test' }
@@ -21,7 +21,8 @@ describe('who guesses', () => {
   it('uses the bridge for personal tasks when this device has one, and the key when it does not', async () => {
     expect((await guessModel('personal', keyed, bridgeUp))?.client).toBeInstanceOf(BridgeModelClient)
     const model = await guessModel('personal', keyed, bridgeDown)
-    expect(model?.client).toBeInstanceOf(AnthropicClient)
+    // The bridge was down just now; on a device that has had one it stands behind the key.
+    expect(model?.client).toBeInstanceOf(KeyFirstClient)
     expect(model).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low' })
   })
 

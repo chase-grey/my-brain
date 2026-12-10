@@ -1,4 +1,4 @@
-import { AnthropicError, type AnthropicMessage, type AnthropicTool, type ChatClient, type ContentBlock, type MessagesRequest, type MessagesResponse } from './anthropicClient'
+import { AnthropicError, withoutThinking, type AnthropicMessage, type AnthropicTool, type ChatClient, type ContentBlock, type MessagesRequest, type MessagesResponse } from './anthropicClient'
 import { BridgeCompanionClient, BridgeUnreachableError } from './bridgeCompanion'
 
 /**
@@ -130,7 +130,7 @@ function hasFiles(request: MessagesRequest): boolean {
 export class BridgeModelClient implements ChatClient {
   constructor(
     private readonly bridge: Pick<BridgeCompanionClient, 'model'> = new BridgeCompanionClient(),
-    /** Takes over when the bridge has gone away mid-conversation: the personal key, when there is one. */
+    /** Takes over when the bridge has gone away mid-conversation, or Claude Code on it failed: the personal key, when there is one. */
     private readonly fallback?: ChatClient,
     private readonly onUnreachable?: () => void,
   ) {}
@@ -142,13 +142,78 @@ export class BridgeModelClient implements ChatClient {
     try {
       response = await this.bridge.model({ system: renderSystem(request), prompt: renderPrompt(request.messages), model: request.model, effort: request.output_config?.effort })
     } catch (error) {
-      if (!(error instanceof BridgeUnreachableError)) throw error
-      forgetBridgeModel()
-      this.onUnreachable?.()
+      const gone = error instanceof BridgeUnreachableError
+      if (gone) {
+        forgetBridgeModel()
+        this.onUnreachable?.()
+      }
+      // A bridge that answered with a failure of its own is still there; only this request goes to the key.
       if (this.fallback) return await this.fallback.createMessage(request)
       throw error
     }
-    if (response.isError) throw new AnthropicError(502, response.result, 'claude code')
+    if (response.isError) {
+      if (this.fallback) return await this.fallback.createMessage(request)
+      throw new AnthropicError(502, response.result, 'claude code')
+    }
     return parseReply(response.result)
   }
+}
+
+/**
+ * Whether a failed request was the service's doing and not the request's: no connection, a key turned away or out of
+ * credit, too many requests, or the service down. Another model could still answer the same request.
+ */
+export function serviceDown(error: unknown): boolean {
+  if (error instanceof TypeError) return true
+  if (!(error instanceof AnthropicError)) return false
+  if (error.status === 401 || error.status === 402 || error.status === 403 || error.status === 429 || error.status >= 500) return true
+  return error.status === 400 && /credit|billing|quota/i.test(error.reason ?? '')
+}
+
+/** How long requests keep going to the work pc after the key's service failed, before the key is tried again. */
+export const borrowedForMs = 2 * 60_000
+
+/**
+ * The personal key first, and the work pc's Claude Code when the key's service cannot answer. Only for a device
+ * that has reached a bridge before: `borrow` finds it, and gives nothing when it is not there.
+ */
+export class KeyFirstClient implements ChatClient {
+  private borrowedUntil = 0
+
+  constructor(
+    private readonly key: ChatClient,
+    private readonly borrow: () => Promise<ChatClient | undefined>,
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  async createMessage(request: MessagesRequest): Promise<MessagesResponse> {
+    if (this.now() < this.borrowedUntil && !hasFiles(request)) {
+      const answer = await this.borrowed(request).catch(() => undefined)
+      if (answer) return answer
+      this.borrowedUntil = 0
+    }
+    try {
+      return await this.key.createMessage(request)
+    } catch (error) {
+      // Claude Code cannot read a photo or pdf, so those have nowhere else to go.
+      if (!serviceDown(error) || hasFiles(request)) throw error
+      const answer = await this.borrowed(request).catch(() => undefined)
+      // What the key's service said is the failure worth showing; the bridge was only a second try.
+      if (!answer) throw error
+      this.borrowedUntil = this.now() + borrowedForMs
+      return answer
+    }
+  }
+
+  private async borrowed(request: MessagesRequest): Promise<MessagesResponse | undefined> {
+    const bridge = await this.borrow()
+    if (!bridge) return undefined
+    // Claude Code runs anthropic's models only, and reasoning written for another model cannot be handed to it.
+    return await bridge.createMessage({ ...request, model: /^claude/i.test(request.model) ? request.model : '', messages: withoutThinking(request.messages) })
+  }
+}
+
+/** The bridge as a second model for a keyed device, looked for only where one has been reached before. */
+export function borrowBridge(reached: () => boolean = bridgeReachedBefore, ready: () => Promise<boolean> = () => bridgeModelReady()): () => Promise<ChatClient | undefined> {
+  return async () => reached() && await ready() ? new BridgeModelClient(new BridgeCompanionClient()) : undefined
 }

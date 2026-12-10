@@ -7,7 +7,7 @@ import { autoModel, type AppSettings } from '../settings'
 import { activeModel, baseUrlFor, providerOf, usesAnthropic } from './aiProvider'
 import { AnthropicClient, textOf, type ChatClient } from './anthropicClient'
 import { BridgeCompanionClient } from './bridgeCompanion'
-import { BridgeModelClient, bridgeModelReady, bridgeReachedBefore } from './bridgeModel'
+import { BridgeModelClient, KeyFirstClient, borrowBridge, bridgeModelReady, bridgeReachedBefore } from './bridgeModel'
 import { OpenAiCompatClient } from './openAiClient'
 import { rungs } from './route'
 
@@ -35,7 +35,9 @@ export async function guessModel(domain: Domain, settings: AppSettings, bridge: 
   const keyClient = () => anthropic ? new AnthropicClient(apiKey) : new OpenAiCompatClient(apiKey, baseUrl, provider.id === 'custom' ? 'the ai service' : provider.label)
   if (bridge.reached() && await bridge.ready()) return { client: new BridgeModelClient(new BridgeCompanionClient(), keyed && anthropic ? keyClient() : undefined), ...cheapest }
   if (!keyed) return undefined
-  return anthropic ? { client: keyClient(), ...cheapest } : { client: keyClient(), model: picked }
+  // The bridge was not there just now. On a device that has had one, it is looked for again if the key's service fails.
+  const client = bridge.reached() ? new KeyFirstClient(keyClient(), borrowBridge(bridge.reached, bridge.ready)) : keyClient()
+  return anthropic ? { client, ...cheapest } : { client, model: picked }
 }
 
 /** One request for up to a batch of tasks. */

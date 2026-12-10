@@ -19,7 +19,7 @@ import { attachmentAccept, readAttachment, type Attachment } from './attachments
 import { activeModel, baseUrlFor, modelChoices, modelField, providerOf, usesAnthropic } from './aiProvider'
 import { AnthropicClient } from './anthropicClient'
 import { BridgeCompanionClient } from './bridgeCompanion'
-import { BridgeModelClient, bridgeModelReady, bridgeReachedBefore, rememberBridge } from './bridgeModel'
+import { BridgeModelClient, KeyFirstClient, borrowBridge, bridgeModelReady, bridgeReachedBefore, rememberBridge } from './bridgeModel'
 import { CompanionError, createAnthropicCompanion, createBridgeCompanion, type AssistantReply, type Companion, type PendingApprovals, type Undo } from './companion'
 import { buildSystemPrompt, pastePrompt } from './companionPrompt'
 import { continuesThread } from './context'
@@ -281,7 +281,10 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     const keyClient = () => usesAnthropic(domain, settings) ? new AnthropicClient(apiKey) : new OpenAiCompatClient(apiKey, baseUrl, provider.id === 'custom' ? 'the ai service' : provider.label)
     return createAnthropicCompanion({
       // If the bridge goes away mid-conversation an anthropic key carries on with the same models; another service's key waits for the next message.
-      client: viaBridge ? new BridgeModelClient(new BridgeCompanionClient(), keyReady && usesAnthropic(domain, settings) ? keyClient() : undefined, () => setBorrow('off')) : keyClient(),
+      // And the other way: a device that has had a bridge asks it when the key's service cannot answer.
+      client: viaBridge
+        ? new BridgeModelClient(new BridgeCompanionClient(), keyReady && usesAnthropic(domain, settings) ? keyClient() : undefined, () => setBorrow('off'))
+        : bridgeReachedBefore() ? new KeyFirstClient(keyClient(), borrowBridge()) : keyClient(),
       model,
       effort: anthropic ? settings.chatEffort : undefined,
       route: anthropic && jevKey ? (ask) => routeWithJev(new JevClient(jevKey), ask) : undefined,
@@ -367,6 +370,20 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     void bridgeModelReady().then((ready) => { if (!cancelled) setBorrow(ready ? 'ready' : 'off') })
     return () => { cancelled = true }
   }, [borrow])
+  // A bridge that was not there when the chat opened is looked for again when the window comes back, without holding the chat.
+  useEffect(() => {
+    if (borrow !== 'off' || domain !== 'personal' || settings.aiMode === 'off' || !bridgeReachedBefore()) return
+    let cancelled = false
+    const look = () => {
+      if (document.visibilityState !== 'visible' || busyRef.current > 0) return
+      void bridgeModelReady().then((ready) => { if (ready && !cancelled) setBorrow('ready') })
+    }
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [borrow, domain, settings.aiMode])
 
   const voice = useVoice({
     allowed: voiceAllowed(domain),
