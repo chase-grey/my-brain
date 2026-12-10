@@ -1,5 +1,6 @@
 import type { Domain } from '../domain/types'
 import { loadHistory, saveConversation, type CompanionConversation, type CompanionTurn, type Waiting } from './companionStore'
+import { sealed, type RelaySigner } from './relaySigning'
 
 /**
  * The work chat away from the work pc. The phone cannot reach the bridge, so each message is left as a file in
@@ -10,14 +11,18 @@ import { loadHistory, saveConversation, type CompanionConversation, type Compani
  * The answer comes when the pc gets to it, a minute or a weekend later, so nothing here waits on it. A message
  * is marked as waiting on its thread, more can be typed behind it, and answers are collected whenever the chat
  * is looked at. The bridge's half is work/bridge/phone-relay.ps1.
+ *
+ * Work OneDrive is not proof of who wrote a file, so every message is signed by this phone's key and the pc answers
+ * only a phone it has let in (relaySigning.ts). The rules the chat is started with are the pc's own: a message
+ * carries its words and the plan as it is now, never a prompt.
  */
 export type RelayFiles = {
   readJson<T>(path: string): Promise<T | undefined>
   writeJson(path: string, value: unknown): Promise<void>
 }
 
-export type RelayRequest = { id: string; at: string; thread: string; text: string; systemPrompt?: string; /** The plan as it is now, for a new thread's first message (`buildWorkPrompt`). */ context?: string; model?: string; effort?: string }
-export type RelayReply = { id?: string; text?: string; isError?: boolean; journal?: boolean }
+export type RelayRequest = { id: string; at: string; thread: string; text: string; /** The plan as it is now, for a new thread's first message (`buildWorkPrompt`). */ context?: string; model?: string; effort?: string }
+export type RelayReply = { id?: string; text?: string; isError?: boolean; journal?: boolean; /** The pc has not let this phone in, or no longer does. */ unpaired?: boolean }
 
 /** A message nobody answered in this long was dropped by the bridge with its file, so the phone stops waiting too. */
 export const relayGiveUpMs = 7 * 24 * 60 * 60_000
@@ -31,16 +36,13 @@ export function relayLookMs(history: { waiting?: Waiting[] }[], now = Date.now()
   return now - newest < 2 * 60_000 ? 2000 : 8000
 }
 
-/** Told to claude once a thread, after the app's own prompt. */
-export const phonePromptLine = 'This thread is typed on the user\'s phone, away from the work pc, and each reply reaches them some time later. Finish what is asked in one reply without asking them to look at or do anything on the pc, and say plainly what you did and where you put it.'
-
 /** Named by its time first, so the bridge answers them in the order they were typed. */
 export function relayName(waiting: Waiting): string {
   return `${waiting.at.replace(/[-:.]/g, '')}_${waiting.id}.json`
 }
 
-export async function postRelay(files: RelayFiles, request: RelayRequest): Promise<void> {
-  await files.writeJson(`relay/in/${relayName(request)}`, request)
+export async function postRelay(files: RelayFiles, request: RelayRequest, signer: RelaySigner): Promise<void> {
+  await files.writeJson(`relay/in/${relayName(request)}`, await sealed(signer, request))
 }
 
 export async function readRelay(files: RelayFiles, waiting: Waiting): Promise<RelayReply | undefined> {
@@ -58,15 +60,18 @@ export function withReply(conversation: CompanionConversation, waiting: Waiting,
 
 /**
  * Looks for the answer to every message still waiting, in every thread, and saves the ones that came.
- * Returns the threads that changed. A thread's messages are answered in order, so only its oldest is asked after.
+ * A thread's messages are answered in order, so only its oldest is asked after. Says whether the pc turned one away
+ * because it has not let this phone in.
  */
-export async function collectReplies(files: RelayFiles, domain: Domain, onChange: (conversation: CompanionConversation) => void = () => {}, now = Date.now(), store?: Parameters<typeof loadHistory>[1]): Promise<void> {
+export async function collectReplies(files: RelayFiles, domain: Domain, onChange: (conversation: CompanionConversation) => void = () => {}, now = Date.now(), store?: Parameters<typeof loadHistory>[1]): Promise<{ unpaired: boolean }> {
+  let unpaired = false
   const history = () => store ? loadHistory(domain, store) : loadHistory(domain)
   for (const { id } of history().filter((item) => item.waiting?.length)) {
     for (;;) {
       const waiting = history().find((item) => item.id === id)?.waiting?.[0]
       if (!waiting) break
       const reply = await readRelay(files, waiting)
+      if (reply?.unpaired) unpaired = true
       const at = new Date(now).toISOString()
       const turn: CompanionTurn | undefined = reply
         ? { role: 'assistant', text: reply.text?.trim() || 'done', at, ...(reply.isError ? { error: true } : {}) }
@@ -81,6 +86,7 @@ export async function collectReplies(files: RelayFiles, domain: Domain, onChange
       onChange(next)
     }
   }
+  return { unpaired }
 }
 
 type PhoneChat = { id: string; sessionId: string; turns: { role: 'user' | 'assistant'; text: string; at: string }[] }

@@ -41,6 +41,16 @@ export class BridgeCompanionClient {
     return (await this.request<{ chats?: { id: string; sessionId: string; turns: { role: 'user' | 'assistant'; text: string; at: string }[] }[] }>('/chat/phone')).chats ?? []
   }
 
+  /** The phones asking to be let in to the work chat, each by the six digits it shows (relaySigning.ts). A bridge from before that has none. */
+  async phonesAsking(): Promise<{ id: string; code: string }[]> {
+    return (await this.request<{ asking?: { id: string; code: string }[] }>('/chat/phone/pairing')).asking ?? []
+  }
+
+  /** Lets a phone in, or turns it away. */
+  async answerPhone(id: string, approve: boolean): Promise<void> {
+    await this.request<unknown>(`/chat/phone/pairing/${encodeURIComponent(id)}`, { method: approve ? 'POST' : 'DELETE' })
+  }
+
   /** Takes a phone thread off the list kept on this pc. One the phone never made is not there, and that is fine. */
   async forgetPhoneChat(id: string): Promise<void> {
     await this.request<unknown>(`/chat/phone/${encodeURIComponent(id)}`, { method: 'DELETE' })

@@ -63,9 +63,30 @@ the work account; the chat waits and opens when that is done.
 - The bridge looks in `OneDrive - Epic\Apps\my brain workelay`; `GET /chat/status` says whether
   it has found the folder (`phone.found`).
 
+## who may ask
+
+Work OneDrive is not proof of who wrote a file: anything that can write there could leave one in `relay/in`. So the
+pc answers only a phone it has let in.
+
+- The phone makes a key the first time the work chat is used away from the pc. The private half cannot be read out
+  of the app; the public half is left as `relay/in/pair_<key>.json`.
+- The phone shows `approve on the work pc · 048 213`. The work chat at the desk shows `phone · 048 213 · approve ·
+  dismiss`. The six digits come from the key itself, and approving there is the only way a key is taken. Two keys
+  that come to the same digits are both left out.
+- Every message is its words as one string and the signature over them. What is typed before the phone is approved
+  waits, and is answered once it is.
+- The pc refuses a message with no signature, one that was changed, one copied under another name, one over a week
+  old, and one it has already answered (`%LOCALAPPDATA%\my-brain\phone-seen.json`). The approved keys are in
+  `phone-keys.json` beside it; deleting a line there turns that phone away, and it asks again.
+- The rules a thread is started with are the pc's: the ones the chat at the desk last started a thread with. The
+  phone sends only the plan as it is now, which is handed over as something to read.
+- The answers are not signed. Someone who can write to the folder could put words under a message on the phone; they
+  cannot make the pc do anything.
+
 ## where it lives
 
 - `src/companion/phoneRelay.ts`: the files, waiting, collecting answers. `phoneRelay.test.ts`.
+- `src/companion/relaySigning.ts`: the phone's key, signing, asking to be let in. `relaySigning.test.ts`.
 - `src/data/workMicrosoftAuth.ts`: the work sign-in and the relay folder. `workMicrosoftAuth.test.ts`.
 - `ChatView.tsx`: with no bridge and work OneDrive connected, the work chat sends through the relay.
 - `work/bridge/phone-relay.ps1`: answering, the journal rule, the thread ledger

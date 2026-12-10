@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { loadHistory, saveConversation, type CompanionConversation } from './companionStore'
+import { deviceSigner, type SignedRelay } from './relaySigning'
 import { collectReplies, postRelay, relayGiveUpMs, relayLookMs, relayName, withPhoneChats, withReply, type RelayFiles, type RelayReply } from './phoneRelay'
 
 function memory() {
@@ -15,6 +16,11 @@ function drive(replies: Record<string, RelayReply> = {}) {
     writeJson: async (path, value) => { written[path] = value },
   }
   return { files, written, read, replies }
+}
+
+function signer() {
+  let kept: CryptoKeyPair | undefined
+  return deviceSigner({ read: async () => kept, save: async (pair) => { kept = pair } })
 }
 
 const first = { id: 'a1', at: '2026-12-08T15:00:00.000Z' }
@@ -33,17 +39,38 @@ const now = Date.parse('2026-12-08T15:05:00.000Z')
 describe('the work chat away from the work pc', () => {
   it('leaves a message on work onedrive under its time, so the pc answers them in the order they were typed', async () => {
     const { files, written } = drive()
-    await postRelay(files, { ...first, thread: 't1', text: 'what is due this week', systemPrompt: 'sp', model: 'sonnet', effort: 'medium' })
+    await postRelay(files, { ...first, thread: 't1', text: 'what is due this week', context: 'the plan', model: 'sonnet', effort: 'medium' }, signer())
     expect(relayName(first) < relayName(second)).toBe(true)
     expect(Object.keys(written)).toEqual(['relay/in/20261208T150000000Z_a1.json'])
-    expect(written['relay/in/20261208T150000000Z_a1.json']).toMatchObject({ id: 'a1', thread: 't1', text: 'what is due this week' })
+    const left = written['relay/in/20261208T150000000Z_a1.json'] as SignedRelay
+    expect(JSON.parse(left.body)).toEqual({ ...first, thread: 't1', text: 'what is due this week', context: 'the plan', model: 'sonnet', effort: 'medium' })
+  })
+
+  it('never leaves a message unsigned, and never sends rules for the pc to start the chat with', async () => {
+    const { files, written } = drive()
+    const mine = signer()
+    await postRelay(files, { ...first, thread: 't1', text: 'what is due this week' }, mine)
+    const left = written['relay/in/20261208T150000000Z_a1.json'] as SignedRelay
+    expect(Object.keys(left).sort()).toEqual(['body', 'key', 'sig', 'v'])
+    expect(left.key).toBe((await mine.name()).id)
+    expect(left.sig).not.toBe('')
+    expect(left.body).not.toContain('systemPrompt')
+  })
+
+  it('says when the pc turned a message away because it has not let this phone in', async () => {
+    const store = memory()
+    saveConversation('work', thread(), store)
+    const { files } = drive({ [`relay/out/${relayName(first)}`]: { text: 'this phone is not paired with the work pc', isError: true, unpaired: true } })
+    expect(await collectReplies(files, 'work', () => {}, now, store)).toEqual({ unpaired: true })
+    const answered = drive({ [`relay/out/${relayName(second)}`]: { text: 'two things' } })
+    expect(await collectReplies(answered.files, 'work', () => {}, now, store)).toEqual({ unpaired: false })
   })
 
   it('reads and writes nowhere but the relay folder', async () => {
     const { files, written, read } = drive()
     const store = memory()
     saveConversation('work', thread(), store)
-    await postRelay(files, { ...first, thread: 't1', text: 'x' })
+    await postRelay(files, { ...first, thread: 't1', text: 'x' }, signer())
     await collectReplies(files, 'work', undefined, now, store)
     expect([...Object.keys(written), ...read].every((path) => path.startsWith('relay/'))).toBe(true)
   })

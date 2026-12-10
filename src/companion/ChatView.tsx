@@ -29,7 +29,8 @@ import { continuesThread } from './context'
 import { newId } from '../format'
 import { configuredWorkSignIn, workMicrosoftAuth, WorkSignInNeeded, type WorkCode } from '../data/workMicrosoftAuth'
 import { fileText } from './attachments'
-import { collectReplies, phonePromptLine, postRelay, relayLookMs, withPhoneChats, withReply } from './phoneRelay'
+import { collectReplies, postRelay, relayLookMs, withPhoneChats, withReply } from './phoneRelay'
+import { askPairing, notePaired, pairedKey, pairingDone, relaySigner, shownCode } from './relaySigning'
 import { attachMail, type MailReader } from './mailTools'
 import { memoryFolders } from './memory'
 import { clearHistory, conversationTitle, conversationUpdatedAt, deleteConversation, loadHistory, newConversation, resendable, resendsItself, saveConversation, type CompanionConversation, type CompanionTurn } from './companionStore'
@@ -347,11 +348,16 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       busy = true
       looked = Date.now()
       try {
-        await collectReplies(relayFiles, domain, (changed) => {
+        const { unpaired } = await collectReplies(relayFiles, domain, (changed) => {
           if (changed.id !== conversationRef.current.id) return
           conversationRef.current = changed
           setConversation(changed)
         })
+        // The pc no longer knows this phone, so it asks to be let in again.
+        if (unpaired) {
+          notePaired(undefined)
+          setPairRound((round) => round + 1)
+        }
       } catch (error) {
         noteDevice('chat', 'relay read failed', { kind: errorLine(error) }, true)
         // A sign-in that has run out is asked for again, rather than waiting on answers that cannot be read.
@@ -369,6 +375,84 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       document.removeEventListener('visibilitychange', seen)
     }
   }, [viaRelay, relayFiles, domain])
+
+  // The work pc answers only a phone it has let in. Until it has, the phone leaves its key there and shows the six
+  // digits the chat on the pc shows beside `approve`; what is typed meanwhile waits and is answered once it is in.
+  const [pairRound, setPairRound] = useState(0)
+  const [pairing, setPairing] = useState<string>()
+  useEffect(() => {
+    if (!viaRelay || !relayFiles) return setPairing(undefined)
+    let cancelled = false
+    let asked = false
+    let busy = false
+    const signer = relaySigner()
+    const look = async () => {
+      if (busy || cancelled || document.hidden) return
+      busy = true
+      try {
+        const name = await signer.name()
+        if (pairedKey() !== name.id && await pairingDone(relayFiles, signer)) {
+          notePaired(name.id)
+          noteDevice('chat', 'phone let in')
+        }
+        if (cancelled) return
+        if (pairedKey() === name.id) {
+          setPairing(undefined)
+          window.clearInterval(timer)
+          return
+        }
+        setPairing(shownCode(name.code))
+        if (!asked) {
+          await askPairing(relayFiles, signer)
+          asked = true
+          noteDevice('chat', 'phone asked to be let in')
+        }
+      } catch (error) {
+        noteDevice('chat', 'pairing failed', { kind: errorLine(error) }, true)
+        if (error instanceof WorkSignInNeeded) setAway('connect')
+      } finally {
+        busy = false
+      }
+    }
+    const timer = window.setInterval(() => { void look() }, 4000)
+    void look()
+    const seen = () => { void look() }
+    document.addEventListener('visibilitychange', seen)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', seen)
+    }
+  }, [viaRelay, relayFiles, pairRound])
+
+  // At the desk: the phones asking to be let in, each by the six digits it shows.
+  const [phonesAsking, setPhonesAsking] = useState<{ id: string; code: string }[]>([])
+  useEffect(() => {
+    if (domain !== 'work' || bridge !== 'ready') return setPhonesAsking([])
+    let cancelled = false
+    const look = () => {
+      if (document.hidden) return
+      new BridgeCompanionClient().phonesAsking().then((asking) => { if (!cancelled) setPhonesAsking(asking) }, () => {})
+    }
+    look()
+    const timer = window.setInterval(look, 15_000)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [domain, bridge])
+
+  async function answerPhone(id: string, approve: boolean) {
+    setPhonesAsking((asking) => asking.filter((phone) => phone.id !== id))
+    try {
+      await new BridgeCompanionClient().answerPhone(id, approve)
+    } catch (error) {
+      noteDevice('chat', 'phone not answered', { kind: errorLine(error) }, true)
+      new BridgeCompanionClient().phonesAsking().then(setPhonesAsking, () => {})
+    }
+  }
 
   // Spoken words land in the message box as they are heard, after whatever was already typed there.
   const composerRef = useRef<{ getState(): { text: string }; setText(text: string): void } | undefined>(undefined)
@@ -551,8 +635,9 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     const next: CompanionConversation = { ...base, turns: [...base.turns, turn], waiting: [...(base.waiting ?? []), waiting] }
     update(next)
     try {
-      const { rules, plan } = buildWorkPrompt({ summary: summaryRef.current, userName })
-      await postRelay(relayFiles, { ...waiting, thread: next.id, text: words, systemPrompt: `${rules}\n\n${phonePromptLine}`, context: plan, model: modelShortName(model), effort: settings.chatEffort })
+      // The rules the thread is started with are the work pc's own. Only the plan as it is now goes along.
+      const { plan } = buildWorkPrompt({ summary: summaryRef.current, userName })
+      await postRelay(relayFiles, { ...waiting, thread: next.id, text: words, context: plan, model: modelShortName(model), effort: settings.chatEffort }, relaySigner())
     } catch (error) {
       noteDevice('chat', 'relay send failed', { kind: errorLine(error) }, true)
       const failed: CompanionTurn = { role: 'assistant', text: "couldn't send", at: new Date().toISOString(), error: true }
@@ -852,7 +937,9 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
                 <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
                 <ThreadPrimitive.If running><div className="turn assistant is-pending" aria-live="polite">…</div></ThreadPrimitive.If>
                 {!sending && resendable(conversation.turns) && <div className="turn assistant"><button className="link" type="button" onClick={sendAgain}>send again</button></div>}
-                {Boolean(conversation.waiting?.length) && <div className="turn assistant is-waiting" aria-live="polite">waiting for the work pc</div>}
+                {Boolean(conversation.waiting?.length) && !pairing && <div className="turn assistant is-waiting" aria-live="polite">waiting for the work pc</div>}
+                {pairing && <div className="turn assistant is-waiting" aria-live="polite">approve on the work pc · {pairing}</div>}
+                {phonesAsking.map((phone) => <div key={phone.id} className="turn assistant">phone · {shownCode(phone.code)} · <button className="link" type="button" onClick={() => { void answerPhone(phone.id, true) }}>approve</button> · <button className="link" type="button" onClick={() => { void answerPhone(phone.id, false) }}>dismiss</button></div>)}
               </ThreadPrimitive.Viewport>}
             <input ref={fileInput} type="file" hidden multiple accept={attachmentAccept} onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void attach(files) }} />
             {attached.length > 0 && <ul className="attached" aria-label="attached">
