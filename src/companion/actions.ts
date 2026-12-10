@@ -35,7 +35,7 @@ export type ActionDescription = Pick<CompanionAction, 'weight' | 'title' | 'done
 
 export type DescribeContext = { actions: CompanionActions; vault?: VaultStore; memoryFolder?: string; /** Whose calendar a block goes into. */ domain?: Domain }
 
-const readTools = new Set(['list_notes', 'read_note', 'list_tasks', 'list_goals', 'list_project_steps', 'list_calendar', 'today_summary', ...tripReadTools, ...mailToolNames])
+const readTools = new Set(['list_notes', 'read_note', 'list_tasks', 'list_goals', 'list_project_steps', 'list_calendar', 'today_summary', 'list_progress', ...tripReadTools, ...mailToolNames])
 
 /** A list on a card: each line under its number. */
 function numbered(lines: string[]): ActionField[] {
@@ -151,6 +151,13 @@ export async function describeAction(name: string, input: Record<string, unknown
     case 'record_money': {
       const fields = Object.entries(input).filter(([key, value]) => key !== 'accounts' && typeof value === 'number').map(([key, value]) => ({ label: moneyFigureLabels[key as MoneyFigure] ?? key, value: money(value as number) }))
       return { weight: 'light', title: 'save money numbers', done: 'saved money numbers', fields }
+    }
+    case 'move_progress_item': {
+      // Light: it stays in the app, and the receipt's undo puts it back in its slice.
+      const item = actions.listProgress?.().find((entry) => entry.kind === input.kind && entry.id === text(input, 'id'))
+      const title = item?.title ?? text(input, 'id')
+      const slice = text(input, 'slice')
+      return { weight: 'light', title: `move ${quote(title)} to ${slice}`, done: `moved ${quote(title)} to ${slice}`, fields: item ? [{ label: 'from', value: item.slice }] : undefined }
     }
     case 'draft_text': {
       const to = text(input, 'to')

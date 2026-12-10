@@ -36,7 +36,8 @@ import { GitHubVault, normalizeBranch, normalizeRepo, vaultConfigured } from './
 import { offlineNotes, syncNotes, waitingCount } from './notes/offline'
 import type { Attachment } from './companion/attachments'
 import { WorkJournal } from './journal/workJournal'
-import { buildPlanSummary, companionGoal, companionTask, summarizeBlock, summarizeGoal, summarizeProject, summarizeStep, summarizeTask, type CompanionActions, type GoalChanges } from './companion/companionTools'
+import { withChallengeIn, withThingIn } from './domain/areas'
+import { buildPlanSummary, companionGoal, companionTask, progressItems, summarizeBlock, summarizeGoal, summarizeProject, summarizeStep, summarizeTask, type CompanionActions, type GoalChanges } from './companion/companionTools'
 import { openSteps, sessionsOn, stepIdOf, stepsDoneOn, stepsOf, withOpenSteps, withSession, withStepToggled, withoutOpenSteps, withoutSession } from './domain/projectSteps'
 import { blockProblem, blockSpan, blocksFor, reconcileBlock, withBlockChange, type BlockCalendar, type BlockInput, type TimeBlock } from './domain/timeBlock'
 import { Icon, type IconName } from './navIcons'
@@ -1252,6 +1253,19 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
         const before = productRef.current.moneySnapshots
         setProduct((current) => withMoneyReading(current, currentDay, figures, accounts))
         return { saved: Object.keys(figures), undo: () => setProduct((current) => ({ ...current, moneySnapshots: before })) }
+      },
+      listProgress: () => progressItems(productRef.current, currentDay),
+      moveProgressItem: (kind, id, place) => {
+        const before = productRef.current
+        const item = progressItems(before, currentDay).find((entry) => entry.kind === kind && entry.id === id)
+        if (!item) return undefined
+        const context = { projects: before.projects, activities: before.activities }
+        applyProduct((current) => kind === 'thing' ? withThingIn(current, id, place, currentDay, context) : withChallengeIn(current, id, place, currentDay, context))
+        const moved = progressItems(productRef.current, currentDay).find((entry) => entry.kind === kind && entry.id === id) ?? item
+        // Undo puts back only the records this move touched, so changes made in between stay.
+        const restore = <Item extends { id: string }>(now: Item[], was: Item[]) => now.map((entry) => was.find((old) => old.id === entry.id) ?? entry)
+        const was = { areaThings: before.areaThings.filter((entry) => kind === 'thing' && entry.id === id), areaChallenges: before.areaChallenges.filter((entry) => kind === 'challenge' ? entry.id === id : entry.thingId === id), areaLogs: before.areaLogs.filter((entry) => kind === 'thing' && entry.thingId === id) }
+        return { item: moved, from: item.slice, undo: () => applyProduct((current) => ({ ...current, areaThings: restore(current.areaThings, was.areaThings), areaChallenges: restore(current.areaChallenges, was.areaChallenges), areaLogs: restore(current.areaLogs, was.areaLogs) })) }
       },
     } satisfies Partial<CompanionActions> : {}),
     todaySummary: () => buildPlanSummary({ today: currentDay, domain: activeDomain, tasks: tasksRef.current, commitments, weeklyCommitments, plan, goals: productRef.current.goals, projects: productRef.current.projects, calendar: activeDomain === 'personal' ? eventsOn(calendarEvents, currentDay) : [], pickedMin: keptPick(pick), freeNow: timeNow(calendarRead ? calendarEvents : undefined), money: activeDomain === 'personal' ? moneyBriefing(productRef.current.moneyGoals, productRef.current.moneySnapshots, currentDay) : undefined }),

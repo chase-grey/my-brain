@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   AREA_KEEP_DAYS, CHECK_AREAS, CONNECTION_PARTS, areaReading, areaReadings, challengeStanding, dueThings, emptyAreaFields, mindFacts, projectThingId, projectWork, settleAreas, thingsOf,
+  PLACES, placeArea, placeOf, withChallengeIn, withThingIn,
   withBookFinished, withHappy, withLog, withTap, withoutThing, type AreaFields, type AreaThing, type Challenge,
 } from './areas'
 import { buildLifeRing } from './lifeRing'
@@ -190,6 +191,48 @@ describe('connection in three', () => {
     const connection = ring.find((arc) => arc.domain === 'connection')!
     expect(connection.parts!.map((arc) => [arc.fill, arc.rated?.domain])).toEqual([[0.7, 'connection'], [0.7, 'connection'], [0.9, 'family']])
     expect(connection.parts![0].measured).toBe(0)
+  })
+})
+
+describe('moving between slices', () => {
+  it('names connection by its three slices, in the wheel\'s order', () => {
+    expect([...PLACES]).toEqual(['purpose', 'romantic', 'friends', 'family', 'mind', 'creativity', 'projects'])
+    expect(placeOf(challenge({ area: 'connection' }))).toBe('friends')
+    expect(placeArea('romantic')).toEqual({ area: 'connection', part: 'romantic' })
+    expect(placeArea('mind')).toEqual({ area: 'mind' })
+  })
+
+  it('moves a challenge from friends to romantic, and it counts there', () => {
+    const state = fields({ areaChallenges: [challenge({ id: 'r', area: 'connection', title: 'dinners out', target: 3, taps: 1 })] })
+    const moved = withChallengeIn(state, 'r', 'romantic', today)
+    expect(moved.areaChallenges[0]).toMatchObject({ area: 'connection', part: 'romantic', taps: 1 })
+    expect(areaReading('connection', moved, today, {}, 'romantic').challenges.map((item) => item.challenge.title)).toEqual(['dinners out'])
+    expect(areaReading('connection', moved, today, {}, 'friends').challenges).toEqual([])
+  })
+
+  it('moves a challenge out of connection without its slice, lets go of a thing left behind, and counts marks away from mind', () => {
+    const state = fields({ areaThings: [thing({ id: 'g', area: 'connection', title: 'game night' })], areaChallenges: [challenge({ id: 'x', area: 'connection', thingId: 'g' }), challenge({ id: 'j', area: 'mind', counts: 'journal' })] })
+    const out = withChallengeIn(state, 'x', 'purpose', today).areaChallenges.find((item) => item.id === 'x')!
+    expect(out.area).toBe('purpose')
+    expect('part' in out).toBe(false)
+    expect(out.thingId).toBeUndefined()
+    expect(withChallengeIn(state, 'j', 'creativity', today).areaChallenges.find((item) => item.id === 'j')).toMatchObject({ area: 'creativity', counts: 'logs' })
+    expect(withChallengeIn(state, 'nope', 'purpose', today)).toBe(state)
+  })
+
+  it('moves a thing with its challenges and logs, and never a project\'s thing or into projects', () => {
+    const state = fields({
+      areaThings: [thing({ id: 'g', area: 'connection', title: 'game night', happy: 'happy', happyOn: today }), { id: projectThingId('p1'), area: 'projects', title: 'basement' }],
+      areaChallenges: [challenge({ id: 'x', area: 'connection', thingId: 'g', target: 2 })],
+      areaLogs: [{ id: 'l', area: 'connection', thingId: 'g', on: today }],
+    })
+    const moved = withThingIn(state, 'g', 'family', today)
+    expect(moved.areaThings[0]).toMatchObject({ area: 'connection', part: 'family', happy: 'happy' })
+    expect(moved.areaChallenges[0]).toMatchObject({ part: 'family', thingId: 'g' })
+    expect(moved.areaLogs[0]).toMatchObject({ part: 'family' })
+    expect(challengeStanding(moved.areaChallenges[0], moved, today).count).toBe(1)
+    expect(withThingIn(state, 'g', 'projects', today)).toBe(state)
+    expect(withThingIn(state, projectThingId('p1'), 'purpose', today)).toBe(state)
   })
 })
 

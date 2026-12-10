@@ -246,6 +246,55 @@ export function withoutChallenge<T extends AreaFields>(state: T, id: string): T 
   return { ...state, areaChallenges: state.areaChallenges.filter((item) => item.id !== id) }
 }
 
+/**
+ * Where a thing or a challenge counts: one of the areas judged by answers, with connection named by its three slices.
+ * In the wheel's order. Projects holds challenges only: its things are the projects themselves.
+ */
+export const PLACES = ['purpose', ...CONNECTION_PARTS, 'mind', 'creativity', 'projects'] as const
+export type Place = typeof PLACES[number]
+export const THING_PLACES: Place[] = PLACES.filter((place) => place !== 'projects')
+export const isPlace = (value: unknown): value is Place => (PLACES as readonly unknown[]).includes(value)
+export const placeOf = (item: { area: CheckArea; part?: ConnectionPart }): Place => item.area === 'connection' ? partOf(item) : item.area as Place
+export const placeArea = (place: Place): { area: CheckArea; part?: ConnectionPart } => isConnectionPart(place) ? { area: 'connection', part: place } : { area: place as CheckArea }
+
+function placed<Item extends { area: CheckArea; part?: ConnectionPart }>(item: Item, place: Place): Item {
+  const { part: _part, ...rest } = item
+  return { ...rest, ...placeArea(place) } as unknown as Item
+}
+
+/**
+ * Moves a thing to another slice. Its challenges and its logs go with it, so what it counted stays counted.
+ * A project's thing cannot move: it is the project. Nothing changes when the thing or the place is not one.
+ */
+export function withThingIn<T extends AreaFields>(state: T, id: string, place: Place, today: string, context: AreaContext = {}): T {
+  const thing = state.areaThings.find((item) => item.id === id)
+  if (!thing || thing.area === 'projects' || !(THING_PLACES as readonly string[]).includes(place) || placeOf(thing) === place) return state
+  const follow = <Item extends { area: CheckArea; part?: ConnectionPart; thingId?: string }>(item: Item) => item.thingId === id ? placed(item, place) : item
+  return settleAreas({
+    ...state,
+    areaThings: state.areaThings.map((item) => item.id === id ? placed(item, place) : item),
+    areaChallenges: state.areaChallenges.map((item) => {
+      const moved = follow(item)
+      return moved !== item && moved.counts !== 'logs' && moved.area !== 'mind' ? { ...moved, counts: 'logs' as const } : moved
+    }),
+    areaLogs: state.areaLogs.map(follow),
+  }, today, context)
+}
+
+/**
+ * Moves a challenge to another slice. It keeps its count by hand; it lets go of a thing that is not in the new slice,
+ * and away from mind it counts what is marked, since journal days and books are mind's.
+ */
+export function withChallengeIn<T extends AreaFields>(state: T, id: string, place: Place, today: string, context: AreaContext = {}): T {
+  const challenge = state.areaChallenges.find((item) => item.id === id)
+  if (!challenge || placeOf(challenge) === place) return state
+  const moved = placed(challenge, place)
+  const { thingId, ...loose } = moved
+  const keepsThing = !!thingId && state.areaThings.some((item) => item.id === thingId && placeOf(item) === place)
+  const next: Challenge = { ...(keepsThing ? moved : loose), ...(moved.area !== 'mind' && moved.counts !== 'logs' ? { counts: 'logs' as const } : {}) }
+  return withChallenge(state, next, today, context)
+}
+
 /** One more, or one fewer, marked by hand. */
 export function withTap<T extends AreaFields>(state: T, id: string, delta: number, today: string, context: AreaContext = {}): T {
   return settleAreas({ ...state, areaChallenges: state.areaChallenges.map((item) => item.id === id ? { ...item, taps: Math.max(0, item.taps + delta) } : item) }, today, context)
