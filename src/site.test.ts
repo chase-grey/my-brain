@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { besideThisApp, keepSignIn, onWorkPc, openingSpace, signInReturnUrl } from './site'
+import { besideThisApp, keepSignIn, markedWorkPc, onWorkPc, openingSpace, signInReturnUrl, workPcCopy } from './site'
 
 describe('signInReturnUrl', () => {
   it('is the app itself on the published site', () => {
@@ -69,5 +69,44 @@ describe('openingSpace', () => {
 
   it('stays in personal on a device with no work space', () => {
     expect(openingSpace(false, false, true)).toBe('personal')
+  })
+})
+
+describe('the published copy on the work pc', () => {
+  const jar = () => {
+    const held = new Map<string, string>()
+    return { getItem: (key: string) => held.get(key) ?? null, setItem: (key: string, value: string) => { held.set(key, value) }, removeItem: (key: string) => { held.delete(key) } }
+  }
+  const pages = 'https://chase-grey.github.io/my-brain/'
+
+  it('is marked once, stays marked, and can be unmarked', () => {
+    const kept = jar()
+    expect(markedWorkPc('#today', kept)).toBe(false)
+    expect(markedWorkPc('#workpc', kept)).toBe(true)
+    expect(markedWorkPc('', kept)).toBe(true)
+    expect(markedWorkPc('#notworkpc', kept)).toBe(false)
+    expect(markedWorkPc('#today', kept)).toBe(false)
+  })
+
+  it('hands over to the local copy, on the same screen', () => {
+    expect(workPcCopy(pages, true)).toBe('http://localhost:5270/my-brain/')
+    expect(workPcCopy(`${pages}#tasks`, true)).toBe('http://localhost:5270/my-brain/#tasks')
+    expect(workPcCopy(`${pages}#workpc`, true)).toBe('http://localhost:5270/my-brain/')
+    // The copy it lands on is the one that opens in work.
+    expect(onWorkPc(new URL(workPcCopy(pages, true)!).origin)).toBe(true)
+  })
+
+  it('stays put on a browser that is not marked', () => {
+    expect(workPcCopy(pages, false)).toBeUndefined()
+  })
+
+  it('never moves the local copy, the dev server or the phone', () => {
+    expect(workPcCopy('http://localhost:5270/my-brain/', true)).toBeUndefined()
+    expect(workPcCopy('http://localhost:5174/', true)).toBeUndefined()
+    expect(workPcCopy('https://localhost/', true)).toBeUndefined()
+  })
+
+  it('lets a sign-in finish where it started', () => {
+    expect(workPcCopy(`${pages}#code=abc`, true, true)).toBeUndefined()
   })
 })

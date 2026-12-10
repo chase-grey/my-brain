@@ -10,6 +10,7 @@ import { applyAccent, loadAccent } from './accent'
 import { holdPlace, isSignInResponse, signInArrival, takeSignInResponse } from './signInReturn'
 import { answerShape, noteSignIn } from './signInLog'
 import { noteDevice, watchForErrors } from './deviceLog'
+import { markedWorkPc, workPcCopy } from './site'
 
 // The android shell adds ?back= to an answer that arrives at the address the webview is already on, so that it
 // loads as a page of its own (ReturnPlugin.java). It is taken off before anything reads the address.
@@ -21,7 +22,11 @@ const arrival = signInArrival(isSignInResponse(), window.parent !== window || Bo
 if (arrival !== 'none' || window.parent !== window) {
   noteSignIn('page', { arrival, framed: window.parent !== window, opener: Boolean(window.opener), native: isNativeApp(), answer: answerShape(window.location.hash, window.location.search) })
 }
-if (arrival === 'pass') {
+// The published copy on the work pc is the wrong copy: it hands over to the local one, which opens in work.
+const local = isNativeApp() ? undefined : workPcCopy(window.location.href, markedWorkPc(window.location.hash, localStorage), arrival !== 'none' || window.parent !== window)
+if (local) {
+  window.location.replace(local)
+} else if (arrival === 'pass') {
   // msal 5 no longer reads the popup or frame from the opener: this page has to hand the result back itself. Without it a renewal waits until it times out.
   void import('@azure/msal-browser/redirect-bridge').then((bridge) => bridge.broadcastResponseToMainFrame())
 } else {

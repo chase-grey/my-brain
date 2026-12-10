@@ -31,6 +31,35 @@ export function openingSpace(hasWork: boolean, handedOver: boolean, workPc: bool
   return hasWork && workPc && !handedOver ? 'work' : 'personal'
 }
 
+const LOCAL = 'http://localhost:5270'
+const WORK_PC_KEY = 'mybrain.workPc'
+
+/**
+ * The published copy cannot tell it is on the work pc, and the bridge will not answer it, so there it is told once:
+ * opening it with #workpc marks the browser, and #notworkpc takes the mark off. Returns whether it is marked.
+ */
+export function markedWorkPc(hash: string, kept: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>): boolean {
+  try {
+    if (hash === '#workpc') kept.setItem(WORK_PC_KEY, '1')
+    if (hash === '#notworkpc') kept.removeItem(WORK_PC_KEY)
+    return kept.getItem(WORK_PC_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Where the published copy sends itself on a browser marked as the work pc: the local copy, on the same screen.
+ * That copy opens in work and reaches the bridge. Undefined everywhere else, and for a page that is part of a
+ * sign-in, which has to finish where it started.
+ */
+export function workPcCopy(href: string, marked: boolean, signingIn = false): string | undefined {
+  const url = new URL(href)
+  if (!marked || signingIn || url.origin !== PAGES) return undefined
+  const hash = url.hash === '#workpc' ? '' : url.hash
+  return `${LOCAL}${url.pathname}${hash}`
+}
+
 const SIGN_IN_KEY ='msal.cache.encryption'
 
 /**
