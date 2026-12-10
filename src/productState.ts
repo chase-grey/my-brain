@@ -146,7 +146,7 @@ export function scopeProductState(state: ProductState, domain: Domain): ProductS
   return scoped
 }
 
-/** `seedHabits` adds the owner's own habits (vitamins); everyone else starts with none. */
+/** `seedHabits` adds the owner's own habits, of which there are none now; everyone else starts with none. */
 export function loadProductState(domain: Domain, seedHabits = true): ProductState {
   try {
     const stored = renameBuildArea(JSON.parse(localStorage.getItem(storageKey(domain)) ?? localStorage.getItem('my-brain.product.v1') ?? '{}') as Partial<ProductState>)

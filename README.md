@@ -32,7 +32,7 @@ Microsoft account.
   and *someone new* (the plain app address).
 - **The owner's things stay the owner's** (`src/account.ts`). A device that held my-brain
   data before accounts existed is the owner's, and the flag rides in `settings.json`. Only
-  the owner gets the vitamins and whitening habits, the mail app link, the HomeBase folder
+  the owner gets the vitamins as repeating tasks, the mail app link, the HomeBase folder
   layout in the chat prompt, and the work space by default. Anyone else can turn the work
   space on in settings; it needs the bridge running on their own pc.
 

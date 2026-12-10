@@ -1,6 +1,7 @@
 import { compareCandidates, endOfWeek } from './personalNow'
 import { stepsLeftMin, type StepFields } from './projectSteps'
 import { remindedBy } from './remind'
+import { repeatLabel } from './routine'
 import { priorityLabels } from './taskGuess'
 import type { Domain, Project, Task } from './types'
 import { shortDate, weekday } from '../format'
@@ -80,7 +81,7 @@ export function projectLeftMin(state: StepFields, tasks: Task[], projectId: stri
 export function taskLine(task: Task, group: TaskGroupId, today: string, projects: Pick<Project, 'id' | 'title'>[]): string | undefined {
   const line = [
     task.dueDate && (group === 'week' ? weekday(task.dueDate) : group === 'overdue' || group === 'later' ? shortDate(task.dueDate) : undefined),
-    group === 'routines' && (task.recurrence === 'daily' ? 'every day' : 'mon, wed, fri'),
+    group === 'routines' && repeatLabel(task),
     group !== 'sort' && task.priority !== 3 && priorityLabels[task.priority],
     projects.find((project) => project.id === task.projectId)?.title,
     task.hiddenUntil && task.hiddenUntil > today && `hidden until ${shortDate(task.hiddenUntil)}`,

@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { loadProductState, saveProductState } from './productState'
-import { defaultPersonalHabits } from './domain/habits'
 
 function storage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial))
@@ -31,9 +30,9 @@ it('keeps switched-off areas on personal and never on work', () => {
 })
 
 it('drops a retired habit a device still has stored', () => {
-  const whitening = { ...defaultPersonalHabits[0], id: 'teeth-whitening', title: 'teeth whitening' }
-  storage({ 'my-brain.personal.product.v1': JSON.stringify({ habits: [whitening], habitEntries: [{ habitId: 'teeth-whitening', date: '2026-11-20', completedPartIds: ['strip'] }] }) })
+  const habit = (id: string) => ({ id, domain: 'personal', title: id, cadence: { unit: 'day', interval: 1 }, estimateMin: 2, startedOn: '2026-09-03', countsTowardStreak: true, timeWindow: 'morning', parts: [{ id: 'strip', title: 'strip', intervalDays: 1 }] })
+  storage({ 'my-brain.personal.product.v1': JSON.stringify({ habits: [habit('teeth-whitening'), habit('vitamins')], habitEntries: [{ habitId: 'teeth-whitening', date: '2026-11-20', completedPartIds: ['strip'] }, { habitId: 'vitamins', date: '2026-11-20', completedPartIds: ['iron'] }] }) })
   const state = loadProductState('personal')
-  expect(state.habits.map((habit) => habit.id)).toEqual(['vitamins'])
+  expect(state.habits).toEqual([])
   expect(state.habitEntries).toEqual([])
 })

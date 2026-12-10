@@ -68,3 +68,26 @@ it('says why an email could not be read, over a form to fill by hand', () => {
   expect(html).toMatch(/role="alert"[^>]*>could not open that email</)
   expect(html).toContain('>add task<')
 })
+
+it('lets a new task repeat, and a repeating one be changed, but not one To Do holds', () => {
+  expect(page()).not.toContain('repeats')
+  const routine = { ...task, metadataComplete: true, recurrence: 'every', repeatEvery: 2, repeatFrom: '2026-09-03', timeWindow: 'morning' } as Task
+  const html = page(routine)
+  expect(html).toContain('repeats')
+  expect(html).toMatch(/<option value="2" selected="">every other day/)
+  expect(html).not.toContain('>no<')
+  expect(html).toContain('>when<')
+  expect(html).not.toContain('>due<')
+  expect(html).not.toContain('>store<')
+  expect(page({ ...task, metadataComplete: true })).not.toContain('repeats')
+})
+
+it('shows a repeating task its streak, and no other task one', () => {
+  const day = (back: number) => new Date(Date.parse(`${today()}T00:00:00Z`) - back * 86_400_000).toISOString().slice(0, 10)
+  const routine = { ...task, metadataComplete: true, recurrence: 'daily', repeatFrom: day(9), doneDays: [9, 8, 7, 6, 5, 4, 3, 1, 0].map(day) } as Task
+  const html = page(routine)
+  expect(html).toContain('<strong>9</strong> days')
+  expect(html).toContain('is-frozen')
+  expect(html).toContain('9 of 10 in the last 4 weeks')
+  expect(page({ ...task, metadataComplete: true })).not.toContain('streak')
+})

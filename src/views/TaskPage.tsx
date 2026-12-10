@@ -6,11 +6,13 @@ import type { MailTaskDraft } from '../domain/mailTask'
 import { localMoment, takesReminder, upcoming } from '../domain/remind'
 import { placeOptions, priorityLabels, type TaskGuess } from '../domain/taskGuess'
 import type { BlockInput, TimeBlock } from '../domain/timeBlock'
-import type { Domain, Energy, Place, Priority, Project, StoreType, Task } from '../domain/types'
+import { repeatChoice, repeatOptions, ruleFor, weekdayOptions, withRule } from '../domain/routine'
+import type { Domain, Energy, Place, Priority, Project, StoreType, Task, TimeWindow } from '../domain/types'
 import { duration, newId, parseDuration, today } from '../format'
 import { Icon } from '../navIcons'
 import { Chips, Field, Menu, Segmented } from '../ui'
 import { BlockList, BlockTimeSheet } from './BlockTimeSheet'
+import { RoutineCard } from './RoutineCard'
 import { energyOptions } from './TodayView'
 
 function toggleValue<T>(values: T[], value: T): T[] {
@@ -22,6 +24,7 @@ type NewKind = 'task' | 'buy' | 'note'
 const newKinds: { value: NewKind | 'journal'; label: string }[] = [{ value: 'task', label: 'task' }, { value: 'buy', label: 'to buy' }, { value: 'note', label: 'note' }, { value: 'journal', label: 'journal' }]
 /** Work has a task and a note: a new entry in the work journal, about a project or none. */
 const workKinds: typeof newKinds = [{ value: 'task', label: 'task' }, { value: 'journal', label: 'note' }]
+const windowOptions: { value: TimeWindow; label: string }[] = [{ value: 'morning', label: 'morning' }, { value: 'day', label: 'day' }, { value: 'evening', label: 'evening' }, { value: 'anytime', label: 'anytime' }]
 const storeChips = storeOptions.map((store) => ({ value: store.value, label: store.shortLabel.toLowerCase() }))
 
 /** Things to buy, one after another, each on the list of every store picked. */
@@ -102,7 +105,6 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
   const [notes, setNotes] = useState(existingTask?.notes ?? draft?.notes ?? '')
   const [dueDate, setDueDate] = useState(existingTask?.dueDate ?? draft?.dueDate ?? '')
   const [hiddenUntil, setHiddenUntil] = useState(existingTask?.hiddenUntil ?? '')
-  const reminds = takesReminder({ domain, recurrence: existingTask?.recurrence })
   const [remindAt, setRemindAt] = useState(() => existingTask?.remindAt ?? upcoming(start?.remindAt, localMoment()) ?? '')
   // Any length can be typed. Words that are not a length keep the last one that was.
   const [timeText, setTimeText] = useState(() => duration(start?.estimateMin ?? existingTask?.estimateMin ?? 30))
@@ -112,6 +114,14 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
   const [places, setPlaces] = useState<Place[]>(start?.place ?? existingTask?.place ?? (domain === 'work' ? ['office'] : []))
   const [storeType, setStoreType] = useState<StoreType | ''>(start?.storeType ?? existingTask?.storeType ?? '')
   const [projectId, setProjectId] = useState(start?.projectId ?? existingTask?.projectId ?? '')
+  // A task To Do holds cannot be turned into a repeating one: repeating tasks are kept by the app.
+  const canRepeat = !existingTask || Boolean(existingTask.recurrence)
+  const [repeat, setRepeat] = useState(() => repeatChoice(existingTask).choice)
+  const [repeatOn, setRepeatOn] = useState(() => repeatChoice(existingTask).on)
+  const [timeWindow, setTimeWindow] = useState<TimeWindow>(existingTask?.timeWindow ?? 'anytime')
+  const rule = canRepeat ? ruleFor(repeat, repeatOn) : {}
+  const repeats = Boolean(rule.recurrence)
+  const reminds = takesReminder({ domain, recurrence: rule.recurrence })
   const [showDetails, setShowDetails] = useState(Boolean(existingTask ?? draft))
   const [blocking, setBlocking] = useState(false)
   const [kind, setKind] = useState<NewKind>('task')
@@ -145,19 +155,21 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
     const cleanTitle = title.trim()
     if (!cleanTitle) return
     const id = existingTask?.id ?? newId('task')
-    const task: Task = {
+    const base: Task = {
       ...existingTask, id, taskId: existingTask?.taskId ?? id, domain, title: cleanTitle, notes: notes || undefined,
-      dueDate: dueDate || undefined, hiddenUntil: hiddenUntil || undefined, remindAt: reminds && remindAt ? remindAt : undefined, completed: existingTask?.completed ?? false,
+      dueDate: repeats ? undefined : dueDate || undefined, hiddenUntil: repeats ? undefined : hiddenUntil || undefined, remindAt: reminds && remindAt ? remindAt : undefined, completed: existingTask?.completed ?? false,
       estimateMin, originalEstimateMin: existingTask?.originalEstimateMin ?? estimateMin, priority, energy,
       planDate: existingTask?.planDate ?? (showDetails ? today() : undefined),
       place: domain === 'personal' ? (places.length ? places : undefined) : ['office'],
-      storeType: domain === 'personal' && storeType ? storeType : undefined,
+      storeType: domain === 'personal' && storeType && !repeats ? storeType : undefined,
       // The other stores go with the first one: a store changed here is the only one the item is left on.
       stores: domain === 'personal' && storeType && storeType === existingTask?.storeType ? existingTask.stores : undefined,
       projectId: projectId || undefined,
       pinned: existingTask?.pinned ?? false, carries: existingTask?.carries ?? 0,
-      metadataComplete: existingTask ? true : showDetails,
+      metadataComplete: existingTask ? true : showDetails || repeats,
     }
+    // A repeating task keeps its days and streak through any change, and says when it was changed for the other devices.
+    const task: Task = repeats ? { ...withRule(base, rule, today()), timeWindow, changedAt: new Date().toISOString() } : base
     if (existingTask) onUpdate(task)
     else onAdd(task)
   }
@@ -179,14 +191,18 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
     {switches && kind === 'note' && <NoteForm onNote={onNote!} onCancel={onCancel} />}
 
     {problem && <p className="note is-error" role="alert">{problem}</p>}
+    {existingTask?.recurrence && <RoutineCard task={existingTask} today={today()} />}
     {kind === 'task' && <form className="stack task-form" onSubmit={submit}>
       <Field label="task"><input autoFocus={!existingTask && !draft} value={title} onChange={(event) => setTitle(event.target.value)} required /></Field>
 
       {showDetails && <>
-        <div className="grid-2">
+        {canRepeat && <Field label="repeats"><select value={repeat} onChange={(event) => setRepeat(event.target.value)}>{repeatOptions.filter((option) => option.value !== 'no' || !existingTask).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field>}
+        {canRepeat && repeat === 'days' && <div className="field"><span>days</span><Chips label="days" options={weekdayOptions} values={repeatOn.map(String)} onToggle={(value) => setRepeatOn((current) => toggleValue(current, Number(value)))} /></div>}
+        {repeats && <div className="field"><span>when</span><Segmented label="when" options={windowOptions} value={timeWindow} onChange={setTimeWindow} /></div>}
+        {!repeats && <div className="grid-2">
           <Field label="due"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
           <Field label="hide until"><input type="date" value={hiddenUntil} onChange={(event) => setHiddenUntil(event.target.value)} /></Field>
-        </div>
+        </div>}
         {reminds && <Field label="remind me"><input type="datetime-local" value={remindAt} onChange={(event) => setRemindAt(event.target.value.slice(0, 16))} /></Field>}
         <div className="grid-2">
           <Field label="time"><input value={timeText} onChange={(event) => typeTime(event.target.value)} onFocus={(event) => event.target.select()} onBlur={() => setTimeText(duration(estimateMin))} autoComplete="off" autoCapitalize="off" enterKeyHint="done" /></Field>
@@ -195,7 +211,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
         {domain === 'personal' && <>
           <div className="field"><span>energy</span><Segmented label="energy" options={energyOptions} value={energy} onChange={setEnergy} /></div>
           <div className="field"><span>where</span><Chips label="where" options={placeOptions} values={places} onToggle={(value) => setPlaces((current) => toggleValue(current, value))} /></div>
-          <Field label="store"><select value={storeType} onChange={(event) => chooseStore(event.target.value as StoreType | '')}><option value="">none</option>{storeOptions.map((store) => <option key={store.value} value={store.value}>{store.shortLabel.toLowerCase()}</option>)}</select></Field>
+          {!repeats && <Field label="store"><select value={storeType} onChange={(event) => chooseStore(event.target.value as StoreType | '')}><option value="">none</option>{storeOptions.map((store) => <option key={store.value} value={store.value}>{store.shortLabel.toLowerCase()}</option>)}</select></Field>}
         </>}
         {projects.length > 0 && <Field label="project"><select value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">none</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></Field>}
         <Field label="notes"><textarea rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} /></Field>
@@ -204,7 +220,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
       {onUnblock && <BlockList blocks={blocks} onUnblock={onUnblock} />}
 
       <div className="actions">
-        <button className="primary" type="submit" disabled={!title.trim()}>{existingTask ? 'save' : 'add task'}</button>
+        <button className="primary" type="submit" disabled={!title.trim() || (canRepeat && repeat === 'days' && !repeatOn.length)}>{existingTask ? 'save' : 'add task'}</button>
         {!showDetails && <button className="secondary" type="button" onClick={() => setShowDetails(true)}>add details</button>}
         {existingTask && onChat && <button className="secondary" type="button" onClick={addToChat}>add to chat</button>}
         <button className="plain" type="button" onClick={onCancel}>cancel</button>

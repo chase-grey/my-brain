@@ -1,15 +1,10 @@
 import type { Domain, NowInput, PersonalNowInput, Plan, Task } from './types'
 import { surfaces } from './noiseEngine'
 import { remindedBy } from './remind'
+import { doneOn, dueOn } from './routine'
 
 export function isDoneToday(task: Task, today: string): boolean {
-  return task.recurrence ? task.lastCompletedDate === today : task.completed
-}
-
-function recursToday(task: Task, today: string): boolean {
-  if (task.recurrence === 'daily') return true
-  if (task.recurrence === 'weekdays-135') return [1, 3, 5].includes(new Date(`${today}T12:00:00`).getDay())
-  return false
+  return task.recurrence ? doneOn(task, today) : task.completed
 }
 
 export function isAvailable(task: Task, today: string): boolean {
@@ -20,7 +15,7 @@ export function isTodayCommitment(task: Task, today: string, domain: Domain = 'p
   if (task.domain !== domain) return false
   if (task.kind === 'delegated' || task.storeType) return false
   if (!isAvailable(task, today)) return false
-  if (task.recurrence) return recursToday(task, today)
+  if (task.recurrence) return dueOn(task, today)
   if (remindedBy(task, today)) return true
   if (!task.dueDate) return false
   return task.dueDate === today || (!task.completed && task.dueDate < today)

@@ -258,7 +258,7 @@ Chase, 2026-11-25. `whereabouts.test.ts` and `Whereabouts.test.tsx` hold these.
 
 - Where he is comes from the phone's wifi, never from a position (`src/domain/whereabouts.ts`, `WifiPlugin.java`): on the network named for home or work in settings he is there, on no wifi or any other network he is out. Android gives a network's name only with the location permission, so the app holds it, and reads the name and nothing else. Do not read a position, scan for networks, or add any other location tracking.
 - A place picked by hand on today comes first. Where the wifi says nothing (a browser, the name not allowed, neither network named) the clock decides as before: weekday office hours are work, the rest home.
-- Gone is a note to himself with a day back, set from the same picker. Until that day today keeps the calendar, the habits and what is due today and this week, and puts away new to sort, extra time, the email card and the open count. It ends on the day back, on `i'm back`, or when a place is picked. It rides in settings.json to every device, and the work space goes by it too.
+- Gone is a note to himself with a day back, set from the same picker. Until that day today keeps the calendar, the repeating tasks and what is due today and this week, and puts away new to sort, extra time, the email card and the open count. It ends on the day back, on `i'm back`, or when a place is picked. It rides in settings.json to every device, and the work space goes by it too.
 - Coming back writes today's date as the day back, never a blank, so the other devices hear it.
 
 ## old tasks and mail

@@ -3,7 +3,7 @@ export type Priority = 1 | 2 | 3 | 4
 export type Energy = 'deep' | 'shallow' | 'errand'
 export type Place = 'office' | 'home' | 'out'
 export type StoreType = 'grocery' | 'online' | 'hardware' | 'thrift' | 'marketplace' | 'other'
-export type Recurrence = 'daily' | 'weekdays-135'
+export type Recurrence = 'daily' | 'weekdays-135' | 'every' | 'days'
 export type TimeWindow = 'morning' | 'day' | 'evening' | 'anytime'
 export type Horizon = 'year' | 'season' | 'month'
 export type GoalShape = 'pace' | 'block'
@@ -42,6 +42,18 @@ export type TaskMeta = {
   /** Every store an item to buy could come from, when there is more than one. `storeType` is the first of them. */
   stores?: StoreType[]
   recurrence?: Recurrence
+  /** For `every`: the days between. */
+  repeatEvery?: number
+  /** For `days`: the weekdays it is due on, 0 for sunday. */
+  repeatOn?: number[]
+  /** The day the rule it has now began. */
+  repeatFrom?: string
+  /** The days a repeating task was done, kept 400 days. Its streak is counted from them. */
+  doneDays?: string[]
+  /** The streak and freezes held when its rule was last changed; counting carries on from them. */
+  streakCarry?: { streak: number; freezes: number }
+  /** When a repeating task was last changed here, for the account's record of it. */
+  changedAt?: string
   timeWindow?: TimeWindow
   lastCompletedDate?: string
   metadataComplete?: boolean
@@ -140,8 +152,6 @@ export type Habit = {
   startedOn: string
   countsTowardStreak: boolean
   timeWindow: TimeWindow
-  /** Where it can be done. Away from there it is not on today. None is anywhere. */
-  place?: Place[]
   parts: HabitPart[]
 }
 
@@ -149,9 +159,6 @@ export type HabitPart = {
   id: string
   title: string
   intervalDays: number
-  /** Its own place and time of day, once he has edited it; the habit's otherwise. */
-  place?: Place[]
-  timeWindow?: TimeWindow
 }
 
 export type HabitEntry = {

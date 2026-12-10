@@ -10,7 +10,7 @@ Switching spaces opens its now screen. Task and planning forms cannot carry cont
 
 ## personal
 
-Personal owns its Microsoft account, Graph task sync, OneDrive metadata, store lists, personal-care habits, Life Ring, people, money, and rest check-ins. Purpose measures personal civic contribution and personal projects. Personal planning uses a weekly ceiling and available time entered at the moment.
+Personal owns its Microsoft account, Graph task sync, OneDrive metadata, store lists, repeating tasks with streaks, Life Ring, people, money, and rest check-ins. Purpose measures personal civic contribution and personal projects. Personal planning uses a weekly ceiling and available time entered at the moment.
 
 Personal reads its calendar for the week and shows today's events. It never computes an available total from the calendar. A block goal with a date can be held in the calendar as a busy afternoon; the app decides the day and the length, the hour is decided in Outlook, and the day read back from the event wins. Deleting the event releases the hold.
 
@@ -36,7 +36,7 @@ Location and tools narrow eligibility within the selected space. They never swit
 
 ## screens
 
-- today: the active space's commitments, this week's due items, extra-time suggestions, and new tasks to sort; personal care, today's calendar, and the email row in personal. Floor nights and strategic blocks sit behind the card's more menu.
+- today: the active space's commitments, this week's due items, extra-time suggestions, and new tasks to sort; today's calendar, and the email row in personal. Floor nights and strategic blocks sit behind the card's more menu.
 - progress: this week's receipt, each goal's pace or block state, waiting items; Life Ring, connection, money, and rest in personal.
 - notes (personal): the HomeBase vault, every note mirrored on the device, read and edited in place, with a journal button. Specified in [notes.md](notes.md).
 - chat: the companion. Docked beside the content on wide screens.

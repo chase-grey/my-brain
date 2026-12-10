@@ -5,14 +5,13 @@ import { timeRange } from '../domain/calendar'
 import { isDoneToday } from '../domain/personalNow'
 import { localMoment, remindHint, remindLabel, remindedBy, upcoming } from '../domain/remind'
 import type { buildNowPlan } from '../domain/personalNow'
-import { completedParts, dueParts, partHere, partPlace, partWindow, type CareEdit } from '../domain/habits'
 import { placeOptions, priorityLabels, type TaskGuess } from '../domain/taskGuess'
 import { storeOptions } from '../domain/shopping'
-import type { Domain, Energy, Habit, HabitEntry, HabitPart, Place, Project, Task, TimeWindow } from '../domain/types'
+import type { Domain, Energy, Place, Project, Task } from '../domain/types'
 import { stepTask, stepTaskId, type ProjectSession } from '../domain/projectSteps'
 import { retriageLabel, splitOverdue } from '../domain/overdue'
 import { duration, weekday } from '../format'
-import { Card, Chips, Done, Field, Menu, Segmented, Sheet, TaskRow, Toggle } from '../ui'
+import { Card, Done, Menu, TaskRow } from '../ui'
 import { ExtraTimeCard, type ProjectChoice } from './ExtraTime'
 import { elsewhereHint } from '../domain/whereabouts'
 import { GoneCard, WherePicker } from './Whereabouts'
@@ -45,50 +44,6 @@ export function commitmentHint(task: Task, currentDay: string, place: Place): st
   if (task.timeWindow === 'morning') return new Date().getHours() >= 17 ? 'missed this morning' : 'this morning'
   if (task.timeWindow === 'evening') return 'this evening'
   return undefined
-}
-
-const oftenOptions = [{ value: 1, label: 'every day' }, { value: 2, label: 'every other day' }, { value: 3, label: 'every 3 days' }, { value: 7, label: 'every week' }]
-const windowOptions: { value: TimeWindow; label: string }[] = [{ value: 'morning', label: 'morning' }, { value: 'day', label: 'day' }, { value: 'evening', label: 'evening' }, { value: 'anytime', label: 'anytime' }]
-
-function HabitSheet({ habit, part, onSave, onClose }: { habit: Habit; part: HabitPart; onSave: (edit: CareEdit) => void; onClose: () => void }) {
-  const [title, setTitle] = useState(part.title)
-  const [intervalDays, setIntervalDays] = useState(part.intervalDays)
-  const [places, setPlaces] = useState(partPlace(habit, part))
-  const [timeWindow, setTimeWindow] = useState(partWindow(habit, part))
-  const often = oftenOptions.some((option) => option.value === part.intervalDays) ? oftenOptions : [...oftenOptions, { value: part.intervalDays, label: `every ${part.intervalDays} days` }]
-  return <Sheet title={part.title} onClose={onClose}>
-    <form className="stack" onSubmit={(event) => {
-      event.preventDefault()
-      if (!title.trim()) return
-      onSave({ title: title.trim(), intervalDays, place: places, timeWindow })
-    }}>
-      <Field label="name"><input value={title} onChange={(event) => setTitle(event.target.value)} required /></Field>
-      <Field label="how often"><select value={intervalDays} onChange={(event) => setIntervalDays(Number(event.target.value))}>{often.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field>
-      <div className="field"><span>where</span><Chips label="where" options={placeOptions} values={places} onToggle={(value) => setPlaces((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])} /></div>
-      <div className="field"><span>when</span><Segmented label="when" options={windowOptions} value={timeWindow} onChange={setTimeWindow} /></div>
-      <div className="actions"><button className="primary" type="submit" disabled={!title.trim()}>save</button><button className="plain" type="button" onClick={onClose}>cancel</button></div>
-    </form>
-  </Sheet>
-}
-
-/** Personal care: the rows due today that can be done where he is. A row opens to be edited, as a task does. */
-export function HabitCard({ date, place, entries, habits, onToggle, onEdit }: { date: string; place?: Place; entries: HabitEntry[]; habits: Habit[]; onToggle: (habitId: string, partId: string) => void; onEdit?: (habitId: string, partId: string, edit: CareEdit) => void }) {
-  const [editing, setEditing] = useState<{ habit: Habit; part: HabitPart }>()
-  const rows = habits.flatMap((habit) => {
-    const completed = new Set(completedParts(entries, habit.id, date))
-    return dueParts(habit, date).filter((part) => !place || partHere(habit, part, place)).map((part) => ({ habit, part, done: completed.has(part.id) }))
-  })
-  if (!rows.length) return null
-  return <Card title="personal care" aside={<span className="count">{rows.filter((row) => row.done).length}/{rows.length}</span>}>
-    <ul className="rows">{rows.map(({ habit, part, done }) => <li className={`row${done ? ' is-done' : ''}`} key={`${habit.id}:${part.id}`}>
-      <Toggle done={done} label={`${done ? 'undo' : 'complete'} ${part.title}`} onToggle={() => onToggle(habit.id, part.id)} />
-      {onEdit
-        ? <button className="row-main" type="button" onClick={() => setEditing({ habit, part })}><span className="row-title">{part.title}</span></button>
-        : <div className="row-main"><span className="row-title">{part.title}</span></div>}
-      <span className="row-meta">{partWindow(habit, part)}</span>
-    </li>)}</ul>
-    {editing && onEdit && <HabitSheet habit={editing.habit} part={editing.part} onClose={() => setEditing(undefined)} onSave={(edit) => { onEdit(editing.habit.id, editing.part.id, edit); setEditing(undefined) }} />}
-  </Card>
 }
 
 /** What was ticked off today, each with its check to take it back. Not drawn until something is done. */
@@ -126,7 +81,7 @@ export function CalendarCard({ events }: { events: CalendarBlock[] }) {
   </Card>
 }
 
-export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, habits, habitEntries, onHabitPart, onHabitEdit, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onConfirm, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], projectChoices = [], onAddSteps, onProject, onProjectOff }: {
+export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onConfirm, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], projectChoices = [], onAddSteps, onProject, onProjectOff }: {
   /** Opens the retriage step for the overdue tasks that are not starred. */
   onRetriage?: () => void
   /** The projects pulled into today, each with the steps picked for it. */
@@ -147,11 +102,6 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
   onGone: (backOn: string) => void
   commitments: Task[]
   weeklyCommitments: Task[]
-  habits: Habit[]
-  habitEntries: HabitEntry[]
-  onHabitPart: (habitId: string, partId: string) => void
-  /** Saves what he changed about a personal care row. */
-  onHabitEdit?: (habitId: string, partId: string, edit: CareEdit) => void
   plan: ReturnType<typeof buildNowPlan>
   pickedMin?: number
   energy: Energy
@@ -185,7 +135,6 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
   const open = rest.filter((task) => !isDoneToday(task, currentDay))
   const done = rest.length - open.length
   const mailLine = domain === 'personal' && mailAppUrl ? inboxLine(inbox) : undefined
-  const personalHabits = domain === 'personal' ? habits.filter((habit) => habit.domain === 'personal') : []
   const [askingGone, setAskingGone] = useState(false)
   // Today holds only what is due. More comes once he says how long he has: general tasks with the rest of the
   // week beside them, or the steps of one project. Gone keeps the week, since there is no extra time then.
@@ -217,8 +166,6 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
     {sessions.map((session) => <ProjectSessionCard key={session.project.id} session={session} onToggle={onToggle} onOpen={() => onProject?.(session.project.id)} onOff={() => onProjectOff?.(session.project.id)} />)}
 
     <CalendarCard events={calendar} />
-
-    <HabitCard date={currentDay} place={place} entries={habitEntries} habits={personalHabits} onToggle={onHabitPart} onEdit={onHabitEdit} />
 
     {!gone && <ExtraTimeCard plan={plan} pickedMin={pickedMin} energy={energy} energyOptions={energyOptions} onMinutes={onMinutes} onEnergy={onEnergy} weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin} onFloorNight={onFloorNight} onStrategic={onStrategic} onToggle={onToggle} onOpen={onOpen}
       projects={projectChoices} workOn={shownWorkOn} onWorkOn={setWorkOn} onAddSteps={onAddSteps} />}

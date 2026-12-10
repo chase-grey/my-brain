@@ -1,6 +1,7 @@
 import { CONNECTION_PARTS, areaReading, challengeText, happyLabels, isCheckArea, isConnectionPart, partOf, type ConnectionPart } from '../domain/areas'
 import { goalProgress } from '../domain/goals'
 import { dueParts, habitDone } from '../domain/habits'
+import { doneOn, dueOn, streakOf } from '../domain/routine'
 import { RING_DOMAINS } from '../domain/lifeRing'
 import { moneyReading, savingRate, snapshotDay, standingText } from '../domain/money'
 import { buildWeekReceipt } from '../domain/receipt'
@@ -195,6 +196,20 @@ export function buildFacts({ domain, period, today, tasks, product, bumps }: Fac
     dueDays += due
     keptDays += kept
     lines.push(`habit "${habit.title}": ${kept} of ${plural(due, 'day')}`)
+  }
+  // Repeating tasks: the days each was due and done, and the streak it stands at.
+  for (const task of tasks.filter((item) => item.domain === domain && item.recurrence)) {
+    let due = 0
+    let kept = 0
+    for (let day = period.start; day <= lastDay; day = addDays(day, 1)) {
+      if (!dueOn(task, day)) continue
+      due += 1
+      if (doneOn(task, day)) kept += 1
+    }
+    if (!due) continue
+    dueDays += due
+    keptDays += kept
+    lines.push(`habit "${task.title}": ${kept} of ${plural(due, 'day')}, streak ${streakOf(task, lastDay).streak}`)
   }
   if (dueDays) stats.push({ label: 'habits', value: `${Math.round(keptDays / dueDays * 100)}%` })
 

@@ -6,7 +6,8 @@ import { projectTasks } from '../domain/taskProjection'
 export const personalTaskMetaFile = 'task-meta.v1.json'
 
 export function taskMetadata(tasks: Task[]): TaskMeta[] {
-  return tasks.filter((task) => task.domain === 'personal').map((task) => ({
+  // A repeating task is not in To Do and has a record of its own (`routineRecords`), so it has none here.
+  return tasks.filter((task) => task.domain === 'personal' && !task.recurrence).map((task) => ({
     taskId: task.id,
     notes: task.notes,
     domain: task.domain,

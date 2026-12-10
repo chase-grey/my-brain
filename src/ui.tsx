@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Icon } from './navIcons'
-import { duration } from './format'
+import { duration, today } from './format'
 import type { Task } from './domain/types'
+import { streakLine } from './domain/routine'
 
 export function Card({ title, aside, children, className = '' }: { title?: ReactNode; aside?: ReactNode; children?: ReactNode; className?: string }) {
   return <section className={`card ${className}`.trim()}>
@@ -86,7 +87,8 @@ export function TaskRow({ task, done, hint, onToggle, onOpen }: { task: Task; do
     {onOpen
       ? <button className="row-main" type="button" onClick={onOpen}><span className="row-title">{task.title}</span>{hint && <small>{hint}</small>}</button>
       : <div className="row-main"><span className="row-title">{task.title}</span>{hint && <small>{hint}</small>}</div>}
-    <span className="row-meta">{duration(task.estimateMin)}</span>
+    {/* A repeating task says its streak once it has one; anything else says how long it takes. */}
+    <span className="row-meta">{streakLine(task, today()) ?? duration(task.estimateMin)}</span>
   </li>
 }
 

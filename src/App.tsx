@@ -20,8 +20,8 @@ import { doneToday } from './domain/doneToday'
 import { currentStore } from './domain/shopping'
 import { projectTasks } from './domain/taskProjection'
 import { buildWeekReceipt } from './domain/receipt'
-import { applyCare, toggleHabitPart, withCareEdit } from './domain/habits'
-import type { Domain, Energy, Goal, Place, Priority, StoreType, Task } from './domain/types'
+import { careRoutines, mergeRoutines, routineEntries, routineHere, routineRecords, withTick, type Gone } from './domain/routine'
+import type { Domain, Energy, Goal, HabitEntry, Place, Priority, StoreType, Task } from './domain/types'
 import { loadLastSync, saveLastSync } from './lastSync'
 import { WEEKLY_MIN } from './domain/noiseEngine'
 import { loadProductState, saveProductState, withMoneyReading, type ProductState } from './productState'
@@ -84,6 +84,33 @@ import { aboutThisDevice, errorLine, noteDevice, onDeviceProblem, sendDeviceLog 
 
 type View = 'today' | 'tasks' | 'progress' | 'dashboard' | 'chat' | 'notes' | 'journal' | 'stores' | 'trips' | 'goals' | 'settings' | 'task'
 const taskStorageKey = (domain: Domain) => `my-brain.${domain}.tasks.v1`
+const goneKey = (domain: Domain) => `my-brain.${domain}.routines-gone.v1`
+
+/** The repeating tasks deleted on this device or heard deleted from the account, so none is seeded or synced back. */
+function loadGone(domain: Domain): Gone {
+  try {
+    return JSON.parse(localStorage.getItem(goneKey(domain)) ?? '{}') as Gone
+  } catch {
+    return {}
+  }
+}
+
+function saveGone(gone: Gone, domain: Domain): void {
+  try {
+    localStorage.setItem(goneKey(domain), JSON.stringify(gone))
+  } catch {
+    // Without storage the delete still stands until the app is closed.
+  }
+}
+
+/** The days ticked on the old personal care card, read before the product state drops that habit. */
+function oldCareEntries(): HabitEntry[] {
+  try {
+    return (JSON.parse(localStorage.getItem('my-brain.personal.product.v1') ?? '{}') as { habitEntries?: HabitEntry[] }).habitEntries ?? []
+  } catch {
+    return []
+  }
+}
 const dockedQuery = '(min-width: 87.5rem)'
 // Work reviews a dashboard where personal reviews progress; the other tab moves under more.
 /** The screens past the main ones: under … on the phone, and on the rail itself wherever a monitor has the room (src/rail.ts). */
@@ -193,6 +220,7 @@ function initialTasks(domain: Domain, owner: boolean): Task[] {
       estimateMin: 30, originalEstimateMin: 30, priority: 2, energy: 'shallow', place: ['office'],
       mode: 'email', kind: 'execution', recurrence: 'weekdays-135', timeWindow: 'day', pinned: false, carries: 0, metadataComplete: true,
     },
+    ...(domain === 'personal' ? careRoutines(oldCareEntries()) : []),
   ]
   return tasks.filter((task) => task.domain === domain)
 }
@@ -205,7 +233,10 @@ function loadTasks(domain: Domain, owner: boolean): Task[] {
         ...task,
         storeType: currentStore(task.storeType),
       }))
-      const missingRoutines = initialTasks(domain, owner).filter((task) => task.recurrence && !loaded.some((item) => item.id === task.id))
+      const gone = loadGone(domain)
+      const missingRoutines = initialTasks(domain, owner).filter((task) => task.recurrence && !gone[task.id] && !loaded.some((item) => item.id === task.id))
+      // Kept at once: the vitamins' days come from the old card's record, which the product state is about to drop.
+      if (missingRoutines.length) try { localStorage.setItem(taskStorageKey(domain), JSON.stringify([...loaded, ...missingRoutines])) } catch { /* they are still here until the app is closed */ }
       return [...loaded, ...missingRoutines]
     }
   } catch {
@@ -379,7 +410,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const currentPlace = placeNow(placeOverride, wifi, where.homeWifi, where.workWifi)
   const gone = isGone(where.backOn, currentDay) ? where.backOn : undefined
   const openTasks = useMemo(() => tasks.filter((task) => task.domain === activeDomain && !isDoneToday(task, currentDay) && !task.storeType), [activeDomain, currentDay, tasks])
-  const commitments = useMemo(() => todayCommitments(tasks, currentDay, activeDomain), [activeDomain, currentDay, tasks])
+  // A personal repeating task with a place is on today only there. Work tasks are all at work and stay.
+  const commitments = useMemo(() => todayCommitments(tasks, currentDay, activeDomain).filter((task) => activeDomain === 'work' || !task.recurrence || routineHere(task, currentPlace)), [activeDomain, currentDay, currentPlace, tasks])
   // The overdue tasks that are not starred: today shows one row for them, which opens the retriage step.
   const toRetriage = useMemo(() => splitOverdue(commitments, currentDay).toRetriage, [commitments, currentDay])
   const [retriaging, setRetriaging] = useState(false)
@@ -472,14 +504,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   useEffect(() => saveSettings(settings, activeDomain), [settings])
 
   useEffect(() => saveProductState(product, activeDomain), [product])
-  // What he changed about a personal care row is kept with the settings, so it arrives here from any device.
-  useEffect(() => {
-    if (activeDomain !== 'personal') return
-    setProduct((current) => {
-      const habits = applyCare(current.habits, settings.care)
-      return habits === current.habits ? current : { ...current, habits }
-    })
-  }, [activeDomain, settings.care, product.habits])
+  // A repeating task changed here goes to the account, so every device has it.
+  useEffect(() => { void sendRoutines() }, [tasks])
   // A slice rated or cleared here goes to the account at once; one that cannot is sent by the next sync.
   useEffect(() => { void sendRatings() }, [product.sliceRatings])
 
@@ -690,6 +716,31 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     }
   }
 
+  /** The repeating tasks the account is known to hold, as text by task. Empty until the first sync has read them. */
+  const routinesSent = useRef<Map<string, string> | undefined>(undefined)
+
+  async function sendRoutines(data = personalData): Promise<void> {
+    const sent = routinesSent.current
+    if (activeDomain !== 'personal' || !data || !sent || connectionStatus !== 'connected') return
+    const unsent = routineRecords(tasksRef.current, loadGone('personal')).filter((record) => sent.get(record.id) !== JSON.stringify(record))
+    if (!unsent.length) return
+    try {
+      await data.events.append(routineEntries(unsent))
+      for (const record of unsent) sent.set(record.id, JSON.stringify(record))
+    } catch (error) {
+      setSyncError(errorMessage(error))
+    }
+  }
+
+  /** A repeating task is one record in the account, deleted ones too, and the record made last stands on every device: see routine.ts. */
+  function withAccountRoutines(tasks: Task[], remote: unknown[]): Task[] {
+    const merged = mergeRoutines(tasks, loadGone('personal'), remote)
+    saveGone(merged.gone, 'personal')
+    const waiting = new Set(merged.unsent.map((record) => record.id))
+    routinesSent.current = new Map(routineRecords(merged.tasks, merged.gone).filter((record) => !waiting.has(record.id)).map((record) => [record.id, JSON.stringify(record)]))
+    return merged.tasks
+  }
+
   /** His own percent for a slice is one record a slice in the account, and the newest stands on every device: see sliceRating. */
   async function syncRatings(data: PersonalGraphData, remote: unknown[]): Promise<void> {
     const { ratings, unsent } = mergeRatings(productRef.current.sliceRatings, remote)
@@ -790,7 +841,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
       const current = tasksRef.current
       const now = new Date().toISOString()
       const { metadata, unsent } = reconcileMeta(Object.values(replay.state.taskMeta ?? {}) as TaskMeta[], current, loadWaiting(), now)
-      const personal = mergePersonalTasks(providerTasks, metadata, current, now, waitingCreates(writes))
+      const personal = withAccountRoutines(mergePersonalTasks(providerTasks, metadata, current, now, waitingCreates(writes)), Object.values(replay.state.routine ?? {}))
       commitTasks(personal)
       markSynced('personal')
       metaBase.current = metaSnapshot(personal)
@@ -798,6 +849,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
       const kept = new Set(personal.map((task) => task.id))
       saveWaiting({ ...Object.fromEntries(unsent.filter((id) => kept.has(id)).map((id) => [id, now])), ...loadWaiting() })
       await sendWaiting(data)
+      await sendRoutines(data)
     } catch (error) {
       setSyncError(errorMessage(error))
     } finally {
@@ -1142,6 +1194,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   function removeTask(id: string): Task | undefined {
     const previous = tasksRef.current.find((task) => task.id === id)
     if (!previous) return undefined
+    // A deleted repeating task is written down, so it is not seeded again here or brought back by another device.
+    if (previous.recurrence) saveGone({ ...loadGone(activeDomain), [id]: new Date().toISOString() }, activeDomain)
     commitTasks(tasksRef.current.filter((task) => task.id !== id))
     releaseBlocks({ taskId: id })
     // Neither adapter deletes; completing the task remotely keeps it from syncing back.
@@ -1158,6 +1212,11 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
 
   function restoreTask(task: Task) {
     if (task.domain !== activeDomain || tasksRef.current.some((item) => item.id === task.id)) return
+    if (task.recurrence) {
+      const { [task.id]: _back, ...gone } = loadGone(activeDomain)
+      saveGone(gone, activeDomain)
+      task = { ...task, changedAt: new Date().toISOString() }
+    }
     commitTasks([...tasksRef.current, task])
     if (keptInToDo()) {
       // One To Do never had is made there again; one it has is opened again.
@@ -1378,7 +1437,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     if (!previous) return
     const next = tasksRef.current.map((task) => {
       if (task.id !== id) return task
-      if (task.recurrence) return { ...task, lastCompletedDate: task.lastCompletedDate === currentDay ? undefined : currentDay }
+      if (task.recurrence) return withTick(task, currentDay)
       return { ...task, completed: !task.completed }
     })
     commitTasks(next)
@@ -1492,9 +1551,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
         </div>}
         {sharing && <Suspense fallback={null}><ShareLanding onClose={() => setSharing(false)} /></Suspense>}
         {shownView === 'today' && <TodayView domain={activeDomain} currentDay={currentDay} place={currentPlace} placeOverride={placeOverride} onPlaceOverride={setPlaceOverride} gone={gone} onGone={setBackOn}
-          commitments={commitments} weeklyCommitments={weeklyCommitments} habits={product.habits} habitEntries={product.habitEntries}
-          onHabitPart={(habitId, partId) => setProduct((current) => ({ ...current, habitEntries: toggleHabitPart(current.habitEntries, habitId, partId, currentDay) }))}
-          onHabitEdit={activeDomain === 'personal' ? (habitId, partId, edit) => changeSettings((current) => ({ ...current, care: withCareEdit(current.care, habitId, partId, edit) })) : undefined}
+          commitments={commitments} weeklyCommitments={weeklyCommitments}
           plan={plan} pickedMin={pickedMin} energy={energy} onMinutes={(min) => setPick(min ? { min, at: Date.now() } : undefined)} onEnergy={setEnergy}
           weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin}
           onFloorNight={() => setProduct((current) => ({ ...current, dayOverrides: [...current.dayOverrides, { date: currentDay, domain: activeDomain, kind: 'floor' }] }))}

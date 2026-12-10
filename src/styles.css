@@ -109,6 +109,16 @@ button.row-main { min-height: 3rem; }
 .note.is-error { color: var(--text); }
 .note.is-good { color: var(--text); font-size: 1rem; text-align: center; }
 .fit { padding: 0.5rem 0 0.4rem; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+/* A repeating task's streak: the count, and the last five weeks a day at a time. Done wears the accent, a freeze its ring, a miss an empty ring, a day off a dot. */
+.streak-count { padding: 0.1rem 0 0.6rem; color: var(--muted); }
+.streak-count strong { margin-right: 0.15rem; color: var(--text); font-size: 2rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
+.streak-count.is-loud strong { color: var(--accent); }
+.streak-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.4rem; max-width: 16rem; padding: 0.1rem 0 0.35rem; }
+.streak-days li { aspect-ratio: 1; border: 2px solid var(--border); border-radius: 50%; }
+.streak-days li.is-done { border-color: var(--accent); background: var(--accent); }
+.streak-days li.is-frozen { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.streak-days li.is-open { border-color: var(--text); }
+.streak-days li.is-off { border: 0; background: radial-gradient(circle, var(--border) 0 22%, transparent 24%); }
 .ledger { align-self: center; padding: 0.25rem 0.75rem; border-radius: 8px; color: var(--muted); font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; }
 .link { color: var(--accent); font-weight: 500; }
 .pill { min-height: 2rem; padding: 0 0.7rem; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: 0.85rem; }
