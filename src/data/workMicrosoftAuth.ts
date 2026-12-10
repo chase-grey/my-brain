@@ -1,6 +1,6 @@
 import { CapacitorHttp } from '@capacitor/core'
 import { isNativeApp } from '../native/platform'
-import { noteSignIn } from '../signInLog'
+import { errorWords, noteSignIn } from '../signInLog'
 import { GraphClient, GraphError } from './graphClient'
 
 /**
@@ -59,9 +59,12 @@ function parsed(data: unknown): Record<string, unknown> {
   }
 }
 
-/** Through the shell, not the page: microsoft's sign-in addresses do not answer a page from another site. */
+/**
+ * Through the shell, not the page: microsoft's sign-in addresses do not answer a page from another site. The shell
+ * waits for ever unless it is told how long, so it is told.
+ */
 const nativePost: FormPost = async (url, fields) => {
-  const response = await CapacitorHttp.post({ url, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: fields })
+  const response = await CapacitorHttp.post({ url, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: fields, connectTimeout: 30000, readTimeout: 30000 })
   return { status: response.status, body: parsed(response.data) }
 }
 
@@ -137,6 +140,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 export class WorkMicrosoftAuth {
   private access?: { token: string; until: number }
   private renewing?: Promise<string>
+  /** A sign-in the device could not seal, held for as long as the app stays open and never written down. */
+  private unkept?: string
 
   constructor(
     private readonly config: WorkSignIn,
@@ -152,12 +157,28 @@ export class WorkMicrosoftAuth {
 
   /** Whether a sign-in is kept on this device. Whether microsoft still honours it shows at the next message. */
   connected(): boolean {
-    return this.keep.has()
+    return this.keep.has() || Boolean(this.unkept)
+  }
+
+  /**
+   * A request that never reached microsoft is made once more. The code is typed in the phone's browser, so the app
+   * has been away, and the first request after that is often sent down a connection that has since closed.
+   */
+  private async reach(end: 'devicecode' | 'token', fields: Record<string, string>): Promise<Answer> {
+    try {
+      return await this.post(this.address(end), fields)
+    } catch (error) {
+      noteSignIn('work request failed, asked again', errorWords(error))
+      return await this.post(this.address(end), fields)
+    }
   }
 
   async askCode(): Promise<WorkCode> {
     noteSignIn('work code asked')
-    const { status, body } = await this.post(this.address('devicecode'), { client_id: this.config.clientId, scope: `${workOneDriveScope} offline_access` })
+    const { status, body } = await this.reach('devicecode', { client_id: this.config.clientId, scope: `${workOneDriveScope} offline_access` }).catch((error: unknown) => {
+      noteSignIn('work code not asked', errorWords(error))
+      throw error
+    })
     const [userCode, deviceCode, uri] = [text(body.user_code), text(body.device_code), text(body.verification_uri)]
     if (status >= 300 || !userCode || !deviceCode || !uri) {
       noteSignIn('work code refused', refusal(body, status))
@@ -166,16 +187,29 @@ export class WorkMicrosoftAuth {
     return { userCode, deviceCode, uri, intervalMs: Math.max(1, Number(body.interval) || 5) * 1000, expiresAt: this.now() + (Number(body.expires_in) || 900) * 1000 }
   }
 
-  /** Waits for the code to be typed at microsoft, for as long as the code lasts. */
+  /**
+   * Waits for the code to be typed at microsoft, for as long as the code lasts. Only microsoft saying no ends the
+   * wait early: a request that did not get through, or an answer that says nothing, is asked again at the next turn.
+   */
   async finish(code: WorkCode): Promise<void> {
     let intervalMs = code.intervalMs
+    let missed = 0
     while (this.now() < code.expiresAt) {
       await this.wait(intervalMs)
-      const { status, body } = await this.post(this.address('token'), {
-        client_id: this.config.clientId,
-        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-        device_code: code.deviceCode,
-      })
+      let answer: Answer
+      try {
+        answer = await this.post(this.address('token'), {
+          client_id: this.config.clientId,
+          grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+          device_code: code.deviceCode,
+        })
+      } catch (error) {
+        // Written down the first time and every tenth, so a long wait with no connection does not fill the log.
+        if (missed % 10 === 0) noteSignIn('work answer not reached', errorWords(error))
+        missed += 1
+        continue
+      }
+      const { status, body } = answer
       if (status < 300 && text(body.access_token)) {
         if (!text(body.refresh_token)) {
           noteSignIn('work sign in failed', 'nothing to keep')
@@ -187,6 +221,11 @@ export class WorkMicrosoftAuth {
       }
       if (body.error === 'authorization_pending') continue
       if (body.error === 'slow_down') { intervalMs += 5000; continue }
+      if (!text(body.error)) {
+        if (missed % 10 === 0) noteSignIn('work answer said nothing', `status ${status}`)
+        missed += 1
+        continue
+      }
       noteSignIn('work sign in failed', refusal(body, status))
       throw new Error('microsoft refused the sign-in')
     }
@@ -198,7 +237,17 @@ export class WorkMicrosoftAuth {
     const token = text(body.access_token)
     // Renewed two minutes early, so a message never goes out on a token about to end.
     this.access = { token, until: this.now() + Math.max(0, (Number(body.expires_in) || 3600) - 120) * 1000 }
-    if (text(body.refresh_token)) await this.keep.save(text(body.refresh_token))
+    const refresh = text(body.refresh_token)
+    if (refresh) {
+      try {
+        await this.keep.save(refresh)
+        this.unkept = undefined
+      } catch (error) {
+        // Microsoft said yes and the code is spent. The sign-in stands until the app closes, and is asked for again after.
+        this.unkept = refresh
+        noteSignIn('work sign in not kept', errorWords(error))
+      }
+    }
     return token
   }
 
@@ -211,9 +260,9 @@ export class WorkMicrosoftAuth {
   }
 
   private async renew(): Promise<string> {
-    const kept = await this.keep.read()
+    const kept = this.unkept ?? await this.keep.read()
     if (!kept) throw new WorkSignInNeeded()
-    const { status, body } = await this.post(this.address('token'), { client_id: this.config.clientId, grant_type: 'refresh_token', refresh_token: kept, scope: workOneDriveScope })
+    const { status, body } = await this.reach('token', { client_id: this.config.clientId, grant_type: 'refresh_token', refresh_token: kept, scope: workOneDriveScope })
     if (status < 300 && text(body.access_token)) return await this.took(body)
     noteSignIn('work token failed', refusal(body, status))
     if (signInOver.has(text(body.error))) {
@@ -225,6 +274,7 @@ export class WorkMicrosoftAuth {
 
   disconnect(): void {
     this.access = undefined
+    this.unkept = undefined
     this.keep.clear()
   }
 

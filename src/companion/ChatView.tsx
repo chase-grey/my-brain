@@ -7,6 +7,7 @@ import { holdUpdates } from '../appUpdate'
 import { autoModel, effortOptions, modelShortName, type AppSettings } from '../settings'
 import { Icon } from '../navIcons'
 import { Empty, Menu } from '../ui'
+import { SignInLog } from '../views/SignInLog'
 import { voiceAllowed } from '../voice/speech'
 import { errorLine, noteDevice } from '../deviceLog'
 import { useVoice } from '../voice/useVoice'
@@ -829,7 +830,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
         : workCode
           ? <>{workCode.userCode} · <a className="link" href={`${workCode.uri}?otc=${encodeURIComponent(workCode.userCode)}`} target="_blank" rel="noreferrer" onClick={() => { void navigator.clipboard?.writeText(workCode.userCode).catch(() => {}) }}>copy and open microsoft</a></>
           : away === 'connect'
-          ? <>{connectFailed ? "couldn't connect · " : ''}<button className="link" type="button" onClick={() => { void connectWork() }}>connect work onedrive</button></>
+          ? <>{connectFailed ? "couldn't connect · " : ''}<button className="link" type="button" onClick={() => { void connectWork() }}>connect work onedrive</button>{connectFailed && <> · <SignInLog link /></>}</>
           : 'only on the work pc'}</Empty>
       : <AssistantRuntimeProvider runtime={runtime}>
         <ActionHandlersContext.Provider value={handlers}>

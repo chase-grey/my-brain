@@ -166,3 +166,57 @@ test('what is kept on the device is sealed, never the sign-in as it came', async
   keep.clear()
   expect(await keep.read()).toBeUndefined()
 })
+
+test('a request that does not get through while the code is being typed is asked again, not a failed connect', async () => {
+  // The code is typed in the phone's browser, so the app has been away: the first request back often goes nowhere.
+  const answers: (Record<string, unknown> | 'lost' | 'empty')[] = [code.body, { error: 'authorization_pending' }, 'lost', 'empty', 'lost', granted().body]
+  const post: FormPost = async () => {
+    const next = answers.shift()
+    if (next === 'lost') throw new Error('unexpected end of stream')
+    if (next === 'empty' || !next) return { status: 502, body: {} }
+    return { status: next.error ? 400 : 200, body: next }
+  }
+  const keep = memoryKeep()
+  const auth = new WorkMicrosoftAuth(config, post, keep, () => 0, async () => {})
+  await auth.finish(await auth.askCode())
+  expect(keep.kept).toBe('refresh-1')
+  expect(await auth.accessToken()).toBe('access-1')
+  expect([...lines.values()].join()).toContain('work answer not reached')
+})
+
+test('asking for the code, and a quiet renewal, are tried once more when the request goes nowhere', async () => {
+  let lost = 1
+  const { post: answer, asked } = microsoft([code, granted('access-2', 'refresh-2')])
+  const post: FormPost = async (url, fields) => {
+    if (lost > 0) { lost -= 1; throw new Error('connection reset') }
+    return await answer(url, fields)
+  }
+  const keep = memoryKeep('refresh-1')
+  const auth = new WorkMicrosoftAuth(config, post, keep, () => 0, async () => {})
+  expect((await auth.askCode()).userCode).toBe('ABCD1234')
+  lost = 1
+  expect(await auth.accessToken()).toBe('access-2')
+  expect(asked).toHaveLength(2)
+  // Twice in a row is no connection: the kept sign-in stays, and nothing asks for the code again.
+  lost = 2
+  const later = new WorkMicrosoftAuth(config, post, keep, () => 0, async () => {})
+  const failure = await later.accessToken().catch((error: unknown) => error)
+  expect(failure).not.toBeInstanceOf(WorkSignInNeeded)
+  expect(keep.kept).toBe('refresh-2')
+})
+
+test('a sign-in the device cannot seal still connects, and is held only while the app is open', async () => {
+  const { post, asked } = microsoft([code, granted('access-1', 'refresh-1'), granted('access-2', 'refresh-2')])
+  let now = 0
+  const keep: TokenKeep = { has: () => false, read: async () => undefined, save: async () => { throw new Error('no key store') }, clear: () => {} }
+  const auth = new WorkMicrosoftAuth(config, post, keep, () => now, async () => {})
+  await auth.finish(await auth.askCode())
+  expect(auth.connected()).toBe(true)
+  now = 2 * 3600 * 1000
+  expect(await auth.accessToken()).toBe('access-2')
+  expect(asked[2].fields.refresh_token).toBe('refresh-1')
+  expect([...lines.values()].join()).toContain('work sign in not kept')
+  expect([...lines.values()].join()).not.toContain('refresh-1')
+  // Nothing was written down, so a new opening of the app starts signed out.
+  expect(new WorkMicrosoftAuth(config, post, keep, () => now).connected()).toBe(false)
+})
