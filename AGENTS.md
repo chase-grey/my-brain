@@ -360,8 +360,10 @@ Chase, 2026-11-25. Purpose, connection, mind, creativity and projects are judged
 
 Chase, 2026-12-09. `areas.test.ts`, `LifeWheel.test.tsx` and `ProgressView.test.tsx` hold these; the rules are in `src/domain/areas.ts` (`CONNECTION_PARTS`) and `buildLifeRing`.
 
-- Connection is three slices: romantic, friends, family, in that order. They share the eighth of the wheel connection had, wear its hue, and the other seven areas do not move. The wheel names the three and not connection.
-- Each is a slice like any other: it opens on the same rating card, takes a rating of its own, and holds its own things, challenges and log. Connection never opens as a whole.
+- Connection is three slices: romantic, friends, family, in that order. It keeps its eighth of the wheel and its name there, and the other seven areas do not move.
+- On the wheel connection is one slice reading the average of the three, until it is tapped (Chase, 2026-12-09). Tapped, the wheel stays at full size and the slice shows the three as bands across its whole width, from the outside in: romantic at the rim, family at the hub, each filling within its own band (Chase, 2026-12-10: not narrower slices running rim to hub). A parent's parts are never drawn as thinner wedges.
+- Tapping connection always shows the three (Chase, 2026-12-10): under the wheel each is named with its percent and bar, and a tap on a row or its band opens it. Back from one of the three goes to connection, then to the wheel.
+- Each of the three is a slice like any other: it opens on the same rating card, takes a rating of its own, and holds its own things, challenges and log. Connection itself has no rating card and no things of its own.
 - Everything kept in connection is in one of the three (`part`). What names none, as everything from before the split does, is friends, and a thing or a challenge is moved from its own sheet.
 - Connection as one area (lists, reviews, the areas switch in goals) is the average of the three that have a fill, each weighing the same. Switching connection off takes all three.
 - `saw someone` asks which of the three, starting on the slice it was opened from. A challenge moves only with what was logged in its own slice.

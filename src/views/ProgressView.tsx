@@ -129,7 +129,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   const inside = open ?? split
 
   return <>
-    <header className={`view-head${domain === 'personal' ? ' wheel-head' : ''}${inside ? ' is-open' : ''}`} style={inside ? { '--hue': wheelHue[inside.domain] } as React.CSSProperties : undefined}>
+    <header className={`view-head${domain === 'personal' ? ' wheel-head' : ''}${inside ? ' is-open' : ''}${split ? ' is-split' : ''}`} style={inside ? { '--hue': wheelHue[inside.domain] } as React.CSSProperties : undefined}>
       {inside
         ? <button className="icon-button" type="button" aria-label="back to the wheel" onClick={closeSlice}><Icon name="back" /></button>
         : <h1>progress</h1>}
@@ -152,6 +152,12 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
     {open?.domain === 'rest' && hasPhoneRest(product) && <RestDetail arc={open} product={product} day={currentDay} onProduct={onProduct} onCheckIn={() => setLog('rest')} />}
     {open?.area && <AreaDetail key={openName} arc={open} product={product} tasks={tasks} today={currentDay} journalDays={journalDays} onProduct={onProduct} onGoals={onGoals} onProject={onProject} />}
     {open && !open.money && !open.rest && !open.area && <SliceDetail key={open.domain} arc={open} onGoals={onGoals} />}
+    {split && <Card className="slice-detail">
+      <ul className="goals" style={{ '--hue': wheelHue[split.domain] } as React.CSSProperties}>{split.parts!.map((part) => <li className={`goal${part.focus ? ' is-loud' : ''}`} key={part.part}>
+        <button type="button" onClick={() => openSlice(part.part!)}><span className="row-title">{part.part}</span><small>{part.fill === undefined ? '' : `${Math.round(part.fill * 100)}%`}{part.stale ? `${part.fill === undefined ? '' : ' · '}check-in due` : ''}</small></button>
+        <Bar fraction={part.fill ?? 0} loud={part.focus} />
+      </li>)}</ul>
+    </Card>}
     {open && openName && notesVault && <SliceJournal key={`journal-${openName}`} slice={openName} vault={notesVault} onOpen={onOpenNote} />}
 
     {!inside && <Card title="this week" aside={receipt && <span className="count">{receipt.paid ? 'paid' : `${hours(receipt.remainingMin)} left`}</span>}>

@@ -378,6 +378,9 @@ button.row-main { min-height: 3rem; }
 .wheel-head.is-open .icon-button { grid-area: lead; margin-left: -0.6rem; }
 .wheel-head.is-open .wheel-frame { width: 5rem; margin: 0 -0.9rem; }
 .wheel-head.is-open .slice-title { grid-area: title; color: var(--hue); }
+/* An area opened to show its parts keeps the wheel at full size under its name, so the bands can be seen and picked. */
+.wheel-head.is-open.is-split { grid-template-columns: auto 1fr auto; grid-template-areas: "lead title menu" "wheel wheel wheel"; }
+.wheel-head.is-open.is-split .wheel-frame { width: min(100%, 26rem); margin: 0.25rem 0 0.5rem; }
 .wheel { display: block; width: 100%; height: auto; overflow: visible; }
 .slice-track { fill: var(--surface-2); transition: opacity 240ms ease; }
 .slice-fill { transition: opacity 240ms ease, fill 240ms ease; }

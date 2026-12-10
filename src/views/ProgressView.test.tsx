@@ -115,6 +115,12 @@ it('shows connection as one slice of the three averaged until it is tapped, then
   expect(connection).toContain('aria-label="family · 100%"')
   expect(connection).not.toContain('aria-label="connection')
   expect(connection).not.toContain('this week')
+  // Under the wheel, kept at full size, each of the three is named with its percent and opens from there.
+  expect(connection).toContain('is-split')
+  expect(connection).not.toContain('is-compact')
+  expect(connection.match(/<span class="row-title">(romantic|friends|family)<\/span><small>[^<]*<\/small>/g)).toEqual([
+    '<span class="row-title">romantic</span><small>0%</small>', '<span class="row-title">friends</span><small></small>', '<span class="row-title">family</span><small>100%</small>',
+  ])
 })
 
 it('opens connection a slice at a time, each with its own things, and never as a whole', () => {

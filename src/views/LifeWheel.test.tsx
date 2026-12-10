@@ -68,22 +68,32 @@ it('shows connection\'s three, lit, once connection is tapped', () => {
   const split = buildLifeRing([], [], today, [], undefined, { areas: areaReadings(emptyAreaFields, today) })
   const html = renderToStaticMarkup(<LifeWheel arcs={split} selected="connection" onSelect={() => {}} />)
   expect(html.match(/role="button"/g)).toHaveLength(10)
-  expect(html).not.toContain('>connection<')
+  // The slice keeps connection's name; the three are named on the cards under the wheel.
+  expect(html.match(/>connection</g)).toHaveLength(1)
+  expect(html).not.toContain('>friends<')
   // The seven other areas dim; the three are there to be picked.
   expect(html.match(/is-dim/g)).toHaveLength(7)
 })
 
-it('draws connection as romantic, friends and family, sharing the place connection had', () => {
+it('draws connection\'s three as bands across its slice, romantic at the rim and family at the hub', () => {
   const split = buildLifeRing([], [], today, [], undefined, { areas: areaReadings(emptyAreaFields, today) })
   const html = renderToStaticMarkup(<LifeWheel arcs={split} selected="friends" onSelect={() => {}} />)
   expect(html.match(/role="button"/g)).toHaveLength(10)
-  expect(html).not.toContain('>connection<')
   const clock = (name: string) => {
     const [, x, y] = html.match(new RegExp(`x="(-?[\\d.]+)" y="(-?[\\d.]+)"[^>]*>${name}<`))!
     return (Math.atan2(Number(x), -Number(y)) * 6 / Math.PI + 12) % 12
   }
-  // Connection ran from half past ten to twelve; the three follow each other inside it, and the rest have not moved.
-  expect(['romantic', 'friends', 'family'].map((name) => Math.round(clock(name) * 4) / 4)).toEqual([10.75, 11.25, 11.75])
+  // Connection keeps its whole width, from half past ten to twelve, and nothing else has moved.
+  expect(Math.round(clock('connection') * 4) / 4).toBe(11.25)
+  // Each band starts at the same seam and sits further in than the one before it. A band's path opens on its inner edge.
+  const start = (name: string) => {
+    const [, x, y] = html.match(new RegExp(`class="slice-hit" d="M(-?[\\d.]+) (-?[\\d.]+)[^"]*" role="button" tabindex="0" aria-label="${name} `))!
+    return { radius: Math.hypot(Number(x), Number(y)), clock: (Math.atan2(Number(x), -Number(y)) * 6 / Math.PI + 12) % 12 }
+  }
+  const [romantic, friends, family] = ['romantic', 'friends', 'family'].map(start)
+  expect(romantic.radius).toBeGreaterThan(friends.radius)
+  expect(friends.radius).toBeGreaterThan(family.radius)
+  expect([romantic, friends, family].map((band) => Math.round(band.clock * 4) / 4)).toEqual([10.5, 10.5, 10.5])
   expect(Math.round(clock('purpose') * 4) / 4).toBe(9.75)
   expect(Math.round(clock('body') * 4) / 4).toBe(0.75)
   expect(html.match(/is-dim/g)).toHaveLength(9)
