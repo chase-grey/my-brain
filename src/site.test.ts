@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { besideThisApp, keepSignIn, signInReturnUrl } from './site'
+import { besideThisApp, keepSignIn, onWorkPc, openingSpace, signInReturnUrl } from './site'
 
 describe('signInReturnUrl', () => {
   it('is the app itself on the published site', () => {
@@ -47,5 +47,27 @@ describe('keepSignIn', () => {
     const jar = { cookie: 'other=1' }
     keepSignIn(jar)
     expect(jar.cookie).toBe('other=1')
+  })
+})
+
+describe('openingSpace', () => {
+  it('knows the work pc by its plain http localhost copy', () => {
+    expect(onWorkPc('http://localhost:5270')).toBe(true)
+    expect(onWorkPc('https://chase-grey.github.io')).toBe(false)
+    // The android shell serves its page from https://localhost, and the phone is not the work pc.
+    expect(onWorkPc('https://localhost')).toBe(false)
+  })
+
+  it('opens in work on the work pc and in personal everywhere else', () => {
+    expect(openingSpace(true, false, true)).toBe('work')
+    expect(openingSpace(true, false, false)).toBe('personal')
+  })
+
+  it('opens a message handed over from my-mail in personal, on the work pc too', () => {
+    expect(openingSpace(true, true, true)).toBe('personal')
+  })
+
+  it('stays in personal on a device with no work space', () => {
+    expect(openingSpace(false, false, true)).toBe('personal')
   })
 })

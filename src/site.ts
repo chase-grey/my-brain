@@ -14,7 +14,24 @@ export function besideThisApp(url: string, origin: string = typeof window === 'u
   return `${origin}${url.slice(PAGES.length)}`
 }
 
-const SIGN_IN_KEY = 'msal.cache.encryption'
+/**
+ * Whether this is the copy served on the work pc. Only that copy is plain http on localhost: the published site
+ * is github's, and the android shell serves its page from https://localhost.
+ */
+export function onWorkPc(origin: string = typeof window === 'undefined' ? PAGES : window.location.origin): boolean {
+  const url = new URL(origin)
+  return url.protocol === 'http:' && url.hostname === 'localhost'
+}
+
+/**
+ * The space the app opens in. The work pc opens in work, every time; everywhere else opens in personal. A message
+ * handed over from my-mail is personal wherever it is opened, and a device with no work space has only personal.
+ */
+export function openingSpace(hasWork: boolean, handedOver: boolean, workPc: boolean = onWorkPc()): 'personal' | 'work' {
+  return hasWork && workPc && !handedOver ? 'work' : 'personal'
+}
+
+const SIGN_IN_KEY ='msal.cache.encryption'
 
 /**
  * Keeps the sign-in when the browser is closed. msal locks what it saves with a key held in a cookie that ends

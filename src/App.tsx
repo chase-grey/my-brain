@@ -12,7 +12,7 @@ import { WorkBridgeProvider, outlookTaskList } from './data/workBridgeProvider'
 import { mergeWorkTasks } from './data/workTaskSync'
 import { demoProviderTasks, demoTaskMetadata } from './demoData'
 import { useFitColumns } from './fitColumns'
-import { besideThisApp } from './site'
+import { besideThisApp, openingSpace } from './site'
 import { splitRail, useRailSlots } from './rail'
 import { buildNowPlan, isDoneToday, thisWeekCommitments, todayCommitments } from './domain/personalNow'
 import { doneToday } from './domain/doneToday'
@@ -236,7 +236,10 @@ function initialAccount(): DeviceAccount {
 
 export default function App() {
   const [account, setAccount] = useState(initialAccount)
-  const [domain, setDomain] = useState<Domain>('personal')
+  const [domain, setDomain] = useState<Domain>(() => {
+    const hash = typeof location === 'undefined' ? '' : location.hash
+    return openingSpace(showsWork(account), Boolean(mailIdFromHash(hash) || mailTaskIdFromHash(hash)))
+  })
   useKeyboardInset()
   const [landing, setLanding] = useState(() => openedFromSetupLink && landsOnInstall())
   const [kickoff, setKickoff] = useState<string>()
