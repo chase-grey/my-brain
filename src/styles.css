@@ -126,6 +126,9 @@ button.row-main { min-height: 3rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .chips button { min-height: 2.5rem; padding: 0 0.85rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 0.9rem; }
 .chips button.selected { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+/* extra time: three lengths on one tap, then hours and minutes */
+.length .chips button { flex: 1; }
+.length-parts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
 .note + .rows { margin-top: 0.1rem; }
 
 /* bars */

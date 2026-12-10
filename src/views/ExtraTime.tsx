@@ -1,27 +1,23 @@
 import { useState } from 'react'
-import { timeStops } from '../domain/calendar'
+import { hourChoices, lengthOf, lengthParts, minuteChoices, quickLengths } from '../domain/calendar'
 import type { buildNowPlan } from '../domain/personalNow'
 import { fitSteps, type ProjectStep } from '../domain/projectSteps'
 import type { Energy, Project } from '../domain/types'
 import { duration } from '../format'
 import { Card, Empty, Field, Menu, Segmented, TaskRow } from '../ui'
 
-/** Where the slider sits for a length: the last stop that is not over it. */
-export function stopFor(minutes: number): number {
-  return Math.max(0, timeStops.findLastIndex((stop) => stop <= minutes))
-}
-
 /** A project that can be worked on: its steps still open and not on today yet, in its order. */
 export type ProjectChoice = { project: Pick<Project, 'id' | 'title'>; steps: ProjectStep[] }
 
 /**
  * Extra time is asked for, never offered: the card is not drawn until he says he has some,
- * and no task is suggested until the slider says how much. Then he works on general tasks, the highest
+ * and no task is suggested until he says how much: 30 minutes, 1 hour or 2 hours on one tap, or any
+ * other length as hours and minutes. Either way it is one whole number of minutes, which is what everything after goes by. Then he works on general tasks, the highest
  * priority ones that fit, or on one project, whose steps that fit are offered in its order.
  */
 export function ExtraTimeCard({ plan, pickedMin, energy, energyOptions, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, onToggle, onOpen, startAsked = false, projects = [], workOn, onWorkOn, onAddSteps }: {
   plan: ReturnType<typeof buildNowPlan>
-  /** The length he set on the slider, while it stands. */
+  /** The length he picked, while it stands. */
   pickedMin?: number
   energy: Energy
   energyOptions: { value: Energy; label: string }[]
@@ -51,6 +47,10 @@ export function ExtraTimeCard({ plan, pickedMin, energy, energyOptions, onMinute
   const hide = { label: 'hide', onSelect: () => { setAsked(false); onMinutes(undefined); onWorkOn?.(undefined) } }
   if (weekPaid) return <Card title="extra time" aside={<Menu items={[hide]} />}><Empty>the week is paid</Empty></Card>
 
+  const parts = lengthParts(picked ? pickedMin : 0)
+  // A length that is not on the minutes list (one set somewhere else) still shows as what it is.
+  const minuteOptions = minuteChoices.includes(parts.minutes) ? minuteChoices : [...minuteChoices, parts.minutes].sort((a, b) => a - b)
+  const setLength = (minutes?: number) => { setAsked(true); onMinutes(minutes) }
   const steps = picked && chosen ? fitSteps(chosen.steps, pickedMin) : []
 
   return <Card title="extra time" aside={<Menu items={[
@@ -59,12 +59,20 @@ export function ExtraTimeCard({ plan, pickedMin, energy, energyOptions, onMinute
     hide,
   ]} />}>
     <div className="pickers">
-      <Field label={picked ? `time available · ${duration(pickedMin)}` : 'time available'}>
-        <input type="range" min={0} max={timeStops.length - 1} step={1} value={picked ? stopFor(pickedMin) : 0} aria-valuetext={picked ? duration(pickedMin) : 'none'} onChange={(event) => {
-          setAsked(true)
-          onMinutes(timeStops[Number(event.target.value)] || undefined)
-        }} />
-      </Field>
+      <div className="field length" role="group" aria-label="time available">
+        <span>{picked ? `time available · ${duration(pickedMin)}` : 'time available'}</span>
+        <div className="chips">
+          {quickLengths.map((minutes) => <button key={minutes} type="button" aria-pressed={pickedMin === minutes} className={pickedMin === minutes ? 'selected' : ''} onClick={() => setLength(pickedMin === minutes ? undefined : minutes)}>{duration(minutes)}</button>)}
+        </div>
+        <div className="length-parts">
+          <select aria-label="hours" value={parts.hours} onChange={(event) => setLength(lengthOf(Number(event.target.value), parts.minutes))}>
+            {hourChoices.map((hours) => <option key={hours} value={hours}>{hours}h</option>)}
+          </select>
+          <select aria-label="minutes" value={parts.minutes} onChange={(event) => setLength(lengthOf(parts.hours, Number(event.target.value)))}>
+            {minuteOptions.map((minutes) => <option key={minutes} value={minutes}>{minutes}m</option>)}
+          </select>
+        </div>
+      </div>
       {picked && projects.length > 0 && <Field label="work on"><select value={chosen?.project.id ?? ''} onChange={(event) => onWorkOn?.(event.target.value || undefined)}>
         <option value="">general tasks</option>
         {projects.map((choice) => <option key={choice.project.id} value={choice.project.id}>{choice.project.title}</option>)}

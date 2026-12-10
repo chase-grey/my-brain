@@ -337,7 +337,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     return () => clearInterval(timer)
   }, [])
   const pickedMin = keptPick(pick)
-  // Nothing is suggested for extra time until a length is set on today's slider.
+  // Nothing is suggested for extra time until a length is picked on today.
   const availableMin = pickedMin ?? 0
   // Trips read and write the HomeBase vault directly, with the same repo settings the chat uses.
   const tripVault = useMemo(() => {

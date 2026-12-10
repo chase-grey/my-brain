@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarBlock } from '../data/calendarGraphProvider'
 import type { Goal } from './types'
-import { addDays, blockWindow, busyMinutes, eventsOn, freeNow, keptPick, reconcileHeldGoal, timeNow, timeRange, timeStops } from './calendar'
+import { addDays, blockWindow, busyMinutes, eventsOn, freeNow, hourChoices, keptPick, lengthOf, lengthParts, minuteChoices, quickLengths, reconcileHeldGoal, timeNow, timeRange } from './calendar'
 
 const block = (id: string, start: string, end: string, isAllDay = false): CalendarBlock => ({ id, subject: id, start, end, isAllDay })
 const goal: Goal = { id: 'g', domain: 'personal', horizon: 'season', title: 'paint the bedroom', funded: true, status: 'active', revisions: [], shape: 'block', scheduledOn: '2026-11-07', calendarEventId: 'e' }
@@ -66,13 +66,25 @@ describe('calendar', () => {
     expect(keptPick(undefined, at('08:00'))).toBeUndefined()
   })
 
-  it('lets the extra time slider reach any length up to a full day', () => {
-    expect(timeStops[0]).toBe(0)
-    expect(timeStops.at(-1)).toBe(24 * 60)
-    expect(timeStops.slice(0, 5)).toEqual([0, 15, 30, 45, 60])
-    expect(timeStops).toContain(330)
-    expect(timeStops).toContain(13 * 60)
-    expect([...timeStops].sort((a, b) => a - b)).toEqual([...new Set(timeStops)])
+  it('offers 30 minutes, 1 hour and 2 hours on one tap', () => {
+    expect(quickLengths).toEqual([30, 60, 120])
+  })
+
+  it('takes any other length as hours and minutes, up to a full day', () => {
+    expect(hourChoices[0]).toBe(0)
+    expect(hourChoices.at(-1)).toBe(24)
+    expect(minuteChoices).toEqual([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55])
+    expect(lengthOf(1, 30)).toBe(90)
+    expect(lengthOf(0, 45)).toBe(45)
+    expect(lengthOf(13, 0)).toBe(13 * 60)
+    // Never over a day, and no time at all is no length.
+    expect(lengthOf(24, 30)).toBe(24 * 60)
+    expect(lengthOf(0, 0)).toBeUndefined()
+    expect(lengthParts(90)).toEqual({ hours: 1, minutes: 30 })
+    expect(lengthParts(24 * 60)).toEqual({ hours: 24, minutes: 0 })
+    expect(lengthParts(undefined)).toEqual({ hours: 0, minutes: 0 })
+    // What the pickers show for a length is the length they give back.
+    for (const length of [5, 30, 95, 600, 1440]) expect(lengthOf(lengthParts(length).hours, lengthParts(length).minutes)).toBe(length)
   })
 
   it('formats time ranges without padding', () => {

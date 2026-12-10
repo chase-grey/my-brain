@@ -1,8 +1,7 @@
 import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { timeStops } from '../domain/calendar'
 import type { buildNowPlan } from '../domain/personalNow'
-import { ExtraTimeCard, stopFor } from './ExtraTime'
+import { ExtraTimeCard } from './ExtraTime'
 
 const plan = { tasks: [], totalMin: 0, availableMin: 0 } as unknown as ReturnType<typeof buildNowPlan>
 const card = (props: Partial<Parameters<typeof ExtraTimeCard>[0]> = {}) => renderToStaticMarkup(<ExtraTimeCard plan={plan} energy="shallow" energyOptions={[{ value: 'shallow', label: 'light' }]} onMinutes={() => {}} onEnergy={() => {}} weekPaid={false} floorToday={false} strategicTodayMin={0} onFloorNight={() => {}} onStrategic={() => {}} onToggle={() => {}} onOpen={() => {}} {...props} />)
@@ -10,13 +9,25 @@ const card = (props: Partial<Parameters<typeof ExtraTimeCard>[0]> = {}) => rende
 it('is not drawn until he says he has extra time', () => {
   const html = card()
   expect(html).toContain('>i have extra time<')
-  expect(html).not.toContain('type="range"')
+  expect(html).not.toContain('<select')
   expect(html).not.toContain('time available')
 })
 
-it('asks how much on a slider, and suggests nothing until it is moved', () => {
+const pressed = (html: string) => [...html.slice(0, html.indexOf('length-parts')).matchAll(/aria-pressed="true"[^>]*>([^<]+)</g)].map((match) => match[1])
+const chosen = (html: string, label: string) => new RegExp(`aria-label="${label}"[^>]*>.*?<option value="(\\d+)" selected`).exec(html)?.[1]
+
+it('asks how much with 30m, 1h and 2h on one tap, then hours and minutes, and suggests nothing until one is picked', () => {
   const html = card({ startAsked: true })
-  expect(html).toContain('type="range"')
+  expect(html).not.toContain('type="range"')
+  expect(html.indexOf('>30m<')).toBeGreaterThan(-1)
+  expect(html.indexOf('>30m<')).toBeLessThan(html.indexOf('>1h<'))
+  expect(html.indexOf('>1h<')).toBeLessThan(html.indexOf('>2h<'))
+  expect(html.indexOf('>2h<')).toBeLessThan(html.indexOf('aria-label="hours"'))
+  expect(html.indexOf('aria-label="hours"')).toBeLessThan(html.indexOf('aria-label="minutes"'))
+  // Nothing starts picked.
+  expect(pressed(html)).toEqual([])
+  expect(chosen(html, 'hours')).toBe('0')
+  expect(chosen(html, 'minutes')).toBe('0')
   expect(html).toContain('>time available<')
   expect(html).not.toContain('nothing fits')
   expect(html).not.toContain('light')
@@ -25,7 +36,8 @@ it('asks how much on a slider, and suggests nothing until it is moved', () => {
 it('stays while a length stands, and says the length', () => {
   const html = card({ pickedMin: 24 * 60 })
   expect(html).toContain('time available · 24h')
-  expect(html).toContain(`value="${timeStops.length - 1}"`)
+  expect(chosen(html, 'hours')).toBe('24')
+  expect(chosen(html, 'minutes')).toBe('0')
   expect(html).toContain('nothing fits this window')
   expect(html).toContain('>hide<')
 })
@@ -57,9 +69,16 @@ it('offers the steps of the picked project that fit, in its order', () => {
   expect(html).not.toContain('light')
 })
 
-it('puts the slider on the stop for a length', () => {
-  expect(stopFor(0)).toBe(0)
-  expect(timeStops[stopFor(45)]).toBe(45)
-  expect(timeStops[stopFor(100)]).toBe(90)
-  expect(timeStops[stopFor(1440)]).toBe(1440)
+it('lights the quick length that stands, and shows any length as its hours and minutes', () => {
+  const hour = card({ pickedMin: 60 })
+  expect(pressed(hour)).toEqual(['1h'])
+  expect(chosen(hour, 'hours')).toBe('1')
+  expect(chosen(hour, 'minutes')).toBe('0')
+  const other = card({ pickedMin: 95 })
+  expect(pressed(other)).toEqual([])
+  expect(other).toContain('time available · 1h 35m')
+  expect(chosen(other, 'hours')).toBe('1')
+  expect(chosen(other, 'minutes')).toBe('35')
+  // A length off the five minute list still shows as what it is.
+  expect(chosen(card({ pickedMin: 47 }), 'minutes')).toBe('47')
 })

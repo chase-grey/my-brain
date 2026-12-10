@@ -78,15 +78,24 @@ export function keptPick(pick: { min: number; at: number } | undefined, now: Dat
   return dayOver(now) && !dayOver(pickedAt) ? undefined : pick.min
 }
 
-/**
- * The lengths the extra time slider stops at, from none to a full day: every 15 minutes to 2 hours,
- * every half hour to 6, every hour after. The slider starts on none, and that is never a picked length.
- */
-export const timeStops: readonly number[] = [
-  ...Array.from({ length: 9 }, (_, index) => index * 15),
-  ...Array.from({ length: 8 }, (_, index) => 150 + index * 30),
-  ...Array.from({ length: 18 }, (_, index) => 420 + index * 60),
-]
+/** The lengths extra time offers on one tap. */
+export const quickLengths: readonly number[] = [30, 60, 120]
+
+/** Any other length is its hours and its minutes, each picked from a list: up to a full day, to the five minutes. */
+export const hourChoices: readonly number[] = Array.from({ length: 25 }, (_, index) => index)
+export const minuteChoices: readonly number[] = Array.from({ length: 12 }, (_, index) => index * 5)
+
+/** The whole minutes a pick of hours and minutes comes to, never over a day. No time at all is no length. */
+export function lengthOf(hours: number, minutes: number): number | undefined {
+  const total = Math.min(24 * 60, Math.max(0, Math.round(hours)) * 60 + Math.max(0, Math.round(minutes)))
+  return total > 0 ? total : undefined
+}
+
+/** A length as the hours and minutes pickers show it. */
+export function lengthParts(minutes = 0): { hours: number; minutes: number } {
+  const total = Math.min(24 * 60, Math.max(0, Math.round(minutes)))
+  return { hours: Math.floor(total / 60), minutes: total % 60 }
+}
 
 export function clockTime(dateTime: string): string {
   const value = new Date(dateTime)
