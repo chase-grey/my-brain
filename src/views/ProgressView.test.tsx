@@ -20,8 +20,8 @@ it('shows the wheel above the week and goals on personal, and bars only on work'
 it('drops a switched-off area from the wheel and will not open it', () => {
   vi.stubGlobal('location', { hash: '#progress/projects' })
   const html = renderToStaticMarkup(<ProgressView domain="personal" product={{ ...product, ringOff: ['projects'] }} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />)
-  // Seven areas, with connection drawn as its three slices.
-  expect(html.match(/class="slice-hit"/g)).toHaveLength(9)
+  // Seven areas, with connection one slice until it is opened.
+  expect(html.match(/class="slice-hit"/g)).toHaveLength(7)
   expect(html).not.toContain('projects')
   expect(html).toContain('this week')
 })
@@ -98,6 +98,25 @@ it('shows the percent he gave a slice in place of what was measured, with a way 
   expect(html).toContain('clear my rating')
 })
 
+it('shows connection as one slice of the three averaged until it is tapped, then its three', () => {
+  const state = { ...emptyProductState, areaThings: [
+    { id: 'd', area: 'connection' as const, part: 'romantic' as const, title: 'date night', happy: 'not' as const, happyOn: '2026-11-01' },
+    { id: 'c', area: 'connection' as const, part: 'family' as const, title: 'call home', happy: 'happy' as const, happyOn: '2026-11-01' },
+  ] }
+  const at = (hash: string) => { vi.stubGlobal('location', { hash }); return renderToStaticMarkup(<ProgressView domain="personal" product={state} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />) }
+  const wheel = at('#progress')
+  // Romantic reads 0% and family 100%; friends has nothing and is left out of the average.
+  expect(wheel).toContain('aria-label="connection · 50%"')
+  expect(wheel).not.toContain('>romantic<')
+  const connection = at('#progress/connection')
+  expect(connection).toContain('<h1 class="slice-title">connection</h1>')
+  expect(connection).toContain('back to the wheel')
+  expect(connection).toContain('aria-label="romantic · 0%"')
+  expect(connection).toContain('aria-label="family · 100%"')
+  expect(connection).not.toContain('aria-label="connection')
+  expect(connection).not.toContain('this week')
+})
+
 it('opens connection a slice at a time, each with its own things, and never as a whole', () => {
   const state = { ...emptyProductState, areaThings: [
     { id: 'd', area: 'connection' as const, part: 'romantic' as const, title: 'date night', happy: 'not' as const, happyOn: '2026-11-01' },
@@ -111,5 +130,5 @@ it('opens connection a slice at a time, each with its own things, and never as a
   expect(family).toContain('aria-label="family · 100%"')
   expect(family).toContain('aria-label="romantic · 0%"')
   expect(family).toContain('aria-label="friends · dormant"')
-  expect(at('#progress/connection')).toContain('this week')
+  expect(family).not.toContain('aria-label="my rating · connection"')
 })
