@@ -5,6 +5,7 @@ import type { InboxCounts } from './data/mailGraphProvider'
 import { addDays, blockWindow, eventsOn, keptPick, reconcileHeldGoal, timeNow } from './domain/calendar'
 import { configuredPersonalClientId, createPersonalGraphData, type PersonalGraphData } from './data/personalGraphData'
 import { mergePersonalTasks } from './data/personalTaskSync'
+import { loadTaskWrites, saveTaskWrites, sendTaskWrites, waitingCreates, withChange, withCreate, withDelete, withWaitingChanges } from './data/taskWrites'
 import { afterSending, changedIds, keepsRecord, loadWaiting, metaSnapshot, reconcileMeta, saveWaiting, waitingEntries } from './data/taskMetaSync'
 import type { TaskMeta } from './domain/types'
 import type { TaskProvider } from './data/taskProvider'
@@ -78,7 +79,7 @@ import { Tour } from './views/Tour'
 import { currentStep, stepsFor, useGuide } from './tour'
 import { SetupLanding, landsOnInstall } from './views/SetupLanding'
 import { openInChrome, useInstallPrompt } from './installPrompt'
-import { aboutThisDevice, noteDevice, onDeviceProblem, sendDeviceLog } from './deviceLog'
+import { aboutThisDevice, errorLine, noteDevice, onDeviceProblem, sendDeviceLog } from './deviceLog'
 
 type View = 'today' | 'tasks' | 'progress' | 'dashboard' | 'chat' | 'notes' | 'journal' | 'stores' | 'trips' | 'goals' | 'settings' | 'task'
 const taskStorageKey = (domain: Domain) => `my-brain.${domain}.tasks.v1`
@@ -744,12 +745,16 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
       setSyncError(errorMessage(error))
     }
     try {
-      const [providerTasks, replay] = await Promise.all([data.tasks.listTasks(), data.events.replay()])
+      await sendWrites(data)
+      const [listed, replay] = await Promise.all([data.tasks.listTasks(), data.events.replay()])
+      // What is still waiting to go up stands over what To Do holds, and a task it has not been given stays.
+      const writes = loadTaskWrites()
+      const providerTasks = withWaitingChanges(listed, writes)
       await syncRatings(data, Object.values(replay.state.sliceRating ?? {}))
       const current = tasksRef.current
       const now = new Date().toISOString()
       const { metadata, unsent } = reconcileMeta(Object.values(replay.state.taskMeta ?? {}) as TaskMeta[], current, loadWaiting(), now)
-      const personal = mergePersonalTasks(providerTasks, metadata, current)
+      const personal = mergePersonalTasks(providerTasks, metadata, current, now, waitingCreates(writes))
       commitTasks(personal)
       markSynced('personal')
       metaBase.current = metaSnapshot(personal)
@@ -801,6 +806,42 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   function remoteTasks(): TaskProvider | undefined {
     if (connectionStatus !== 'connected') return undefined
     return activeDomain === 'personal' ? personalData?.tasks : workBridge
+  }
+
+  /** Whether this device's personal tasks are kept in To Do, reachable right now or not. */
+  function keptInToDo(): boolean {
+    return activeDomain === 'personal' && Boolean(personalData?.auth.account())
+  }
+
+  /**
+   * Sends what the personal tasks still owe To Do (see taskWrites). A task To Do has just made takes its id here, with
+   * everything chosen for it since.
+   */
+  async function sendWrites(data = personalData): Promise<void> {
+    if (activeDomain !== 'personal' || !data?.auth.account()) return
+    try {
+      await sendTaskWrites({
+        remote: data.tasks,
+        listId: () => data.tasks.defaultListId(),
+        task: (id) => tasksRef.current.find((task) => task.id === id),
+        created: (localId, made) => {
+          const next = tasksRef.current.filter((task) => task.id !== made.id).map((task) => task.id === localId
+            ? { ...task, id: made.id, taskId: made.id, providerListId: made.providerListId, createdAt: made.createdAt }
+            : task)
+          commitTasks(next)
+          void persistPersonalMetadata(next, data)
+        },
+        dropped: (kind, error) => noteDevice('tasks', 'write given up on', { kind, error: errorLine(error) }, true),
+      })
+    } catch (error) {
+      reportSync(error)
+    }
+  }
+
+  /** A change to a personal task that To Do holds: written down first, sent after, so it waits when it cannot go. */
+  function oweToDo(change: (writes: ReturnType<typeof loadTaskWrites>, at: string) => ReturnType<typeof loadTaskWrites>): void {
+    saveTaskWrites(change(loadTaskWrites(), new Date().toISOString()))
+    void sendWrites()
   }
 
   function reportSync(error: unknown): void {
@@ -988,6 +1029,11 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     if (task.domain !== activeDomain) return
     const localNext = [...tasksRef.current, task]
     commitTasks(localNext)
+    if (keptInToDo() && !task.recurrence) {
+      void persistPersonalMetadata(localNext)
+      oweToDo((writes, at) => withCreate(writes, task.id, at))
+      return
+    }
     const remote = remoteTasks()
     if (remote && !task.recurrence) {
       void (async () => {
@@ -1012,6 +1058,12 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     if (!mine.length) return
     const localNext = [...tasksRef.current, ...mine]
     commitTasks(localNext)
+    if (keptInToDo()) {
+      void persistPersonalMetadata(localNext)
+      // Sent one at a time, so a long list is not turned away for coming too fast; one the list had ticked off is closed there too.
+      oweToDo((writes, at) => mine.reduce((all, item, index) => withCreate(all, item.id, `${at}.${String(index).padStart(4, '0')}`), writes))
+      return
+    }
     const remote = remoteTasks()
     if (!remote) { void persistPersonalMetadata(localNext); return }
     void (async () => {
@@ -1057,6 +1109,10 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     commitTasks(tasksRef.current.filter((task) => task.id !== id))
     releaseBlocks({ taskId: id })
     // Neither adapter deletes; completing the task remotely keeps it from syncing back.
+    if (keptInToDo()) {
+      oweToDo((writes, at) => withDelete(writes, previous, at))
+      return previous
+    }
     const remote = remoteTasks()
     if (remote && previous.providerListId && !previous.completed) {
       void remote.updateTask(previous, { completed: true }).catch((error: unknown) => reportSync(error))
@@ -1067,6 +1123,11 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   function restoreTask(task: Task) {
     if (task.domain !== activeDomain || tasksRef.current.some((item) => item.id === task.id)) return
     commitTasks([...tasksRef.current, task])
+    if (keptInToDo()) {
+      // One To Do never had is made there again; one it has is opened again.
+      oweToDo((writes, at) => task.providerListId ? (task.completed ? writes : withChange(writes, task, { completed: false }, at)) : task.recurrence ? writes : withCreate(writes, task.id, at))
+      return
+    }
     const remote = remoteTasks()
     if (remote && task.providerListId && !task.completed) {
       void remote.updateTask({ ...task, completed: true }, { completed: false }).catch((error: unknown) => reportSync(error))
@@ -1224,7 +1285,10 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     const next = tasksRef.current.map((task) => task.id === updated.id ? updated : task)
     commitTasks(next)
     void persistPersonalMetadata(next)
-    const remote = remoteTasks()
+    const remote = keptInToDo() ? undefined : remoteTasks()
+    if (keptInToDo() && previous && (updated.title !== previous.title || updated.dueDate !== previous.dueDate)) {
+      oweToDo((writes, at) => withChange(writes, previous, { title: updated.title, dueDate: updated.dueDate }, at))
+    }
     if (remote && previous?.providerListId) {
       const changes = { title: updated.title, dueDate: updated.dueDate }
       void remote.updateTask(previous, activeDomain === 'work' ? { ...changes, notes: updated.notes ?? '' } : changes)
@@ -1241,7 +1305,13 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     const next = before.map((task) => byId.get(task.id) ?? task)
     commitTasks(next)
     void persistPersonalMetadata(next)
-    const remote = remoteTasks()
+    const remote = keptInToDo() ? undefined : remoteTasks()
+    if (keptInToDo()) {
+      oweToDo((writes, at) => before.reduce((all, previous) => {
+        const updated = byId.get(previous.id)
+        return updated && updated.dueDate !== previous.dueDate ? withChange(all, previous, { dueDate: updated.dueDate }, at) : all
+      }, writes))
+    }
     if (remote) {
       for (const previous of before) {
         const updated = byId.get(previous.id)
@@ -1274,6 +1344,9 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     const remote = remoteTasks()
     if (previous.recurrence) {
       void persistPersonalMetadata(next)
+    } else if (keptInToDo()) {
+      // The tick stands whether or not it could be sent; it goes up when it can.
+      oweToDo((writes, at) => withChange(writes, previous, { completed: !previous.completed }, at))
     } else if (remote && previous.providerListId) {
       void remote.updateTask(previous, { completed: !previous.completed }).catch((error: unknown) => {
         commitTasks(tasksRef.current.map((task) => task.id === id ? previous : task))
@@ -1299,6 +1372,13 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
       window.removeEventListener('online', send)
     }
   }, [notesVault])
+  // What the tasks still owe To Do goes up when the connection comes back, as well as at every sync.
+  useEffect(() => {
+    if (activeDomain !== 'personal' || !personalData || connectionStatus !== 'connected') return
+    const send = () => { void sendWrites(personalData) }
+    window.addEventListener('online', send)
+    return () => window.removeEventListener('online', send)
+  }, [activeDomain, personalData, connectionStatus])
   const reviews = useReviews({ domain: activeDomain, currentDay, tasks, product, onProduct: setProduct, settings, notesVault: connectionStatus === 'connected' ? personalData?.notes : undefined, userName: account.name })
   const untriaged = tasks.filter((task) => task.domain === activeDomain && toSort(task))
   const activeProjects = product.projects.filter((project) => project.domain === activeDomain && project.status === 'active')

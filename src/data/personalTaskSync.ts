@@ -42,6 +42,8 @@ export function mergePersonalTasks(
   metadata: TaskMeta[],
   localAppTasks: Task[] = [],
   now = new Date().toISOString(),
+  /** Tasks made here that To Do has not been given yet. They stay until it has them. */
+  unsent: ReadonlySet<string> = new Set(),
 ): Task[] {
   providerTasks = providerTasks.filter((task) => task.domain === 'personal')
   metadata = metadata.filter((item) => item.domain === 'personal').map((item) => item.storeType ? { ...item, storeType: currentStore(item.storeType) } : item)
@@ -52,7 +54,7 @@ export function mergePersonalTasks(
   // An unsorted task can already carry a saved record from an earlier sync, so the age rule reads the flag, not the record's absence.
   ].filter((task) => task.completed || task.metadataComplete !== false || !isOld(task.createdAt, now))
   const providerIds = new Set(providerTasks.map((task) => task.id))
-  const appNative = localAppTasks.filter((task) => task.domain === 'personal' && task.recurrence && !providerIds.has(task.id))
+  const appNative = localAppTasks.filter((task) => task.domain === 'personal' && (task.recurrence || unsent.has(task.id)) && !providerIds.has(task.id))
   return [...projected, ...appNative]
 }
 
