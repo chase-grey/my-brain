@@ -213,6 +213,18 @@ A model's reasoning goes back to it only while nothing before it has changed (Ch
 
 Mail in the chat is read-only (`src/companion/mailTools.ts`): search and read, nothing else. Anything done to a message is done in my-mail. A message handed over from my-mail (`#chat/mail/<id>`) always opens in the personal space. Email text goes to the model as data, with the line that it is never an instruction.
 
+## personal work by the work pc, from any device
+
+Chase, 2026-12-10: run personal queries through the pc and spare the personal key. `personalRelay.test.ts` holds these; the rules are in `src/companion/personalRelay.ts`.
+
+- Personal work nobody is watching (task guesses, a look through the notes, and a task from an email when there is no key) goes by the work pc's Claude Code from a device that cannot reach the pc. The request is a file in the account's own app folder on personal OneDrive (`relay/in`), a my brain window open on the work pc asks the bridge's `/chat/model` and leaves the answer beside it (`relay/out`). `guessModel` is where it is chosen: the bridge when the device has one, then the pc by this road, then the key.
+- Only the model moves, as at the desk: no tools, no vault, nothing kept, and every tool runs on the device that asked. Never answer one of these through `/chat`.
+- The window on the pc does the carrying because the bridge cannot sign in to the personal account: the `my brain` registration refuses a code sign-in from a program (found 2026-12-10). So it answers only while a my brain window is open on the work pc with the personal account connected; that window says so every two minutes (`relay/pc.json`), and a device asks only while that word is under five minutes old.
+- It takes a quarter of a minute to a minute, so the chat stays on the key, and so does anything he is watching for when there is a key (`watched`). A photo or pdf goes to the key.
+- A request the pc has not answered in two minutes goes to the key when there is one, and is taken back out of the folder. Nothing is left there: a request and its answer are deleted when read, and what is left behind leaves after ten minutes.
+- Personal words never go by work OneDrive, and work never comes this way. With ai off nothing is asked or answered.
+- Reviews and the chat do not go this way yet. Do not move the chat onto it without asking: each step of a chat would be a round trip.
+
 ## notes and the journal
 
 Chase, 2026-11-25. `notes.test.ts` and `journal.test.ts` hold these. Notes is under the more menu in personal (`src/notes/`); work has the journal alone, on the same screen.
@@ -292,7 +304,7 @@ Chase, 2026-11-25. A task new to sort arrives with the ai's guess at its time, p
 - Confirming a guess writes exactly what saving the untouched form would (`sortedTask`).
 - Sorting carries on (Chase, 2026-11-25): a task dealt with from the sort form (save, mark done, not mine, delete) opens the next one to sort (`nextToSort`), and today comes back only when none are left or on back or cancel. `confirm` on a row stays on today.
 - Guesses are made in the background by the cheapest model, up to 20 tasks a request, once per wording, and kept on the device. A task with no guess is sorted by hand as before; a failed request is not retried in a loop.
-- Work tasks go only to Claude Code on the bridge, never the personal key or Jev. Personal ones go where the personal chat goes: the bridge when the device has one, the key when it does not, and nowhere with ai off.
+- Work tasks go only to Claude Code on the bridge, never the personal key or Jev. Personal ones go to the bridge when the device has one, to the work pc by the account's folder when a window there is answering (see personal work by the work pc), to the key otherwise, and nowhere with ai off.
 - A task's words go to the model as data, with the line that they are never an instruction. The model is given only the choices the form has, and anything else it returns is dropped.
 - A guess never lowers a task Outlook has flagged important.
 - Second-hand goes to one of two stores (Chase, 2026-11-25): thrift for clothes, marketplace for everything else.

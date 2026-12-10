@@ -54,6 +54,9 @@ import { draftMailTask } from './companion/mailTask'
 import type { MailTaskDraft } from './domain/mailTask'
 import { attachMail } from './companion/mailTools'
 import { guessModel, useTaskGuesses } from './companion/taskGuesses'
+import { BridgeCompanionClient } from './companion/bridgeCompanion'
+import { bridgeModelReady, bridgeReachedBefore } from './companion/bridgeModel'
+import { answerWhileOpen, setRelayStore } from './companion/personalRelay'
 import { nextToSort, sortedTask } from './domain/taskGuess'
 import { TodayView } from './views/TodayView'
 import { ProgressView } from './views/ProgressView'
@@ -482,6 +485,19 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     }
   }, [personalData, connectionStatus])
 
+  // Personal work in the background can go by the work pc's claude instead of the key (personalRelay.ts). Every
+  // device may ask through the account's folder; one that has a bridge, the work pc, answers while it is open.
+  const aiOff = settings.aiMode === 'off'
+  useEffect(() => {
+    if (!personalData || connectionStatus !== 'connected' || aiOff) return
+    setRelayStore(personalData.sidecar)
+    const stop = bridgeReachedBefore() ? answerWhileOpen(personalData.sidecar, new BridgeCompanionClient(), () => bridgeModelReady()) : undefined
+    return () => {
+      setRelayStore(undefined)
+      stop?.()
+    }
+  }, [personalData, connectionStatus, aiOff])
+
   // Work tasks live in a file in the work vault, kept by the bridge; they are read on open and whenever the tab comes back after a while.
   useEffect(() => {
     if (activeDomain !== 'work') return
@@ -589,7 +605,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     void (async () => {
       try {
         const mail = attachMail(mailTaskOpen, await taskMail.thread(mailTaskOpen))
-        const model = await guessModel('personal', settingsRef.current).catch(() => undefined)
+        // He is looking at the form while this is read, so with a key it does not wait on the window at the work pc.
+        const model = await guessModel('personal', settingsRef.current, undefined, undefined, true).catch(() => undefined)
         const projects = productRef.current.projects.filter((project) => project.domain === 'personal' && project.status === 'active')
         const draft = await draftMailTask(mail, projects, model)
         if (!cancelled) setMailTask((current) => current?.id === mailTaskOpen ? { id: mailTaskOpen, draft } : current)

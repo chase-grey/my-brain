@@ -123,7 +123,7 @@ export function parseReply(raw: string, newId: () => string = () => `bridge_${cr
   return { id: newId(), content, stop_reason: usesTools ? 'tool_use' : 'end_turn' }
 }
 
-function hasFiles(request: MessagesRequest): boolean {
+export function hasFiles(request: MessagesRequest): boolean {
   return request.messages.some((message) => typeof message.content !== 'string' && message.content.some((block) => block.type === 'image' || block.type === 'document'))
 }
 

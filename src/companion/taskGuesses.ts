@@ -9,6 +9,7 @@ import { AnthropicClient, textOf, type ChatClient } from './anthropicClient'
 import { BridgeCompanionClient } from './bridgeCompanion'
 import { BridgeModelClient, KeyFirstClient, borrowBridge, bridgeModelReady, bridgeReachedBefore } from './bridgeModel'
 import { OpenAiCompatClient } from './openAiClient'
+import { RelayModelClient, pcAnswering, relayStore, type RelayStore } from './personalRelay'
 import { rungs } from './route'
 
 export type GuessModel = { client: ChatClient; model: string; effort?: string }
@@ -16,11 +17,14 @@ export type GuessModel = { client: ChatClient; model: string; effort?: string }
 type Bridge = { reached: () => boolean; ready: () => Promise<boolean> }
 
 /**
- * Who guesses for this space. Work tasks only ever go to Claude Code on the work pc. Personal ones go where the
- * personal chat goes: the bridge when this device has one, the personal key when it does not. Nothing when there
- * is neither, and the tasks are sorted by hand as before.
+ * Who guesses for this space. Work tasks only ever go to Claude Code on the work pc. Personal ones go to the work
+ * pc's Claude Code as a bare model when it can be had, and the personal key when it cannot: the bridge when this
+ * device has one, a window on the work pc answering through the account's own folder when it does not
+ * (personalRelay.ts), then the key. Nothing when there is none of them, and the tasks are sorted by hand as before.
+ * `watched` is for an answer he is waiting on the screen for: the window on the pc takes a quarter of a minute or
+ * more, so with a key that one goes to the key.
  */
-export async function guessModel(domain: Domain, settings: AppSettings, bridge: Bridge = { reached: bridgeReachedBefore, ready: () => bridgeModelReady() }): Promise<GuessModel | undefined> {
+export async function guessModel(domain: Domain, settings: AppSettings, bridge: Bridge = { reached: bridgeReachedBefore, ready: () => bridgeModelReady() }, relay: RelayStore | undefined = relayStore(), watched = false): Promise<GuessModel | undefined> {
   const cheapest = rungs[0]
   if (domain === 'work') {
     return await bridge.ready() ? { client: new BridgeModelClient(new BridgeCompanionClient()), ...cheapest } : undefined
@@ -34,6 +38,8 @@ export async function guessModel(domain: Domain, settings: AppSettings, bridge: 
   const keyed = settings.aiMode === 'key' && apiKey && baseUrl && (anthropic || (picked && picked !== autoModel))
   const keyClient = () => anthropic ? new AnthropicClient(apiKey) : new OpenAiCompatClient(apiKey, baseUrl, provider.id === 'custom' ? 'the ai service' : provider.label)
   if (bridge.reached() && await bridge.ready()) return { client: new BridgeModelClient(new BridgeCompanionClient(), keyed && anthropic ? keyClient() : undefined), ...cheapest }
+  // No bridge here. A window on the work pc may be answering for the account's other devices.
+  if (relay && !(watched && keyed) && await pcAnswering(relay).catch(() => false)) return { client: new RelayModelClient(relay, keyed && anthropic ? keyClient() : undefined), ...cheapest }
   if (!keyed) return undefined
   // The bridge was not there just now. On a device that has had one, it is looked for again if the key's service fails.
   const client = bridge.reached() ? new KeyFirstClient(keyClient(), borrowBridge(bridge.reached, bridge.ready)) : keyClient()

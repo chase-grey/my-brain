@@ -37,6 +37,15 @@ export class OneDriveSidecar {
     await this.writeText(path, `${JSON.stringify(value, null, 2)}\n`)
   }
 
+  /** Takes a file away. One that is not there is already gone. */
+  async deleteFile(path: string): Promise<void> {
+    try {
+      await this.graph.request(sidecarPath(path).replace(/:\/content$/, ''), { method: 'DELETE' })
+    } catch (error) {
+      if (!(error instanceof GraphError) || error.status !== 404) throw error
+    }
+  }
+
   async ensureFolder(name: string): Promise<void> {
     try {
       await this.graph.request('/me/drive/special/approot/children', {
