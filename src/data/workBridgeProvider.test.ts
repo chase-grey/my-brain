@@ -2,12 +2,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { WorkBridgeProvider } from './workBridgeProvider'
 
 describe('work bridge provider', () => {
-  it('maps localhost outlook tasks without exposing COM to the app', async () => {
+  it('maps the bridge tasks', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify([{ entryId: 'id', subject: 'ship', complete: false, dueDate: null, importance: 2, notes: 'before friday' }]), { status: 200 }))
     await expect(new WorkBridgeProvider(undefined, fetcher).listTasks()).resolves.toEqual([{
-      id: 'id', providerListId: 'outlook', domain: 'work', title: 'ship', dueDate: undefined, completed: false, completedOn: undefined, important: true, notes: 'before friday',
+      id: 'id', providerListId: 'work', domain: 'work', title: 'ship', dueDate: undefined, completed: false, completedOn: undefined, important: true, notes: 'before friday',
     }])
     expect(fetcher).toHaveBeenCalledWith('http://127.0.0.1:47321/tasks', expect.anything())
+  })
+
+  it('takes a whole sort from the bridge and drops a broken one', async () => {
+    const tasks = [
+      { entryId: 'a', subject: 'sorted', complete: false, sort: { estimateMin: 90, priority: 2, energy: 'deep', hiddenUntil: '2026-12-24', pinned: true, extra: 'no' } },
+      { entryId: 'b', subject: 'half', complete: false, sort: { estimateMin: 90, priority: 9 } },
+      { entryId: 'c', subject: 'odd', complete: false, sort: { estimateMin: 20, priority: 4, energy: 'loud', hiddenUntil: 'soon' } },
+    ]
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(tasks), { status: 200 }))
+    const [a, b, c] = await new WorkBridgeProvider(undefined, fetcher).listTasks()
+    expect(a.sorted).toEqual({ estimateMin: 90, priority: 2, energy: 'deep', hiddenUntil: '2026-12-24', pinned: true })
+    expect(b.sorted).toBeUndefined()
+    expect(c.sorted).toEqual({ estimateMin: 20, priority: 4, energy: 'shallow', hiddenUntil: undefined, pinned: false })
   })
 
   it('reads work events for a span of days', async () => {

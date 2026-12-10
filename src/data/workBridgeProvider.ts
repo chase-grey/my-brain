@@ -1,4 +1,4 @@
-import type { ProviderTask } from '../domain/types'
+import type { Energy, Priority, ProviderTask } from '../domain/types'
 import type { CalendarBlock } from './calendarGraphProvider'
 import type { NewProviderTask, ProviderTaskChanges, TaskProvider } from './taskProvider'
 
@@ -10,22 +10,51 @@ type BridgeTask = {
   completedOn?: string | null
   importance?: number
   notes?: string
+  sort?: unknown
 }
 
-/** The Outlook default Tasks folder, which is where Microsoft To Do keeps the work account's list. */
-export const outlookTaskList = 'outlook'
+/** The bridge's own task list: a file in the work vault. Microsoft To Do is not used for work tasks. */
+export const workTaskList = 'work'
+
+/** What a task starts with when the bridge's file already says how it is sorted, as one from an import does. */
+export type WorkSort = {
+  estimateMin: number
+  priority: Priority
+  energy: Energy
+  hiddenUntil?: string
+  pinned: boolean
+}
 
 export type WorkProviderTask = ProviderTask & {
   completedOn?: string
   important: boolean
   notes: string
+  sorted?: WorkSort
+}
+
+const day = /^\d{4}-\d{2}-\d{2}$/
+
+/** Only a whole, sensible sort is taken; anything else leaves the task to be sorted by hand. */
+function toSort(value: unknown): WorkSort | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const { estimateMin, priority, energy, hiddenUntil, pinned } = value as Record<string, unknown>
+  if (typeof estimateMin !== 'number' || !Number.isFinite(estimateMin) || estimateMin <= 0) return undefined
+  if (priority !== 1 && priority !== 2 && priority !== 3 && priority !== 4) return undefined
+  return {
+    estimateMin: Math.round(estimateMin), priority,
+    energy: energy === 'deep' || energy === 'errand' ? energy : 'shallow',
+    hiddenUntil: typeof hiddenUntil === 'string' && day.test(hiddenUntil) ? hiddenUntil : undefined,
+    pinned: pinned === true,
+  }
 }
 
 function toWorkTask(task: BridgeTask): WorkProviderTask {
+  const sorted = toSort(task.sort)
   return {
-    id: task.entryId, providerListId: outlookTaskList, domain: 'work', title: task.subject,
+    id: task.entryId, providerListId: workTaskList, domain: 'work', title: task.subject,
     dueDate: task.dueDate ?? undefined, completed: task.complete, completedOn: task.completedOn ?? undefined,
     important: task.importance === 2, notes: task.notes ?? '',
+    ...(sorted ? { sorted } : {}),
   }
 }
 

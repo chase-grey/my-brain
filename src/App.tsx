@@ -8,7 +8,7 @@ import { mergePersonalTasks } from './data/personalTaskSync'
 import { afterSending, changedIds, keepsRecord, loadWaiting, metaSnapshot, reconcileMeta, saveWaiting, waitingEntries } from './data/taskMetaSync'
 import type { TaskMeta } from './domain/types'
 import type { TaskProvider } from './data/taskProvider'
-import { WorkBridgeProvider, outlookTaskList } from './data/workBridgeProvider'
+import { WorkBridgeProvider, workTaskList } from './data/workBridgeProvider'
 import { mergeWorkTasks } from './data/workTaskSync'
 import { demoProviderTasks, demoTaskMetadata } from './demoData'
 import { useFitColumns } from './fitColumns'
@@ -421,7 +421,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     }
   }, [personalData, connectionStatus])
 
-  // Work tasks live in Outlook (where Microsoft To Do keeps them); the bridge reads them on open and whenever the tab comes back after a while.
+  // Work tasks live in a file in the work vault, kept by the bridge; they are read on open and whenever the tab comes back after a while.
   useEffect(() => {
     if (activeDomain !== 'work') return
     void syncWork()
@@ -787,7 +787,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
       workSyncedAt.current = Date.now()
       markSynced('work')
       setConnectionStatus('connected')
-      setAccountName('outlook tasks through the work bridge')
+      setAccountName('kept on the work pc, through the work bridge')
       void syncWorkCalendar()
     } catch (error) {
       setConnectionStatus('disconnected')
@@ -797,7 +797,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     }
   }
 
-  /** The active space's remote task list when it is reachable: To Do for personal, Outlook through the bridge for work. */
+  /** The active space's remote task list when it is reachable: To Do for personal, the bridge's own list for work. */
   function remoteTasks(): TaskProvider | undefined {
     if (connectionStatus !== 'connected') return undefined
     return activeDomain === 'personal' ? personalData?.tasks : workBridge
@@ -992,7 +992,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     if (remote && !task.recurrence) {
       void (async () => {
         try {
-          const listId = activeDomain === 'personal' && personalData ? await personalData.tasks.defaultListId() : outlookTaskList
+          const listId = activeDomain === 'personal' && personalData ? await personalData.tasks.defaultListId() : workTaskList
           const created = await remote.createTask(listId, task)
           const next = tasksRef.current.map((item) => item.id === task.id ? { ...item, ...created, taskId: created.id } : item)
           commitTasks(next)
@@ -1016,7 +1016,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     if (!remote) { void persistPersonalMetadata(localNext); return }
     void (async () => {
       try {
-        const listId = activeDomain === 'personal' && personalData ? await personalData.tasks.defaultListId() : outlookTaskList
+        const listId = activeDomain === 'personal' && personalData ? await personalData.tasks.defaultListId() : workTaskList
         for (const item of mine) {
           const made = await remote.createTask(listId, item)
           // To Do makes every task open; one the list had ticked off is closed there as it is here.

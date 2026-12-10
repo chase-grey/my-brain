@@ -221,6 +221,17 @@ Chase, 2026-11-25. `whereabouts.test.ts` and `Whereabouts.test.tsx` hold these.
 
 An unsorted To Do task created more than 30 days ago (`oldAfterDays` in `src/domain/age.ts`) is left in To Do and never brought into the app, and the email card on today reads the last 30 days of mail only. Tasks Chase has sorted stay whatever their age. Anything new that pulls items in from Microsoft on its own applies the same check.
 
+## work tasks
+
+Chase, 2026-12-10, the one time switch off of Microsoft To Do for work. `workTaskSync.test.ts` and `workBridgeProvider.test.ts` hold the app side; the bridge's side is `work/bridge/work-tasks.ps1`.
+
+- Work tasks are kept by the bridge in one file in the work vault (`99 System/work-tasks.json`), and nowhere else. To Do and Outlook are not read or written for work tasks; do not bring that back. Personal tasks still live in To Do. The work calendar still comes from Outlook.
+- The file can say how a task is sorted (`sort`: time, priority, energy, hidden until, starred). Such a task arrives sorted, and one still under new to sort takes the file's sort. Once he has sorted a task in the app, what he chose stands. This is how a list brought in from somewhere else arrives already sorted.
+- A task in the file can repeat (`repeat: month-end`): ticking it off makes the next one, due at the next month end and hidden until a week before. Taking the tick back takes the next one back. The app has no control for this; it is set in the file.
+- A due date is only for a real deadline. How much a task matters is its priority.
+- Finished tasks are sent to the app for two weeks and leave the file after 400 days.
+- The file holds real work, so it stays in the vault. Never copy its tasks into either repo.
+
 ## email on today
 
 Chase, 2026-11-25. Today shows the email card only when mail needs something done: a conversation in the inbox from the last 30 days that is flagged, marked important by the sender, or sorted by my-mail as needing a reply or an action (`inboxCounts` in `src/data/mailGraphProvider.ts`). Unread mail and mail waiting on someone else never bring it up, and with nothing to do the card is not drawn. `mailGraphProvider.test.ts` and `TodayView.test.tsx` hold this.

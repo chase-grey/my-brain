@@ -67,7 +67,7 @@ export function SettingsView({ domain, accountName, connectionStatus, settings, 
       <TrackerLink settings={settings} onSettings={onSettings} />
     </Card>}
 
-    {domain === 'work' && <Card title="outlook tasks">
+    {domain === 'work' && <Card title="work tasks">
       <p className="note">{connectionStatus === 'connected' ? accountName : 'work bridge not reachable'}</p>
       <div className="actions"><button className="primary" disabled={syncing} type="button" onClick={onSync}>{syncing ? 'syncing' : 'sync now'}</button></div>
       {syncedAt && <p className="note">{syncedLabel(syncedAt)}</p>}
