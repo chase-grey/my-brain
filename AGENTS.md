@@ -313,6 +313,7 @@ Chase, 2026-12-09. `TaskPage.test.tsx` and `shopping.test.ts` hold these; `.scra
 - `note` asks for a name and opens that note; `journal` goes straight to a new entry in today's journal. Both open in notes (`NoteStart`), under the rules notes already has.
 - In work `note` goes straight to a new entry in the work journal, a page to type on. It can be about one of the work projects or none (`project`, starting on none), and the project is named beside the entry's time: `## 2:30 pm · Lab upgrade` (`entryBlock`). The choice waits with the unsaved words and leaves when the entry is saved. `new entry` on the work journal opens the same page. `journal.test.ts` holds this; `.scratch/pw/worknote-shot.mjs` looks at it at phone size.
 - A new kind of thing to put down joins the switch. Do not add a second button or change what the page opens on.
+- Today has no box to type a task into (Chase, 2026-12-10, after asking twice). The bar that adds a task on enter sits at the foot of `tasks` and inside a project, nowhere else (`quickAddOn` in `src/domain/quickAdd.ts`). `quickAdd.test.ts` and `App.test.tsx` hold this.
 
 ## reminders
 
@@ -520,3 +521,12 @@ Chase, 2026-11-25. `allTasks.test.ts` holds these; the rules are in `src/domain/
 - A finished task is not there, nor a store item (stores has those) or one marked not mine. A routine stays after it is done today, with its check, and a task hidden until later is there and says so.
 - Dated groups read soonest first, the rest by priority. The search box keeps the titles that hold the words.
 - Rows are `TaskRow`, so a tick behaves as it does on today. A task opened from `tasks` comes back to `tasks` when it is saved, done or cancelled (`taskFrom` in `App.tsx`); one made with the new task button while on `tasks` does too.
+
+## overdue tasks
+
+Chase, 2026-12-09 and 2026-12-10. `overdue.test.ts` and `RetriageSheet.test.tsx` hold these; the rules are in `src/domain/overdue.ts`.
+
+- Two or more overdue tasks that are not starred wait on today behind one row, `retriage overdue tasks (2)`, which opens the retriage step: change several together, push them all to one day, or chat about them. In both spaces.
+- A starred overdue task keeps a row of its own at the very top of today.
+- One overdue task alone is a row of its own too, ticked and opened like any task (Chase, 2026-12-10). A step for several is never opened for one: anything new that gathers items behind one row or opens a step for many shows a single item as itself.
+- A routine is never overdue.

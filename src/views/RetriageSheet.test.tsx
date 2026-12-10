@@ -39,8 +39,18 @@ it('has no retriage row once nothing is overdue', () => {
   expect(html).not.toContain('retriage')
 })
 
+it('shows one overdue task as its own row, never behind a retriage row', () => {
+  for (const domain of ['personal', 'work'] as const) {
+    const html = today([task('old bill', { domain, dueDate: '2026-12-01' }), task('pay rent', { domain, dueDate: '2026-12-09' })], domain)
+    expect(html).not.toContain('retriage')
+    expect(html).toContain('complete old bill')
+    expect(html.indexOf('old bill')).toBeLessThan(html.indexOf('pay rent'))
+  }
+})
+
 it('does not celebrate an empty day while overdue tasks wait', () => {
-  const html = today([task('old bill', { dueDate: '2026-12-01' })])
-  expect(html).toContain('retriage overdue tasks (1)')
+  expect(today([task('old bill', { dueDate: '2026-12-01' })])).not.toContain('nothing due today')
+  const html = today([task('old bill', { dueDate: '2026-12-01' }), task('old form', { dueDate: '2026-12-03' })])
+  expect(html).toContain('retriage overdue tasks (2)')
   expect(html).not.toContain('nothing due today')
 })

@@ -147,9 +147,9 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
   inbox?: InboxCounts
   mailAppUrl: string
 }) {
-  // Overdue tasks wait behind one retriage row, except a starred one, which keeps its own row at the very top.
-  const { starred, toRetriage, rest } = splitOverdue(commitments, currentDay)
-  const listed = starred.length + rest.length
+  // Two or more overdue tasks wait behind one retriage row. A starred one, or one overdue alone, keeps its own row at the very top.
+  const { ownRow, toRetriage, rest } = splitOverdue(commitments, currentDay)
+  const listed = ownRow.length + rest.length
   // A task ticked off leaves this list for done today at the bottom; the count still says how far through the day is.
   const open = rest.filter((task) => !isDoneToday(task, currentDay))
   const done = rest.length - open.length
@@ -172,9 +172,9 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
     <GoneCard gone={gone} asking={askingGone} currentDay={currentDay} onGone={onGone} onCancel={() => setAskingGone(false)} />
 
     <Card title="today" aside={listed > 0 && <span className="count" key={done}>{done}/{listed}</span>}>
-      {open.length || starred.length || toRetriage.length
+      {open.length || ownRow.length || toRetriage.length
         ? <ul className="rows">
-          {starred.map((task) => <TaskRow key={task.id} task={task} done={false} hint={commitmentHint(task, currentDay, place)} onToggle={() => onToggle(task.id)} onOpen={() => onOpen(task.id)} />)}
+          {ownRow.map((task) => <TaskRow key={task.id} task={task} done={false} hint={commitmentHint(task, currentDay, place)} onToggle={() => onToggle(task.id)} onOpen={() => onOpen(task.id)} />)}
           {toRetriage.length > 0 && <li className="row retriage-row">
             <button className="row-main" type="button" onClick={onRetriage}><span className="row-title">{retriageLabel(toRetriage.length)}</span></button>
           </li>}

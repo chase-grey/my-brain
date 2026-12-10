@@ -19,16 +19,25 @@ describe('overdue tasks', () => {
   })
 
   it('keeps starred overdue tasks on their own and puts the rest behind one row, oldest first', () => {
-    const { starred, toRetriage, rest } = splitOverdue([
+    const { ownRow, toRetriage, rest } = splitOverdue([
       task('today', { dueDate: day }),
       task('late', { dueDate: '2026-12-07' }),
       task('starred', { dueDate: '2026-12-01', pinned: true }),
       task('older', { dueDate: '2026-12-02' }),
     ], day)
-    expect(starred.map((item) => item.id)).toEqual(['starred'])
+    expect(ownRow.map((item) => item.id)).toEqual(['starred'])
     expect(toRetriage.map((item) => item.id)).toEqual(['older', 'late'])
     expect(rest.map((item) => item.id)).toEqual(['today'])
     expect(retriageLabel(2)).toBe('retriage overdue tasks (2)')
+  })
+
+  it('gives one overdue task a row of its own, since there is nothing to change together', () => {
+    const alone = splitOverdue([task('today', { dueDate: day }), task('late', { dueDate: '2026-12-07' })], day)
+    expect(alone.ownRow.map((item) => item.id)).toEqual(['late'])
+    expect(alone.toRetriage).toEqual([])
+    const besideStarred = splitOverdue([task('late', { dueDate: '2026-12-07' }), task('starred', { dueDate: '2026-12-01', pinned: true })], day)
+    expect(besideStarred.ownRow.map((item) => item.id)).toEqual(['starred', 'late'])
+    expect(besideStarred.toRetriage).toEqual([])
   })
 
   it('changes only what was given when several are edited together', () => {
