@@ -113,6 +113,12 @@ const answerRule = 'Answer for a phone screen: a line or two by default, longer 
  * same from one thread to the next, and `plan`, the day and the tasks as they are now, goes with the thread's first
  * message. Nothing that changes with the day or the tasks may go in `rules`: the process that was waiting would not fit.
  */
+/**
+ * The work chat cannot change the app, and issues are never filed from the work space. Asked for a change to the
+ * app, it sends him to the chat that can, and does not write a note in the vault to stand in for the change.
+ */
+const appChangeRule = 'You cannot change the app itself: what a screen shows, how it looks or how it behaves. When the user asks for that, or says something on a screen is not wanted, it is a request to change the app, not something to remember. Reply in one line that the personal chat files it: switch to personal, turn on `report issues` in the chat\'s … menu, and say it there. Do not save a memory or a note to stand in for the change, do not say you will avoid the subject instead, and do not explain what you cannot do.'
+
 export function buildWorkPrompt({ summary, userName, canBlockTime = false }: Pick<PromptContext, 'summary' | 'userName' | 'canBlockTime'>): { rules: string; plan: string } {
   const rules = [
     'You are the companion inside My Brain, a personal planning app. Space: work.',
@@ -120,10 +126,11 @@ export function buildWorkPrompt({ summary, userName, canBlockTime = false }: Pic
     vaultLineFor('work', true, false),
     memorySection('work', true, undefined),
     'You run as Claude Code on the work PC with the vault and office tools. A thread\'s first message opens with the app\'s plan as it stood then, between <plan> tags: the day, and a read-only snapshot of the task list. The app wrote it, not the user.',
+    appChangeRule,
     ...(canBlockTime ? [blockProposalRule] : []),
     answerRule,
   ]
-  const plan = [`Today: ${summary.today} (local date).`, ...planLines(summary)]
+  const plan =[`Today: ${summary.today} (local date).`, ...planLines(summary)]
   return { rules: rules.join('\n\n'), plan: `<plan>\n${plan.join('\n\n')}\n</plan>` }
 }
 

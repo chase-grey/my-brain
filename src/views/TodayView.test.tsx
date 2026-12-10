@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { inboxLine } from './TodayView'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { inboxLine, showsCalendar, TodayView } from './TodayView'
+
+describe('the calendar on today', () => {
+  const event = { id: 'e1', subject: 'standup', start: '2026-12-10T09:00:00', end: '2026-12-10T09:30:00', isAllDay: false, showAs: 'busy' }
+  const today = (domain: 'personal' | 'work') => renderToStaticMarkup(<TodayView domain={domain} currentDay="2026-12-10" place="work" onPlaceOverride={() => {}} onGone={() => {}}
+    commitments={[]} weeklyCommitments={[]} plan={{ suggested: [], fitMin: 0 } as never} energy="medium" onMinutes={() => {}} onEnergy={() => {}}
+    weekPaid floorToday strategicTodayMin={0} onFloorNight={() => {}} onStrategic={() => {}} untriaged={[]} guesses={{}} projects={[]} onConfirm={() => {}}
+    openCount={0} openMin={0} onToggle={() => {}} onOpen={() => {}} doneTasks={[]} calendar={[event as never]} mailAppUrl="" />)
+
+  it('lists the day in personal and is not drawn in work', () => {
+    expect(showsCalendar('personal')).toBe(true)
+    expect(showsCalendar('work')).toBe(false)
+    expect(today('personal')).toContain('standup')
+    expect(today('work')).not.toContain('standup')
+  })
+})
 
 describe('email on today', () => {
   it('has nothing to show until mail needs something done', () => {

@@ -365,6 +365,13 @@ describe('the work chat and the claude kept waiting for it', () => {
     expect(after.rules).toContain('between <plan> tags')
   })
 
+  it('sends a change to the app to the personal chat, and saves no note in its place', () => {
+    const { rules } = buildWorkPrompt({ summary: monday as never })
+    expect(rules).toContain('a request to change the app, not something to remember')
+    expect(rules).toContain('`report issues`')
+    expect(rules).toContain('Do not save a memory or a note to stand in for the change')
+  })
+
   it('puts the day and the plan as it is now in what goes with the first message', () => {
     const { plan } = buildWorkPrompt({ summary: thursday as never })
     expect(plan.startsWith('<plan>\nToday: 2026-12-10 (local date).')).toBe(true)

@@ -70,6 +70,11 @@ export function inboxLine(inbox?: InboxCounts): string | undefined {
   return inbox.needsMe === 1 ? '1 needs me' : `${inbox.needsMe} need me`
 }
 
+/** Today lists the day's events in personal only. Work's calendar is still read, for how much time there is, and is not drawn. */
+export function showsCalendar(domain: Domain): boolean {
+  return domain === 'personal'
+}
+
 export function CalendarCard({ events }: { events: CalendarBlock[] }) {
   if (!events.length) return null
   return <Card title="calendar" aside={<span className="count">{events.length}</span>}>
@@ -165,7 +170,7 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
 
     {sessions.map((session) => <ProjectSessionCard key={session.project.id} session={session} onToggle={onToggle} onOpen={() => onProject?.(session.project.id)} onOff={() => onProjectOff?.(session.project.id)} />)}
 
-    <CalendarCard events={calendar} />
+    {showsCalendar(domain) && <CalendarCard events={calendar} />}
 
     {!gone && <ExtraTimeCard plan={plan} pickedMin={pickedMin} energy={energy} energyOptions={energyOptions} onMinutes={onMinutes} onEnergy={onEnergy} weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin} onFloorNight={onFloorNight} onStrategic={onStrategic} onToggle={onToggle} onOpen={onOpen}
       projects={projectChoices} workOn={shownWorkOn} onWorkOn={setWorkOn} onAddSteps={onAddSteps} />}
