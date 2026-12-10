@@ -4,7 +4,9 @@ import { holdUpdates } from '../appUpdate'
 import type { Attachment } from '../companion/attachments'
 import type { VaultNote, VaultStore } from '../companion/githubVault'
 import type { Domain } from '../domain/types'
-import { dayLabel, entryBlock, entryParts, journalFolder, journalPath, loadDraft, saveDraft, withNewEntry, type JournalStore } from '../journal/journal'
+import type { RatedSlice } from '../domain/sliceRating'
+import { dayLabel, entryBlock, entryParts, journalDay, journalFolder, journalPath, loadDraft, saveDraft, withNewEntry, type JournalStore } from '../journal/journal'
+import { entryTags, SLICE_TAGS, splitEntries, toggleEntryTag } from '../journal/sliceTags'
 import { Icon } from '../navIcons'
 import type { AppSettings } from '../settings'
 import { Empty, Menu } from '../ui'
@@ -101,6 +103,8 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
   const [asking, setAsking] = useState<'rename' | 'move'>()
   const [name, setName] = useState('')
   const [moving, setMoving] = useState(false)
+  // The journal entry whose slice tags are being picked, counted as `splitEntries` counts.
+  const [tagging, setTagging] = useState<number>()
   // The note was renamed, moved or deleted: nothing more is written to this path.
   const gone = useRef(false)
   const text = useRef('')
@@ -345,6 +349,27 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
   const pending = tidying.working || tidying.before !== undefined || moving
   const folder = path.slice(0, path.lastIndexOf('/'))
 
+  /** The entry the cursor is in, counted as `splitEntries` counts: the headings before it. Above the first heading means the last entry. */
+  function cursorEntry(): number {
+    const parts = splitEntries(text.current).length
+    const current = editor.current
+    if (!current || current.isDestroyed) return parts - 1
+    const at = current.state.selection.from
+    let headings = 0
+    current.state.doc.descendants((node, pos) => {
+      if (pos >= at) return false
+      if (node.type.name === 'heading') headings += 1
+      return node.type.name !== 'heading'
+    })
+    return headings > 0 ? Math.min(headings, parts - 1) : parts - 1
+  }
+  function tag(slice: RatedSlice) {
+    if (tagging === undefined || offer.current !== undefined) return
+    show(toggleEntryTag(text.current, tagging, slice))
+    changed()
+  }
+  const taggingTime = tagging !== undefined && tagging > 0 ? splitEntries(text.current)[tagging]?.[0]?.replace(/^#{1,6}\s+/, '').trim() : undefined
+
   return <section className="chat notes" aria-label={noteTitle(path)}>
     <header className="view-head">
       <button className="icon-button" type="button" aria-label="back" onClick={onBack}><Icon name="back" /></button>
@@ -352,6 +377,7 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
       {canListen && shown && <button className={`icon-button notes-mic${listening ? ' is-listening' : ''}`} type="button" aria-pressed={listening} aria-label={listening ? 'stop' : 'talk'} onClick={() => (listening ? stop() : listen())}><Icon name="waveform" size={20} /></button>}
       {shown && <Menu items={[
         ...tidyTools.map((tool) => ({ label: tool.label, onSelect: () => { stop(); void tidying.run(tool.id) }, disabled: pending })),
+        ...(journalDay(path) ? [{ label: tagging === undefined ? 'tag' : 'done tagging', onSelect: () => setTagging(tagging === undefined ? cursorEntry() : undefined), disabled: pending }] : []),
         { label: 'add to chat', onSelect: () => onChat(noteAttachment(path, text.current)) },
         { label: favorite ? 'remove from favorites' : 'add to favorites', onSelect: onFavorite },
         ...(inJournal(path) ? [] : [{ label: 'rename', onSelect: () => ask('rename'), disabled: pending }, { label: 'move', onSelect: () => ask('move'), disabled: pending }]),
@@ -369,6 +395,10 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
         <input aria-label="new folder" placeholder="new folder" value={name} onChange={(event) => setName(event.target.value)} />
         <button className="primary" type="submit" disabled={!name.trim()}>move</button>
       </form>
+    </div>}
+    {tagging !== undefined && <div className="notes-folders" role="group" aria-label={taggingTime ? `tags · ${taggingTime}` : 'tags'}>
+      {taggingTime && <small>{taggingTime}</small>}
+      {SLICE_TAGS.map((slice) => <button key={slice} className="pill" type="button" aria-pressed={entryTags(text.current, tagging).includes(slice)} disabled={pending} onClick={() => tag(slice)}>{slice}</button>)}
     </div>}
     {offline && !problem && <p className="notes-bar">offline · kept on this device</p>}
     {problem && <p className="journal-problem" role="alert">{problem}</p>}
@@ -468,8 +498,8 @@ function DraftPage({ domain, vault, settings, onBack, onSaved }: { domain: Domai
  * Where the store can only be read and added to (the work journal), the screen is the journal alone.
  * The ai is only ever called from a note's menu, and a note reaches the chat only when it is added by hand.
  */
-/** What the new button asked for before the notes were on screen: a note by this name, or a new entry in today's journal. */
-export type NoteStart = { name: string } | 'journal'
+/** What was asked for before the notes were on screen: a note by this name, a new entry in today's journal, or a note there already (a slice's journal entry). */
+export type NoteStart = { name: string } | { path: string } | 'journal'
 
 export function NotesView({ domain, vault, settings, onSettings, onChat, start, onStarted }: {
   start?: NoteStart
@@ -566,6 +596,7 @@ export function NotesView({ domain, vault, settings, onSettings, onChat, start, 
   useEffect(() => {
     if (!start || !vault) return
     if (start === 'journal') setOpen(editable ? { path: journalPath(today()), newEntry: true } : 'draft')
+    else if ('path' in start) setOpen({ path: start.path })
     else if (!editable) return onStarted?.()
     else if (!shown) return
     else {
