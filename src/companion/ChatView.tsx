@@ -29,7 +29,7 @@ import { fileText } from './attachments'
 import { collectReplies, phonePromptLine, postRelay, withPhoneChats, withReply } from './phoneRelay'
 import { attachMail, type MailReader } from './mailTools'
 import { memoryFolders } from './memory'
-import { clearHistory, conversationTitle, conversationUpdatedAt, deleteConversation, loadHistory, newConversation, saveConversation, type CompanionConversation, type CompanionTurn } from './companionStore'
+import { clearHistory, conversationTitle, conversationUpdatedAt, deleteConversation, loadHistory, newConversation, resendable, resendsItself, saveConversation, type CompanionConversation, type CompanionTurn } from './companionStore'
 import type { CompanionActions, PlanSummary } from './companionTools'
 import { GitHubVault, normalizeBranch, normalizeRepo, vaultConfigured, type VaultStore } from './githubVault'
 import { GitHubIssues, mayReportIssues, reportingOn, switchReporting, type IssueStore } from '../issues/issues'
@@ -419,14 +419,16 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     update({ ...conversationRef.current, turns: [...conversationRef.current.turns, turn] })
   }
 
-  function failTurn(error: unknown) {
+  function failTurn(error: unknown, whole = false) {
     const text = error instanceof CompanionError ? error.message : 'something went wrong'
     const detail = error instanceof CompanionError ? error.detail : undefined
     // Work lines carry a kind only. The service's reason names fields and limits; anything it quotes is cut.
     const why = detail && domain !== 'work' ? { why: errorLine({ name: text, message: detail }) } : {}
     noteDevice('chat', 'reply failed', { space: domain, kind: error instanceof CompanionError ? error.kind : domain === 'work' ? 'other' : errorLine(error), ...why, spoken: voiceRef.current.on }, true)
     if (error instanceof CompanionError && error.kind === 'unreachable' && domain === 'work') setBridge('offline')
-    appendTurn({ role: 'assistant', text: detail ? `${text}: ${detail.toLowerCase()}` : text, at: new Date().toISOString(), error: true })
+    // A message that never got through, with nothing done for it, can go again as it was.
+    const retry = whole && error instanceof CompanionError && error.untouched && (error.kind === 'unreachable' || error.kind === 'busy')
+    appendTurn({ role: 'assistant', text: detail ? `${text}: ${detail.toLowerCase()}` : text, at: new Date().toISOString(), error: true, ...(retry ? { retry: true } : {}) })
     voiceRef.current.say(text, 'stop')
   }
 
@@ -588,11 +590,43 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       absorb(reply)
     } catch (error) {
       settle()
-      failTurn(error)
+      failTurn(error, true)
     } finally {
       busy(false)
     }
   }
+
+  /** Sends the message that failed once more, as it was, on the thread it was typed in. The failure leaves with it. */
+  function sendAgain() {
+    const { turns } = conversationRef.current
+    const asked = resendable(turns)
+    if (!asked || busyRef.current > 0 || !companion || viaRelay) return
+    noteDevice('chat', 'sending again', { space: domain })
+    update({ ...conversationRef.current, turns: turns.slice(0, -2) })
+    // Whatever is picked for the next message stays picked for it.
+    const picked = attachedRef.current
+    attachedRef.current = asked.attachments ?? []
+    pinnedRef.current = true
+    void sendText(asked.text)
+    attachedRef.current = picked
+    setAttached(picked)
+  }
+  const sendAgainRef = useRef(sendAgain)
+  sendAgainRef.current = sendAgain
+
+  // A message that failed for want of a connection goes again by itself when the connection is back, while it is still fresh.
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState !== 'visible' || navigator.onLine === false) return
+      if (resendsItself(conversationRef.current.turns, Date.now())) sendAgainRef.current()
+    }
+    window.addEventListener('online', again)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      window.removeEventListener('online', again)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [])
 
   async function onRespondToToolApproval({ approvalId, approved }: { approvalId: string; approved: boolean }) {
     const pending = pendingRef.current.get(approvalId)
@@ -801,6 +835,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
                 {conversation.mail && <p className="chat-about"><Icon name="mail" size={16} /><span>{conversation.mail.subject}</span>{conversation.mail.from && <small>{conversation.mail.from}</small>}</p>}
                 <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
                 <ThreadPrimitive.If running><div className="turn assistant is-pending" aria-live="polite">…</div></ThreadPrimitive.If>
+                {!sending && resendable(conversation.turns) && <div className="turn assistant"><button className="link" type="button" onClick={sendAgain}>send again</button></div>}
                 {Boolean(conversation.waiting?.length) && <div className="turn assistant is-waiting" aria-live="polite">waiting for the work pc</div>}
               </ThreadPrimitive.Viewport>}
             <input ref={fileInput} type="file" hidden multiple accept={attachmentAccept} onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void attach(files) }} />

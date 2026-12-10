@@ -44,6 +44,9 @@ export class CompanionError extends Error {
   constructor(readonly kind: 'auth' | 'busy' | 'vault' | 'unreachable' | 'tool-cap' | 'http', message: string, readonly detail?: string) {
     super(message)
   }
+
+  /** Nothing was written before the failure, so the same message can be sent again without doing anything twice. */
+  untouched = false
 }
 
 function turnText(turn: CompanionTurn): string {
@@ -179,7 +182,9 @@ export function createAnthropicCompanion(deps: {
         run.messages.push({ role: 'user', content: results })
       }
     } catch (error) {
-      throw mapCompanionError(error)
+      const failure = mapCompanionError(error)
+      failure.untouched = actions.length === 0
+      throw failure
     }
     throw new CompanionError('tool-cap', `stopped after ${maxModelCalls} tool calls`)
   }
@@ -301,7 +306,10 @@ export function createBridgeCompanion(deps: {
         }
         response = await deps.client.chat({ text: words.filter(Boolean).join('\n\n'), ...(files.length ? { files } : {}), sessionId, systemPrompt: sessionId ? undefined : deps.systemPrompt(), ...(deps.model ? { model: deps.model } : {}), ...(deps.effort ? { effort: deps.effort } : {}) })
       } catch (error) {
-        throw mapCompanionError(error)
+        const failure = mapCompanionError(error)
+        // A bridge that could not be reached never heard the message.
+        failure.untouched = failure.kind === 'unreachable'
+        throw failure
       }
       if (response.isError) throw new CompanionError('http', response.text || 'claude code returned an error')
       return { ...await gate(response.text), undos: {}, toolCalls: [], sessionId: response.sessionId }

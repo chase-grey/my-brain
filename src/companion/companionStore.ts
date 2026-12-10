@@ -4,8 +4,30 @@ import type { CompanionAction } from './actions'
 import type { AttachedMail } from './mailTools'
 import { withoutData, type Attachment } from './attachments'
 
-/** `relayId` marks a message the phone left for the work pc to answer (phoneRelay.ts). */
-export type CompanionTurn = { role: 'user' | 'assistant'; text: string; at: string; error?: boolean; actions?: CompanionAction[]; attachments?: Attachment[]; relayId?: string }
+/**
+ * `relayId` marks a message the phone left for the work pc to answer (phoneRelay.ts). `retry` marks a failure that came
+ * before anything was done: the message above it can be sent again as it was.
+ */
+export type CompanionTurn = { role: 'user' | 'assistant'; text: string; at: string; error?: boolean; retry?: boolean; actions?: CompanionAction[]; attachments?: Attachment[]; relayId?: string }
+
+/** How long after a failure the message is sent again on its own when the connection comes back. After that it waits to be asked. */
+export const resendWithinMs = 10 * 60_000
+
+/** The message that can be sent again: the last one, when it failed before anything was done and all of it is still here. */
+export function resendable(turns: CompanionTurn[]): CompanionTurn | undefined {
+  const failed = turns[turns.length - 1]
+  const asked = turns[turns.length - 2]
+  if (!failed?.error || !failed.retry || asked?.role !== 'user' || asked.relayId) return undefined
+  // A photo or pdf from a stored thread is kept by name only, so the message is no longer whole.
+  if (asked.attachments?.some((item) => item.data === undefined)) return undefined
+  return asked
+}
+
+/** Whether that message goes again by itself now that there is a connection: only while the failure is fresh. */
+export function resendsItself(turns: CompanionTurn[], now: number): boolean {
+  const failed = turns[turns.length - 1]
+  return Boolean(resendable(turns)) && now - new Date(failed.at).getTime() < resendWithinMs
+}
 /** A message left for the work pc that has no answer yet. */
 export type Waiting = { id: string; at: string }
 export type CompanionConversation = { version: 1; id: string; turns: CompanionTurn[]; sessionId?: string; mail?: AttachedMail; waiting?: Waiting[] }

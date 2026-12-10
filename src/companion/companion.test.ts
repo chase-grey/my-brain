@@ -5,7 +5,7 @@ import { CompanionError, createAnthropicCompanion, createBridgeCompanion, maxMod
 import type { CompanionActions } from './companionTools'
 import { fakeActions } from './companionTools.test'
 import { buildSystemPrompt, timeNowLine } from './companionPrompt'
-import { clearHistory, conversationTitle, deleteConversation, historyStorageKey, loadHistory, saveConversation } from './companionStore'
+import { clearHistory, conversationTitle, deleteConversation, historyStorageKey, loadHistory, resendWithinMs, resendable, resendsItself, saveConversation, type CompanionTurn } from './companionStore'
 
 const reply = (content: MessagesResponse['content'], stop_reason = 'end_turn'): MessagesResponse => ({ id: 'm', content, stop_reason })
 const actions = { createTask: vi.fn(() => ({ id: 'n1', title: 'call plumber', completed: false, estimateMin: 30, priority: 3 })) } as unknown as CompanionActions
@@ -175,7 +175,7 @@ describe('anthropic companion', () => {
   it('maps a rejected key to a plain message', async () => {
     const client = new AnthropicClient('bad', async () => new Response('nope', { status: 401 }))
     const companion = createAnthropicCompanion({ client, model: 'm', history: () => [], systemPrompt: () => '', actions: () => actions })
-    await expect(companion.send('hi')).rejects.toEqual(new CompanionError('auth', 'anthropic rejected the api key'))
+    await expect(companion.send('hi')).rejects.toMatchObject({ kind: 'auth', message: 'anthropic rejected the api key' })
   })
 })
 
@@ -194,6 +194,11 @@ describe('bridge companion', () => {
     expect(bodies[0]).toEqual({ text: 'hi', systemPrompt: 'sys', model: 'opus', effort: 'medium' })
     expect(bodies[1]).toEqual({ text: 'again', sessionId: 'abc', model: 'opus', effort: 'medium' })
     expect(fetcher.mock.calls[0][0]).toBe('http://127.0.0.1:47321/chat')
+  })
+
+  it('says a message never got through, so it can be sent again', async () => {
+    const companion = createBridgeCompanion({ client: new BridgeCompanionClient(undefined, async () => { throw new TypeError('failed to fetch') }), sessionId: () => undefined, systemPrompt: () => '' })
+    await expect(companion.send('hi')).rejects.toMatchObject({ kind: 'unreachable', untouched: true })
   })
 
   it('reports an unreachable bridge', async () => {
@@ -305,5 +310,40 @@ describe('companion prompt and store', () => {
     expect(data.has('my-brain.work.companion.v1')).toBe(false)
     expect(data.has(historyStorageKey('work'))).toBe(true)
     expect(loadHistory('work', store)).toHaveLength(1)
+  })
+})
+
+describe('sending a failed message again', () => {
+  const asked: CompanionTurn = { role: 'user', text: 'add milk', at: '2026-12-10T12:00:00.000Z' }
+  const failed: CompanionTurn = { role: 'assistant', text: 'network request failed', at: '2026-12-10T12:00:01.000Z', error: true, retry: true }
+  const at = new Date(failed.at).getTime()
+
+  it('marks a failure that came before anything was done, and not one that came after a task was made', async () => {
+    const offline = { createMessage: vi.fn().mockRejectedValue(new TypeError('failed to fetch')) } as unknown as AnthropicClient
+    await expect(createAnthropicCompanion({ client: offline, model: 'm', history: () => [], systemPrompt: () => 'sys', actions: () => actions }).send('add milk')).rejects.toMatchObject({ kind: 'unreachable', untouched: true })
+    const midway = { createMessage: vi.fn() } as unknown as AnthropicClient
+    vi.mocked(midway.createMessage)
+      .mockResolvedValueOnce(reply([{ type: 'tool_use', id: 'tu1', name: 'create_task', input: { title: 'milk' } }], 'tool_use'))
+      .mockRejectedValueOnce(new TypeError('failed to fetch'))
+    await expect(createAnthropicCompanion({ client: midway, model: 'm', history: () => [], systemPrompt: () => 'sys', actions: () => actions }).send('add milk')).rejects.toMatchObject({ kind: 'unreachable', untouched: false })
+  })
+
+  it('offers the last message when it failed whole, and nothing once the thread has moved on', () => {
+    expect(resendable([asked, failed])).toBe(asked)
+    expect(resendable([asked, { ...failed, retry: undefined }])).toBeUndefined()
+    expect(resendable([asked, failed, { ...asked, text: 'never mind' }])).toBeUndefined()
+    expect(resendable([{ ...asked, relayId: 'r1' }, failed])).toBeUndefined()
+  })
+
+  it('does not offer a message whose photo is no longer here', () => {
+    const photo = { name: 'receipt.png', kind: 'image' as const, mediaType: 'image/png' }
+    expect(resendable([{ ...asked, attachments: [photo] }, failed])).toBeUndefined()
+    expect(resendable([{ ...asked, attachments: [{ ...photo, data: 'AAAA' }] }, failed])).toBeDefined()
+  })
+
+  it('goes again by itself only while the failure is fresh', () => {
+    expect(resendsItself([asked, failed], at + 60_000)).toBe(true)
+    expect(resendsItself([asked, failed], at + resendWithinMs + 1)).toBe(false)
+    expect(resendable([asked, failed])).toBe(asked)
   })
 })
