@@ -37,6 +37,7 @@ Chase, 2026-12-10: the vitamins are tasks, and anyone can make a task that repea
 - Opening one shows its streak, the freezes held, the last five weeks a day at a time and how many of the last four weeks' due days were kept (`RoutineCard`). Its row says the streak once it is two or more, in place of the length.
 - It rides to every device: one record a task in the account's log (`routine`), deleted ones too, and the record made last stands (`mergeRoutines`). Anything new he can set on one goes in that record.
 - Reviews are told each one's days kept out of days due, and its streak.
+- The chat makes one when he asks for something to do again and again (`repeat`, `repeat_days`, `when` and `where` on `create_task`): the same choices the form has and nothing else, made the way the form makes it (`companionTask`). It is a light action, as any task the chat adds. The chat is told how often each repeats and the streak and freezes it stands at. `companionTools.test.ts` holds this.
 
 ## done today
 

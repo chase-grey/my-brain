@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Task } from '../domain/types'
 import { GitHubError, type VaultStore } from './githubVault'
-import { buildPlanSummary, companionTask, companionTools, executeTool, type CompanionActions } from './companionTools'
+import { today } from '../format'
+import { buildPlanSummary, companionTask, companionTools, executeTool, summarizeTask, type CompanionActions } from './companionTools'
 
 const plumber: Task = { id: 't1', taskId: 't1', domain: 'personal', title: 'call plumber', completed: false, estimateMin: 15, originalEstimateMin: 15, priority: 2, energy: 'shallow', pinned: false, carries: 0 }
 const runGoal = { id: 'g1', title: 'run', horizon: 'season' as const, status: 'active' as const, targetDate: '2026-12-01', hoursCommitted: 10 }
@@ -179,5 +180,40 @@ describe('companion tools', () => {
     expect(buildPlanSummary({ today: '2026-10-30', domain: 'personal', tasks: [], commitments: [], weeklyCommitments: [], plan: { tasks: [], totalMin: 0, availableMin: 30 }, goals: [], projects: [], pickedMin: 30, freeNow: { freeMin: 45, nextStart: '2026-10-30T15:00:00' } })).toMatchObject({ availableMin: 30, freeNow: { freeMin: 45 } })
     expect(summary.overdue.map((item) => item.id)).toEqual(['late'])
     expect(summary.thisWeek[0]).toMatchObject({ id: 'id1', title: 'call plumber' })
+  })
+})
+
+describe('a repeating task from the chat', () => {
+  const made = (input: Record<string, unknown>) => {
+    const createTask = vi.fn((task) => ({ id: 'n1', title: task.title, completed: false, estimateMin: 5, priority: 3 }))
+    return executeTool('create_task', input, { actions: { createTask } as unknown as CompanionActions }).then((result) => ({ result, asked: createTask.mock.calls[0]?.[0] }))
+  }
+
+  it('takes how often, the time of day and where, in the form\'s own choices', async () => {
+    expect((await made({ title: 'floss', repeat: 'every_other_day', when: 'evening', where: ['home'] })).asked).toMatchObject({ repeat: { recurrence: 'every', repeatEvery: 2 }, timeWindow: 'evening', place: ['home'] })
+    expect((await made({ title: 'stretch', repeat: 'every_day' })).asked.repeat).toEqual({ recurrence: 'daily' })
+    expect((await made({ title: 'run', repeat: 'certain_days', repeat_days: ['thu', 'mon'] })).asked.repeat).toEqual({ recurrence: 'days', repeatOn: [1, 4] })
+    expect((await made({ title: 'call plumber' })).asked.repeat).toBeUndefined()
+  })
+
+  it('refuses a rule the form could not make', async () => {
+    expect((await made({ title: 'run', repeat: 'certain_days' })).result).toMatchObject({ ok: false })
+    expect((await made({ title: 'run', repeat: 'hourly' })).result).toMatchObject({ ok: false })
+    expect((await made({ title: 'run', repeat: 'every_day', where: ['moon'] })).result).toMatchObject({ ok: false })
+  })
+
+  it('is made the way the form makes one: from today, with no due date or reminder', () => {
+    const task = companionTask('personal', { title: 'floss', dueDate: '2026-12-12', remindAt: '2026-12-12T07:00', repeat: { recurrence: 'every', repeatEvery: 2 }, timeWindow: 'evening', place: ['home'] }, '2026-12-10', 'id1')
+    expect(task).toMatchObject({ recurrence: 'every', repeatEvery: 2, repeatFrom: '2026-12-10', timeWindow: 'evening', place: ['home'], metadataComplete: true })
+    expect(task.dueDate).toBeUndefined()
+    expect(task.remindAt).toBeUndefined()
+    expect(task.changedAt).toBeTruthy()
+    expect(companionTask('work', { title: 'clear inbox', repeat: { recurrence: 'daily' }, place: ['home'] }, '2026-12-10', 'id2')).toMatchObject({ recurrence: 'daily', place: ['office'], timeWindow: 'anytime' })
+  })
+
+  it('tells the chat how often it repeats and the streak it stands at', () => {
+    const task = companionTask('personal', { title: 'floss', repeat: { recurrence: 'daily' } }, today(), 'id1')
+    expect(summarizeTask({ ...task, doneDays: [today()] })).toMatchObject({ repeats: 'every day', streak: 1, freezes: 0 })
+    expect(summarizeTask(companionTask('personal', { title: 'call plumber' }, today(), 'id2')).repeats).toBeUndefined()
   })
 })

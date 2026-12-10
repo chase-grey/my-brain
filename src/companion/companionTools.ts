@@ -5,7 +5,8 @@ import { blockProblem, validBlockStart, type BlockInput, type TimeBlock } from '
 import type { ProjectStep } from '../domain/projectSteps'
 import { MONEY_FIGURES, type MoneyAccount, type MoneyFigure } from '../domain/money'
 import { PLACES, isPlace, placeOf, type AreaFields, type Place } from '../domain/areas'
-import type { Domain, Goal, Horizon, Plan, Priority, Project, Task } from '../domain/types'
+import type { Domain, Goal, Horizon, Plan, Priority, Project, Task, TimeWindow } from '../domain/types'
+import { repeatLabel, ruleFor, streakOf, withRule } from '../domain/routine'
 import type { AnthropicTool } from './anthropicClient'
 import type { VaultStore } from './githubVault'
 import { GitHubError } from './githubVault'
@@ -16,7 +17,12 @@ import { isIssueApp, issueApps, issueBodyLimit, issueTitleLimit, type IssueStore
 import { quarterlyKinds, quarterlyPatterns, readQuarterly, withQuarterly } from '../issues/quarterly'
 import { forgetMemory, memoryFilePath, memoryIndexPath, memoryTypes, readMemoryIndex, saveMemory, validateMemoryName } from './memory'
 
-export type TaskSummary = Pick<Task, 'id' | 'title' | 'dueDate' | 'completed' | 'estimateMin' | 'priority' | 'projectId' | 'notes' | 'remindAt'>
+export type TaskSummary = Pick<Task, 'id' | 'title' | 'dueDate' | 'completed' | 'estimateMin' | 'priority' | 'projectId' | 'notes' | 'remindAt'> & {
+  /** A repeating task: how often, in the form's words, and the streak and freezes it stands at. */
+  repeats?: string
+  streak?: number
+  freezes?: number
+}
 export type GoalSummary = Pick<Goal, 'id' | 'title' | 'horizon' | 'status' | 'targetDate' | 'hoursCommitted' | 'shape' | 'scheduledOn'> & { funded?: boolean; held?: boolean }
 export type ProjectSummary = Pick<Project, 'id' | 'title' | 'status' | 'mode' | 'goalId'>
 export type PlanSummary = {
@@ -41,7 +47,13 @@ export type CalendarSummary = Pick<CalendarBlock, 'subject' | 'start' | 'end' | 
 /** A project's step as the chat sees it. */
 export type StepSummary = { id: string; title: string; estimateMin: number; done: boolean; onToday: boolean }
 export type BlockSummary = { id: string; title: string; start: string; end: string }
-export type NewTaskInput = { title: string; dueDate?: string; remindAt?: string; estimateMin?: number; priority?: Priority; notes?: string; projectId?: string }
+export type NewTaskInput = {
+  title: string; dueDate?: string; remindAt?: string; estimateMin?: number; priority?: Priority; notes?: string; projectId?: string
+  /** Makes it a repeating task: the rule the form's `repeats` would give, with its time of day and where it is done. */
+  repeat?: Pick<Task, 'recurrence' | 'repeatEvery' | 'repeatOn'>
+  timeWindow?: TimeWindow
+  place?: Task['place']
+}
 export type NewGoalInput = { title: string; horizon?: Horizon; targetDate?: string }
 export type GoalChanges = Partial<Pick<Goal, 'title' | 'status' | 'targetDate' | 'hoursCommitted' | 'funded' | 'shape' | 'scheduledOn'>>
 
@@ -99,6 +111,13 @@ export type Undo = () => Promise<void>
 export type ToolOutcome = { ok: true; content: string; undo?: Undo } | { ok: false; error: string }
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/
+/** The chat's words for the choices `repeats` has on the task form. */
+const repeatWords = ['every_day', 'every_other_day', 'every_3_days', 'every_week', 'certain_days'] as const
+const repeatChoices: Record<typeof repeatWords[number], string> = { every_day: '1', every_other_day: '2', every_3_days: '3', every_week: '7', certain_days: 'days' }
+const dayWords = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
+const windowWords = ['morning', 'day', 'evening', 'anytime'] as const
+const placeWords = ['home', 'office', 'out'] as const
+
 const dateSchema = { type: 'string', description: 'YYYY-MM-DD' }
 
 const noteTools: AnthropicTool[] = [
@@ -116,7 +135,7 @@ const memoryTools: AnthropicTool[] = [
 
 const taskTools: AnthropicTool[] = [
   { name: 'list_tasks', description: 'List the tasks in this space with their ids.', input_schema: { type: 'object', properties: { include_completed: { type: 'boolean' } } } },
-  { name: 'create_task', description: 'Create a task in this space.', input_schema: { type: 'object', properties: { title: { type: 'string' }, due_date: dateSchema, remind_at: { type: 'string', description: 'only when the user asks to be reminded, and only in the personal space: the moment their phone should remind them, on their own clock, as YYYY-MM-DDTHH:MM. A reminder is not a due date: leave due_date out unless they gave one' }, estimate_min: { type: 'integer', description: 'how long it takes, in minutes' }, priority: { type: 'integer', minimum: 1, maximum: 4, description: '1 is most urgent' }, notes: { type: 'string' }, project_id: { type: 'string', description: 'the project it belongs to, when there is one' } }, required: ['title'] } },
+  { name: 'create_task', description: 'Create a task in this space.', input_schema: { type: 'object', properties: { title: { type: 'string' }, due_date: dateSchema, remind_at: { type: 'string', description: 'only when the user asks to be reminded, and only in the personal space: the moment their phone should remind them, on their own clock, as YYYY-MM-DDTHH:MM. A reminder is not a due date: leave due_date out unless they gave one' }, estimate_min: { type: 'integer', description: 'how long it takes, in minutes' }, priority: { type: 'integer', minimum: 1, maximum: 4, description: '1 is most urgent' }, notes: { type: 'string' }, project_id: { type: 'string', description: 'the project it belongs to, when there is one' }, repeat: { type: 'string', enum: repeatWords, description: 'only when the user asks for something to do again and again (a habit, a routine, "every day"): how often. It becomes a repeating task with a streak. Leave due_date and remind_at out of a repeating task' }, repeat_days: { type: 'array', items: { type: 'string', enum: dayWords }, description: 'with repeat certain_days: the days of the week' }, when: { type: 'string', enum: windowWords, description: 'for a repeating task: the time of day, when the user gave one' }, where: { type: 'array', items: { type: 'string', enum: placeWords }, description: 'for a repeating task in the personal space: where it can be done, when the user said. It shows on today only there' } }, required: ['title'] } },
   { name: 'complete_task', description: 'Mark a task complete by id.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'delete_task', description: 'Delete a task by id. The user approves this in the app before it runs; completing is usually the better choice.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'list_goals', description: 'List active goals and projects with their ids.', input_schema: { type: 'object', properties: {} } },
@@ -218,6 +237,22 @@ function optionalNumber(input: Args, key: string): number | undefined {
   if (value === undefined || value === null) return undefined
   if (typeof value !== 'number' || Number.isNaN(value)) throw new Error(`${key} must be a number`)
   return value
+}
+
+function optionalList<T extends string>(input: Args, key: string, allowed: readonly T[]): T[] | undefined {
+  const value = arg(input, key)
+  if (value === undefined || value === null) return undefined
+  if (!Array.isArray(value) || value.some((item) => !allowed.includes(item as T))) throw new Error(`${key} must be a list of ${allowed.join(', ')}`)
+  return [...new Set(value as T[])]
+}
+
+/** The rule a create_task call asks for, or none. Certain days needs its days. */
+function optionalRepeat(input: Args): NewTaskInput['repeat'] {
+  const repeat = optionalEnum(input, 'repeat', repeatWords)
+  if (!repeat) return undefined
+  const days = optionalList(input, 'repeat_days', dayWords) ?? []
+  if (repeat === 'certain_days' && !days.length) throw new Error('repeat_days is required with certain_days')
+  return ruleFor(repeatChoices[repeat], days.map((day) => dayWords.indexOf(day)))
 }
 
 function optionalEnum<T extends string>(input: Args, key: string, allowed: readonly T[]): T | undefined {
@@ -356,6 +391,9 @@ async function run(name: string, input: Args, { actions, vault, memoryFolder = '
         priority: optionalNumber(input, 'priority') as Priority | undefined,
         notes: optionalString(input, 'notes'),
         projectId: optionalString(input, 'project_id'),
+        repeat: optionalRepeat(input),
+        timeWindow: optionalEnum(input, 'when', windowWords),
+        place: optionalList(input, 'where', placeWords),
       })
       return done(task, async () => { actions.removeTask(task.id) })
     }
@@ -499,7 +537,9 @@ export async function executeTool(name: string, input: unknown, context: ToolCon
 
 export function summarizeTask(task: Task): TaskSummary {
   const { id, title, dueDate, completed, estimateMin, priority, projectId, notes, remindAt } = task
-  return { id, title, dueDate, completed, estimateMin, priority, projectId, notes, remindAt }
+  if (!task.recurrence) return { id, title, dueDate, completed, estimateMin, priority, projectId, notes, remindAt }
+  const { streak, freezes } = streakOf(task, today())
+  return { id, title, completed, estimateMin, priority, projectId, notes, repeats: repeatLabel(task), streak, freezes }
 }
 
 export function summarizeGoal(goal: Goal): GoalSummary {
@@ -529,12 +569,20 @@ export function summarizeProject(project: Project): ProjectSummary {
 export function companionTask(domain: Domain, input: NewTaskInput, today: string, id: string = crypto.randomUUID()): Task {
   const estimateMin = input.estimateMin && input.estimateMin > 0 ? Math.round(input.estimateMin) : 30
   const priority: Priority = input.priority && [1, 2, 3, 4].includes(input.priority) ? input.priority : 3
-  return {
+  const task: Task = {
     id, taskId: id, domain, title: input.title, notes: input.notes, dueDate: input.dueDate, projectId: input.projectId, completed: false,
     estimateMin, originalEstimateMin: estimateMin, priority, planDate: today, energy: 'shallow',
     place: domain === 'work' ? ['office'] : undefined,
     remindAt: domain === 'personal' ? input.remindAt : undefined,
     pinned: false, carries: 0, metadataComplete: true,
+  }
+  if (!input.repeat?.recurrence) return task
+  // A repeating task, as the form makes one: no due date or reminder, a time of day, and in personal a place.
+  return {
+    ...withRule({ ...task, dueDate: undefined, remindAt: undefined }, input.repeat, today),
+    timeWindow: input.timeWindow ?? 'anytime',
+    place: domain === 'work' ? ['office'] : input.place?.length ? input.place : undefined,
+    changedAt: new Date().toISOString(),
   }
 }
 

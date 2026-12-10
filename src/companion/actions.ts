@@ -91,7 +91,8 @@ export async function describeAction(name: string, input: Record<string, unknown
   switch (name) {
     case 'create_task': {
       const title = text(input, 'title')
-      return { weight: 'light', title: `add task ${quote(title)}`, done: `added task ${quote(title)}` }
+      const kind = text(input, 'repeat') ? 'repeating task' : 'task'
+      return { weight: 'light', title: `add ${kind} ${quote(title)}`, done: `added ${kind} ${quote(title)}` }
     }
     case 'complete_task': {
       const title = actions.findTask(text(input, 'id'))?.title ?? text(input, 'id')
