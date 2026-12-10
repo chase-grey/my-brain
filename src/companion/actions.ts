@@ -6,6 +6,7 @@ import { money, moneyFigureLabels, type MoneyFigure } from '../domain/money'
 import { describeTripAction, isTripTool, tripReadTools } from '../trips/tripTools'
 import { mailToolNames } from './mailTools'
 import { isIssueApp, issueAppNames } from '../issues/issues'
+import { quarterlyKinds, type QuarterlyKind } from '../issues/quarterly'
 import { blockLabel, blockSpan, validBlockStart } from '../domain/timeBlock'
 import { duration } from '../format'
 import type { Domain } from '../domain/types'
@@ -40,6 +41,14 @@ const readTools = new Set(['list_notes', 'read_note', 'list_tasks', 'list_goals'
 /** A list on a card: each line under its number. */
 function numbered(lines: string[]): ActionField[] {
   return lines.map((value, index) => ({ label: String(index + 1), value }))
+}
+
+/** The note for the quarterly a report carries, as the receipt shows it: which kind, and his words. */
+function quarterlyField(value: unknown): ActionField[] {
+  if (!value || typeof value !== 'object') return []
+  const { kind, words } = value as Record<string, unknown>
+  if (!quarterlyKinds.includes(kind as QuarterlyKind) || typeof words !== 'string' || !words.trim()) return []
+  return [{ label: 'for the quarterly', value: `${kind as string} · ${words.trim()}` }]
 }
 
 function text(input: Record<string, unknown>, key: string): string {
@@ -167,7 +176,7 @@ export async function describeAction(name: string, input: Record<string, unknown
       // Light, as workout tracker's coach files one: he switched reporting on and asked, so it goes up on the ask.
       const title = text(input, 'title')
       const app = input.app
-      return { weight: 'light', title: `file issue ${quote(title)}`, done: `filed issue ${quote(title)}`, fields: [{ label: 'app', value: isIssueApp(app) ? issueAppNames[app] : String(app ?? '') }, { label: 'issue', value: text(input, 'body') }] }
+      return { weight: 'light', title: `file issue ${quote(title)}`, done: `filed issue ${quote(title)}`, fields: [{ label: 'app', value: isIssueApp(app) ? issueAppNames[app] : String(app ?? '') }, ...(text(input, 'body') ? [{ label: 'issue', value: text(input, 'body') }] : []), ...quarterlyField(input.quarterly)] }
     }
     case 'save_memory': {
       const name = text(input, 'name')

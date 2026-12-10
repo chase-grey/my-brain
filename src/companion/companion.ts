@@ -103,7 +103,9 @@ export function createAnthropicCompanion(deps: {
   domain?: Domain
 }): Companion {
   const memoryFolder = deps.memoryFolder ?? 'memory'
-  const toolContext = (): ToolContext => ({ actions: deps.actions(), vault: deps.vault, memoryFolder, mail: deps.mail?.(), issues: deps.issues?.() })
+  /** What he has said in the thread and in the message being answered: a note for the quarterly must quote one of them. */
+  let said: string[] = []
+  const toolContext = (): ToolContext => ({ actions: deps.actions(), vault: deps.vault, memoryFolder, mail: deps.mail?.(), issues: deps.issues?.(), said })
 
   type Gate = { use: ToolUseBlock; action: CompanionAction }
   type Tools = ReturnType<typeof companionTools>
@@ -220,6 +222,7 @@ export function createAnthropicCompanion(deps: {
     async send(text, attachments = []) {
       const message = ++sent
       const turns = deps.history()
+      said = [...turns.filter((turn) => turn.role === 'user').map((turn) => turn.text), text]
       const available = { hasVault: Boolean(deps.vault), hasCalendar: deps.hasCalendar?.() ?? false, hasMail: Boolean(deps.mail?.()), hasIssues: Boolean(deps.issues?.()) }
       const allTools = companionTools(available)
       const auto = deps.model === autoModel

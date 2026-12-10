@@ -13,6 +13,7 @@ import { today } from '../format'
 import { isTripTool, runTripTool, tripTools } from '../trips/tripTools'
 import { isMailTool, mailTools, runMailTool, type MailReader } from './mailTools'
 import { isIssueApp, issueApps, issueBodyLimit, issueTitleLimit, type IssueStore } from '../issues/issues'
+import { quarterlyKinds, quarterlyPatterns, readQuarterly, withQuarterly } from '../issues/quarterly'
 import { forgetMemory, memoryFilePath, memoryIndexPath, memoryTypes, readMemoryIndex, saveMemory, validateMemoryName } from './memory'
 
 export type TaskSummary = Pick<Task, 'id' | 'title' | 'dueDate' | 'completed' | 'estimateMin' | 'priority' | 'projectId' | 'notes' | 'remindAt'>
@@ -92,7 +93,7 @@ export function progressItems(state: AreaFields, today: string): ProgressItem[] 
   ]
 }
 
-export type ToolContext = { actions: CompanionActions; vault?: VaultStore; memoryFolder?: string; mail?: MailReader; issues?: IssueStore }
+export type ToolContext = { actions: CompanionActions; vault?: VaultStore; memoryFolder?: string; mail?: MailReader; issues?: IssueStore; /** What the user has said in this chat, for a tool that must quote them. */ said?: string[] }
 export type Undo = () => Promise<void>
 /** A successful change carries the way back; reads and failures do not. */
 export type ToolOutcome = { ok: true; content: string; undo?: Undo } | { ok: false; error: string }
@@ -150,7 +151,7 @@ const textTools: AnthropicTool[] = [
 ]
 
 const issueTools: AnthropicTool[] = [
-  { name: 'report_issue', description: 'File a bug or a change request for one of the user\'s own apps as a GitHub issue, which an automated fixer picks up. Only when the user asks to report, fix or change something in the app itself. The issue is public: describe only how the app behaves and what should happen instead, with no names, no personal details, and nothing from their tasks, notes, mail, money or health. It is filed as soon as it is called, exactly as written.', input_schema: { type: 'object', properties: { app: { type: 'string', enum: [...issueApps], description: 'my-brain is this app; my-mail is the mail app; workout-tracker is the workout app' }, title: { type: 'string', description: 'one plain line naming the problem or the change' }, body: { type: 'string', description: 'what happens now, what should happen, and where in the app' } }, required: ['app', 'title', 'body'] } },
+  { name: 'report_issue', description: 'File a bug or a change request for one of the user\'s own apps as a GitHub issue, which an automated fixer picks up. Only when the user asks to report, fix or change something in the app itself. The issue is public: describe only how the app behaves and what should happen instead, with no names, no personal details, and nothing from their tasks, notes, mail, money or health. It is filed as soon as it is called, exactly as written.', input_schema: { type: 'object', properties: { app: { type: 'string', enum: [...issueApps], description: 'my-brain is this app; my-mail is the mail app; workout-tracker is the workout app' }, title: { type: 'string', description: 'one plain line naming the problem or the change' }, body: { type: 'string', description: 'what happens now, what should happen, and where in the app. Empty when there is only something for the quarterly' }, quarterly: { type: 'object', description: 'only when the user asks for something to go in the quarterly, their list of what went well and what did not in how their apps are built. Never part of body.', properties: { kind: { type: 'string', enum: [...quarterlyKinds] }, words: { type: 'string', description: 'what the user said, copied exactly' }, pattern: { type: 'string', enum: [...quarterlyPatterns], description: 'for a miss, when one plainly fits' } }, required: ['kind', 'words'] } }, required: ['app', 'title'] } },
 ]
 
 /** The tools a message can do without. Tasks and goals always go along. */
@@ -274,7 +275,7 @@ function requireVault(vault: VaultStore | undefined): VaultStore {
   return vault
 }
 
-async function run(name: string, input: Args, { actions, vault, memoryFolder = 'memory', mail, issues }: ToolContext): Promise<RunResult> {
+async function run(name: string, input: Args, { actions, vault, memoryFolder = 'memory', mail, issues, said = [] }: ToolContext): Promise<RunResult> {
   if (isTripTool(name)) return runTripTool(name, input, requireVault(vault), today())
   if (isMailTool(name)) {
     if (!mail) throw new Error('email is not connected')
@@ -468,7 +469,9 @@ async function run(name: string, input: Args, { actions, vault, memoryFolder = '
       const app = arg(input, 'app')
       if (!isIssueApp(app)) throw new Error(`app must be one of ${issueApps.join(', ')}`)
       const title = requireString(input, 'title')
-      const body = requireString(input, 'body')
+      // A note for the quarterly rides in the issue as a block of its own, in his words, and can be the whole of it.
+      const note = readQuarterly(input.quarterly, said)
+      const body = withQuarterly(note ? (typeof input.body === 'string' ? input.body : '') : requireString(input, 'body'), note)
       // What was written is what is filed: a report too long to file whole is refused, not cut.
       if (title.length > issueTitleLimit) throw new Error(`title is longer than ${issueTitleLimit} characters`)
       if (body.length > issueBodyLimit) throw new Error(`body is longer than ${issueBodyLimit} characters`)
