@@ -129,7 +129,7 @@ const textTools: AnthropicTool[] = [
 ]
 
 const issueTools: AnthropicTool[] = [
-  { name: 'report_issue', description: 'File a bug or a change request for one of the user\'s own apps as a GitHub issue, which an automated fixer picks up. Only when the user asks to report, fix or change something in the app itself. The issue is public: describe only how the app behaves and what should happen instead, with no names, no personal details, and nothing from their tasks, notes, mail, money or health. The user approves the exact words in the app before it is filed.', input_schema: { type: 'object', properties: { app: { type: 'string', enum: [...issueApps], description: 'my-brain is this app; my-mail is the mail app; workout-tracker is the workout app' }, title: { type: 'string', description: 'one plain line naming the problem or the change' }, body: { type: 'string', description: 'what happens now, what should happen, and where in the app' } }, required: ['app', 'title', 'body'] } },
+  { name: 'report_issue', description: 'File a bug or a change request for one of the user\'s own apps as a GitHub issue, which an automated fixer picks up. Only when the user asks to report, fix or change something in the app itself. The issue is public: describe only how the app behaves and what should happen instead, with no names, no personal details, and nothing from their tasks, notes, mail, money or health. It is filed as soon as it is called, exactly as written.', input_schema: { type: 'object', properties: { app: { type: 'string', enum: [...issueApps], description: 'my-brain is this app; my-mail is the mail app; workout-tracker is the workout app' }, title: { type: 'string', description: 'one plain line naming the problem or the change' }, body: { type: 'string', description: 'what happens now, what should happen, and where in the app' } }, required: ['app', 'title', 'body'] } },
 ]
 
 /** The tools a message can do without. Tasks and goals always go along. */
@@ -432,11 +432,11 @@ async function run(name: string, input: Args, { actions, vault, memoryFolder = '
       if (!isIssueApp(app)) throw new Error(`app must be one of ${issueApps.join(', ')}`)
       const title = requireString(input, 'title')
       const body = requireString(input, 'body')
-      // What was approved is what is filed: a report too long to file whole is refused, not cut.
+      // What was written is what is filed: a report too long to file whole is refused, not cut.
       if (title.length > issueTitleLimit) throw new Error(`title is longer than ${issueTitleLimit} characters`)
       if (body.length > issueBodyLimit) throw new Error(`body is longer than ${issueBodyLimit} characters`)
       const filed = await issues.file(app, title, body)
-      return done({ ok: true, app, number: filed.number, url: filed.url, reply: `say only "filed #${filed.number}", with at most a one-line summary. The card already showed the words: do not restate them, and add no offers or caveats.` })
+      return done({ ok: true, app, number: filed.number, url: filed.url, reply: `say only "filed #${filed.number}", with at most a one-line summary. The receipt on screen names it: do not restate the issue, and add no offers or caveats.` })
     }
     case 'draft_text':
       requireString(input, 'body')

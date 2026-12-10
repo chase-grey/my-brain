@@ -152,8 +152,8 @@ Moving existing tasks and Notion notes into the app is planned in [docs/migratio
 
 ## reporting issues
 
-Ask the personal chat to report a bug or a change in my brain or my mail and it files a GitHub issue,
-after showing the exact words on a card to approve: the repos are public, so the issue is too. It needs an
+Ask the personal chat to report a bug or a change in my brain or my mail and it files a GitHub issue
+on the ask, with nothing to approve: the repos are public, so the issue is too. It needs an
 `issue token` under settings, a fine-grained GitHub token with issues read and write on the two repos and
 nothing else. Settings lists the open issues and where each stands.
 

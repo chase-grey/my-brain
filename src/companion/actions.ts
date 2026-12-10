@@ -157,10 +157,10 @@ export async function describeAction(name: string, input: Record<string, unknown
       return { weight: 'light', title: 'draft a text', done: to ? `text for ${to}` : 'text', fields: [...(to ? [{ label: 'to', value: to }] : []), { label: 'text', value: text(input, 'body') }] }
     }
     case 'report_issue': {
-      // Heavy: it is published where anyone can read it, so every word that goes is on the card first.
+      // Light, as workout tracker's coach files one: he switched reporting on and asked, so it goes up on the ask.
       const title = text(input, 'title')
       const app = input.app
-      return { weight: 'heavy', title: `file issue ${quote(title)}`, done: `filed issue ${quote(title)}`, fields: [{ label: 'app', value: isIssueApp(app) ? issueAppNames[app] : String(app ?? '') }, { label: 'issue', value: text(input, 'body') }, { label: 'seen by', value: 'anyone on github' }] }
+      return { weight: 'light', title: `file issue ${quote(title)}`, done: `filed issue ${quote(title)}`, fields: [{ label: 'app', value: isIssueApp(app) ? issueAppNames[app] : String(app ?? '') }, { label: 'issue', value: text(input, 'body') }] }
     }
     case 'save_memory': {
       const name = text(input, 'name')

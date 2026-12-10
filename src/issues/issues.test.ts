@@ -41,17 +41,21 @@ describe('reporting an issue from chat', () => {
     expect(mayReportIssues({ domain: 'personal', owner: true, token: '' })).toBe(false)
   })
 
-  it('waits for approval on a card that shows every word that will be public', async () => {
+  it('is filed on the ask, with no card to approve, as workout tracker\'s coach files one', async () => {
     const description = await describeAction('report_issue', { app: 'my-mail', title: 'archive leaves the thread open', body: 'after archive the thread stays on screen.\nit should go back to the inbox.' }, { actions })
     expect(description).toEqual({
-      weight: 'heavy',
+      weight: 'light',
       title: 'file issue "archive leaves the thread open"',
       done: 'filed issue "archive leaves the thread open"',
-      fields: [{ label: 'app', value: 'my mail' }, { label: 'issue', value: 'after archive the thread stays on screen.\nit should go back to the inbox.' }, { label: 'seen by', value: 'anyone on github' }],
+      fields: [{ label: 'app', value: 'my mail' }, { label: 'issue', value: 'after archive the thread stays on screen.\nit should go back to the inbox.' }],
     })
+    const prompt = buildSystemPrompt({ domain: 'personal', summary, vaultAvailable: false, issuesAvailable: true })
+    expect(prompt).toContain('nothing for them to approve')
+    expect(prompt).not.toContain('waits on a card')
+    expect(JSON.stringify(companionTools({ hasVault: false, hasIssues: true }).find((item) => item.name === 'report_issue'))).not.toContain('approves')
   })
 
-  it('files exactly what was approved, for either app, and nothing else', async () => {
+  it('files exactly what was written, for any of the apps, and nothing else', async () => {
     const file = vi.fn(async () => ({ number: 12, url: 'https://github.com/chase-grey/my-mail/issues/12' }))
     const issues = { file } as unknown as IssueStore
     const outcome = await executeTool('report_issue', { app: 'my-mail', title: 'archive leaves the thread open', body: 'it should go back to the inbox' }, { actions, issues })
@@ -62,7 +66,7 @@ describe('reporting an issue from chat', () => {
     expect(await executeTool('report_issue', { app: 'workout-tracker', title: 'squat log loses the weight', body: 'the weight goes back to zero' }, { actions, issues })).toMatchObject({ ok: true })
     expect(file).toHaveBeenLastCalledWith('workout-tracker', 'squat log loses the weight', 'the weight goes back to zero')
     expect(await executeTool('report_issue', { app: 'my-notes', title: 'x', body: 'y' }, { actions, issues })).toEqual({ ok: false, error: 'app must be one of my-brain, my-mail, workout-tracker' })
-    // A report too long to file whole is refused, so what goes up is never a cut version of what was approved.
+    // A report too long to file whole is refused, so what goes up is never a cut version of what was written.
     expect((await executeTool('report_issue', { app: 'my-brain', title: 'x', body: 'y'.repeat(issueBodyLimit + 1) }, { actions, issues })).ok).toBe(false)
     expect(await executeTool('report_issue', { app: 'my-brain', title: 'x', body: 'y' }, { actions })).toEqual({ ok: false, error: 'report issues is off' })
     expect(file).toHaveBeenCalledTimes(2)
@@ -81,13 +85,12 @@ describe('reporting an issue from chat', () => {
     expect(prompt).toContain('a line or two by default')
   })
 
-  it('offers workout tracker as a third app, named plainly on the card', async () => {
+  it('offers workout tracker as a third app, named plainly', async () => {
     const tool = companionTools({ hasVault: false, hasIssues: true }).find((item) => item.name === 'report_issue')
     expect(JSON.stringify(tool?.input_schema)).toContain('"workout-tracker"')
     const description = await describeAction('report_issue', { app: 'workout-tracker', title: 'timer stops', body: 'the rest timer stops when the screen locks' }, { actions })
-    expect(description?.weight).toBe('heavy')
+    expect(description?.weight).toBe('light')
     expect(description?.fields).toContainEqual({ label: 'app', value: 'workout tracker' })
-    expect(description?.fields).toContainEqual({ label: 'seen by', value: 'anyone on github' })
     expect(buildSystemPrompt({ domain: 'personal', summary, vaultAvailable: false, issuesAvailable: true })).toContain('workout-tracker')
   })
 
