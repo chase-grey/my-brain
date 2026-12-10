@@ -29,7 +29,7 @@ import { continuesThread } from './context'
 import { newId } from '../format'
 import { configuredWorkSignIn, workMicrosoftAuth, WorkSignInNeeded, type WorkCode } from '../data/workMicrosoftAuth'
 import { fileText } from './attachments'
-import { collectReplies, phonePromptLine, postRelay, withPhoneChats, withReply } from './phoneRelay'
+import { collectReplies, phonePromptLine, postRelay, relayLookMs, withPhoneChats, withReply } from './phoneRelay'
 import { attachMail, type MailReader } from './mailTools'
 import { memoryFolders } from './memory'
 import { clearHistory, conversationTitle, conversationUpdatedAt, deleteConversation, loadHistory, newConversation, resendable, resendsItself, saveConversation, type CompanionConversation, type CompanionTurn } from './companionStore'
@@ -46,7 +46,7 @@ type Borrow = 'checking' | 'ready' | 'off'
 /** The work chat away from the work pc, through work onedrive: not on this device, waiting on a sign-in, or there. */
 type Away = 'off' | 'connect' | 'ready'
 /** How often an open chat looks for the work pc's answers. */
-const relayPollMs = 8000
+const relayPollMs = 2000
 
 // Keys and tokens never contain whitespace; pasting on a phone often adds some.
 function compact(value: string): string {
@@ -337,9 +337,13 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   useEffect(() => {
     if (!viaRelay || !relayFiles) return
     let busy = false
-    const look = async () => {
-      if (busy || document.hidden || !loadHistory(domain).some((item) => item.waiting?.length)) return
+    let looked = 0
+    const look = async (due = false) => {
+      const history = loadHistory(domain)
+      if (busy || document.hidden || !history.some((item) => item.waiting?.length)) return
+      if (!due && Date.now() - looked < relayLookMs(history)) return
       busy = true
+      looked = Date.now()
       try {
         await collectReplies(relayFiles, domain, (changed) => {
           if (changed.id !== conversationRef.current.id) return
@@ -354,9 +358,9 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
         busy = false
       }
     }
-    void look()
+    void look(true)
     const timer = window.setInterval(() => { void look() }, relayPollMs)
-    const seen = () => { void look() }
+    const seen = () => { void look(true) }
     document.addEventListener('visibilitychange', seen)
     return () => {
       window.clearInterval(timer)

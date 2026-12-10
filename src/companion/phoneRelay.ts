@@ -22,6 +22,15 @@ export type RelayReply = { id?: string; text?: string; isError?: boolean; journa
 /** A message nobody answered in this long was dropped by the bridge with its file, so the phone stops waiting too. */
 export const relayGiveUpMs = 7 * 24 * 60 * 60_000
 
+/**
+ * How long to leave between looks for an answer. The pc answers most messages within half a minute, so a message
+ * just sent is asked after every two seconds; one that has waited longer is on a pc that is off or busy.
+ */
+export function relayLookMs(history: { waiting?: Waiting[] }[], now = Date.now()): number {
+  const newest = Math.max(...history.flatMap((item) => (item.waiting ?? []).map((waiting) => Date.parse(waiting.at))))
+  return now - newest < 2 * 60_000 ? 2000 : 8000
+}
+
 /** Told to claude once a thread, after the app's own prompt. */
 export const phonePromptLine = 'This thread is typed on the user\'s phone, away from the work pc, and each reply reaches them some time later. Finish what is asked in one reply without asking them to look at or do anything on the pc, and say plainly what you did and where you put it.'
 

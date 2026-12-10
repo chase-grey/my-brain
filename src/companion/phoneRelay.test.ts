@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { loadHistory, saveConversation, type CompanionConversation } from './companionStore'
-import { collectReplies, postRelay, relayGiveUpMs, relayName, withPhoneChats, withReply, type RelayFiles, type RelayReply } from './phoneRelay'
+import { collectReplies, postRelay, relayGiveUpMs, relayLookMs, relayName, withPhoneChats, withReply, type RelayFiles, type RelayReply } from './phoneRelay'
 
 function memory() {
   const values = new Map<string, string>()
@@ -119,6 +119,23 @@ describe('the work chat away from the work pc', () => {
     const next = withReply({ ...thread(), turns: [] }, first, { role: 'assistant', text: 'late', at: first.at })
     expect(next.turns.map((turn) => turn.text)).toEqual(['late'])
     expect(next.waiting).toEqual([second])
+  })
+})
+
+describe('looking for an answer', () => {
+  const sent = Date.parse('2026-12-10T20:00:00.000Z')
+  const waiting = (at: number) => ({ waiting: [{ id: 'relay-1', at: new Date(at).toISOString() }] })
+
+  it('asks every two seconds after a message just sent', () => {
+    expect(relayLookMs([waiting(sent)], sent + 30_000)).toBe(2000)
+  })
+
+  it('slows down once the pc has not answered for two minutes', () => {
+    expect(relayLookMs([waiting(sent)], sent + 3 * 60_000)).toBe(8000)
+  })
+
+  it('goes by the newest message waiting, in any thread', () => {
+    expect(relayLookMs([waiting(sent - 60 * 60_000), {}, waiting(sent)], sent + 30_000)).toBe(2000)
   })
 })
 

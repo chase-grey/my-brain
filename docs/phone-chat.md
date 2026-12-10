@@ -17,8 +17,10 @@ phone work chat ──► work OneDrive  Apps/my brain work/relay/in/<time>_<id>
 phone work chat ◄── work OneDrive  Apps/my brain work/relay/out/<same name>
 ```
 
-- The answer comes when the pc gets to it: a minute or three with the pc on and the bridge running,
-  the next morning otherwise. Nothing on the phone waits on it. A message shows `waiting for the
+- The answer comes when the pc gets to it: about a quarter of a minute for a plain question with the
+  pc on and the bridge running, the next morning otherwise. The bridge looks for a new message every
+  two seconds, and the phone looks for the answer every two seconds for the first two minutes after
+  a message is sent, every eight after. Nothing on the phone waits on it. A message shows `waiting for the
   work pc`, more can be typed behind it, and answers land under the message they answer.
 - A thread on the phone is one Claude Code session on the pc, with the vault and the work tools.
   What is asked is done there.
