@@ -4,6 +4,7 @@ import type { FreeNow } from '../domain/calendar'
 import { blockProblem, validBlockStart, type BlockInput, type TimeBlock } from '../domain/timeBlock'
 import type { ProjectStep } from '../domain/projectSteps'
 import { MONEY_FIGURES, type MoneyAccount, type MoneyFigure } from '../domain/money'
+import { PLACES, isPlace, placeOf, type AreaFields, type Place } from '../domain/areas'
 import type { Domain, Goal, Horizon, Plan, Priority, Project, Task } from '../domain/types'
 import type { AnthropicTool } from './anthropicClient'
 import type { VaultStore } from './githubVault'
@@ -74,6 +75,21 @@ export interface CompanionActions {
   todaySummary(): PlanSummary
   /** Personal only. Saves today's money numbers and hands back the way to take them out again. */
   recordMoney?(figures: Partial<Record<MoneyFigure, number>>, accounts: MoneyAccount[]): { saved: string[]; undo(): void }
+  /** Personal only. The things and challenges kept on progress, each with the slice it counts toward. */
+  listProgress?(): ProgressItem[]
+  /** Personal only. Moves a thing or a challenge to another slice, or nothing when there is no such item or it cannot go there. */
+  moveProgressItem?(kind: ProgressKind, id: string, place: Place): { item: ProgressItem; from: Place; undo(): void } | undefined
+}
+
+export type ProgressKind = 'thing' | 'challenge'
+export type ProgressItem = { kind: ProgressKind; id: string; title: string; slice: Place; done?: boolean }
+
+/** What the chat is shown of progress: titles and slices, never the logs. */
+export function progressItems(state: AreaFields, today: string): ProgressItem[] {
+  return [
+    ...state.areaThings.filter((thing) => thing.area !== 'projects').map((thing): ProgressItem => ({ kind: 'thing', id: thing.id, title: thing.title, slice: placeOf(thing) })),
+    ...state.areaChallenges.map((challenge): ProgressItem => ({ kind: 'challenge', id: challenge.id, title: challenge.title, slice: placeOf(challenge), ...(challenge.metOn || (challenge.by && challenge.by < today) ? { done: true } : {}) })),
+  ]
 }
 
 export type ToolContext = { actions: CompanionActions; vault?: VaultStore; memoryFolder?: string; mail?: MailReader; issues?: IssueStore }
@@ -124,6 +140,11 @@ const moneyTools: AnthropicTool[] = [
   { name: 'record_money', description: 'Save money numbers as of today, read off screenshots the user sent or stated by them. Only figures that were shown or stated; never work one out. savings is cash in checking and savings together, investments is brokerage and retirement together, and the three debts are what is still owed as positive numbers.', input_schema: { type: 'object', properties: { ...Object.fromEntries(MONEY_FIGURES.map((figure) => [figure, { type: 'number', description: 'dollars' }])), accounts: { type: 'array', description: 'each account shown, named as on screen without account numbers; debts negative', items: { type: 'object', properties: { name: { type: 'string' }, balance: { type: 'number' } }, required: ['name', 'balance'] } } } } },
 ]
 
+const progressTools: AnthropicTool[] = [
+  { name: 'list_progress', description: 'The things and challenges kept on the progress screen, each with its id and the slice it counts toward. Connection is in three slices: romantic, friends and family.', input_schema: { type: 'object', properties: {} } },
+  { name: 'move_progress_item', description: 'Move a thing or a challenge to another progress slice, such as a challenge from friends to romantic. Read list_progress first for the id. A thing takes its challenges and logs with it. Projects takes challenges only.', input_schema: { type: 'object', properties: { kind: { type: 'string', enum: ['thing', 'challenge'] }, id: { type: 'string' }, slice: { type: 'string', enum: [...PLACES] } }, required: ['kind', 'id', 'slice'] } },
+]
+
 const textTools: AnthropicTool[] = [
   { name: 'draft_text', description: "Show a text message draft with a button that opens the user's messaging app with it filled in. Only when the user asks for a text to be drafted. Nothing is sent: they send it themselves from there.", input_schema: { type: 'object', properties: { body: { type: 'string', description: 'the message, exactly as it should be sent' }, to: { type: 'string', description: 'who it is for: a name, or a phone number when the user gave one' } }, required: ['body'] } },
 ]
@@ -149,6 +170,7 @@ export function companionTools(options: { hasVault: boolean; hasCalendar?: boole
     ...projectTools,
     ...(has('calendar') ? calendarTools : []),
     ...moneyTools,
+    ...progressTools,
     ...textTools,
     ...(has('mail') ? mailTools : []),
     ...(options.hasIssues ? issueTools : []),
@@ -425,6 +447,21 @@ async function run(name: string, input: Args, { actions, vault, memoryFolder = '
       if (!Object.keys(figures).length && !accounts.length) throw new Error('no numbers to save')
       const { saved, undo } = actions.recordMoney(figures, accounts)
       return done({ ok: true, saved }, async () => undo())
+    }
+    case 'list_progress':
+      if (!actions.listProgress) throw new Error('progress is not kept in this space')
+      return done(actions.listProgress())
+    case 'move_progress_item': {
+      if (!actions.moveProgressItem) throw new Error('progress is not kept in this space')
+      const kind = optionalEnum(input, 'kind', ['thing', 'challenge'] as const)
+      if (!kind) throw new Error('kind is required')
+      const id = requireString(input, 'id')
+      const slice = requireString(input, 'slice')
+      if (!isPlace(slice)) throw new Error(`slice must be one of ${PLACES.join(', ')}`)
+      if (kind === 'thing' && slice === 'projects') throw new Error('projects holds challenges only')
+      const moved = actions.moveProgressItem(kind, id, slice)
+      if (!moved) throw new Error(`no ${kind} with that id`)
+      return done({ ok: true, ...moved.item, from: moved.from }, moved.from === slice ? undefined : async () => moved.undo())
     }
     case 'report_issue': {
       if (!issues) throw new Error('report issues is off')

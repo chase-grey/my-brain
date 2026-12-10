@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import {
-  CHECK_AREAS, CONNECTION_PARTS, HAPPY, areaReading, isConnectionPart, partOf, challengeText, happyLabels, mindFacts, projectThingId, projectWork, thingsOf,
-  withBook, withBookFinished, withChallenge, withHappy, withLog, withReadDay, withTap, withThing, withoutBook, withoutChallenge, withoutLog, withoutThing,
-  type AreaContext, type AreaReading, type AreaThing, type Challenge, type ChallengeCounts, type ChallengeStanding, type CheckArea, type ConnectionPart, type Happy,
+  CHECK_AREAS, CONNECTION_PARTS, HAPPY, PLACES, THING_PLACES, areaReading, isConnectionPart, isPlace, partOf, placeArea, placeOf, challengeText, happyLabels, mindFacts, projectThingId, projectWork, thingsOf,
+  withBook, withBookFinished, withChallenge, withHappy, withLog, withReadDay, withTap, withThing, withThingIn, withoutBook, withoutChallenge, withoutLog, withoutThing,
+  type AreaContext, type AreaReading, type AreaThing, type Challenge, type ChallengeCounts, type ChallengeStanding, type CheckArea, type ConnectionPart, type Happy, type Place,
 } from '../domain/areas'
 import { RING_DOMAINS, type RingArc } from '../domain/lifeRing'
 import { ratingOf } from '../domain/sliceRating'
@@ -27,27 +27,42 @@ function HappyPick({ thing, today, onProduct }: { thing: AreaThing; today: strin
   return <Segmented label={`happy with how often · ${thing.title}`} options={happyOptions} value={thing.happy ?? ''} onChange={(value) => { if (value) onProduct((current) => withHappy(current, thing, value, today)) }} />
 }
 
-function ThingSheet({ area, part: slice, thing, today, onClose, onProduct }: { area: CheckArea; /** The slice of connection it is being added from. */ part?: ConnectionPart; thing?: AreaThing; today: string; onClose: () => void; onProduct: SetProduct }) {
+/** The slices a thing or a challenge can be moved to: the ones that are on, and the one it is in. */
+function placesFor(choices: readonly Place[], off: string[], current: Place): Place[] {
+  return choices.filter((place) => place === current || !off.includes(placeArea(place).area))
+}
+
+function PlacePick({ places, value, onChange }: { places: Place[]; value: Place; onChange: (place: Place) => void }) {
+  return <Field label="in"><select value={value} onChange={(event) => { if (isPlace(event.target.value)) onChange(event.target.value) }}>{places.map((place) => <option key={place} value={place}>{place}</option>)}</select></Field>
+}
+
+function ThingSheet({ area, part: slice, thing, off, today, context, onClose, onProduct }: { area: CheckArea; /** The slice of connection it is being added from. */ part?: ConnectionPart; thing?: AreaThing; off: string[]; today: string; context: AreaContext; onClose: () => void; onProduct: SetProduct }) {
   const [title, setTitle] = useState(thing?.title ?? '')
   const [streak, setStreak] = useState(thing?.streak !== undefined ? String(thing.streak) : '')
-  const [part, setPart] = useState<ConnectionPart>(thing ? partOf(thing) : slice ?? 'friends')
+  const start = thing ? placeOf(thing) : placeOf({ area, part: slice })
+  const [place, setPlace] = useState<Place>(start)
 
   function save(event: React.FormEvent): void {
     event.preventDefault()
     const name = title.trim()
     if (!name) return
     const count = streak.trim() && Number.isFinite(Number(streak)) ? Math.max(0, Math.round(Number(streak))) : undefined
-    const { streak: _streak, streakOn: _streakOn, ...kept } = thing ?? { id: newId('thing'), area, title: name }
+    const { streak: _streak, streakOn: _streakOn, part: _part, ...kept }: AreaThing = thing ?? { id: newId('thing'), area, title: name }
     // The streak's date moves only when the number does.
     const run = count === undefined ? {} : { streak: count, streakOn: count === thing?.streak && thing.streakOn ? thing.streakOn : today }
-    onProduct((current) => withThing(current, { ...kept, title: name, ...(area === 'connection' ? { part } : {}), ...run }))
+    // A new thing starts where it was picked; one that is there already moves with its challenges and logs.
+    const where = thing ? placeArea(start) : placeArea(place)
+    onProduct((current) => {
+      const saved = withThing(current, { ...kept, title: name, ...where, ...run })
+      return thing ? withThingIn(saved, thing.id, place, today, context) : saved
+    })
     onClose()
   }
 
   return <Sheet title={thing ? thing.title : `add to ${slice ?? area}`} onClose={onClose}>
     <form className="stack" onSubmit={save}>
       <Field label="name"><input autoFocus={!thing} value={title} onChange={(event) => setTitle(event.target.value)} /></Field>
-      {area === 'connection' && <Segmented label="in" options={partOptions} value={part} onChange={setPart} />}
+      <PlacePick places={placesFor(THING_PLACES, off, start)} value={place} onChange={setPlace} />
       <Field label="streak"><input inputMode="numeric" min="0" type="number" value={streak} onChange={(event) => setStreak(event.target.value)} /></Field>
       <div className="actions">
         <button className="primary" type="submit" disabled={!title.trim()}>save</button>
@@ -60,17 +75,21 @@ function ThingSheet({ area, part: slice, thing, today, onClose, onProduct }: { a
 
 const countsLabels: Record<ChallengeCounts, string> = { logs: 'what i mark', journal: 'journal days', books: 'books finished' }
 
-function ChallengeSheet({ area, part: slice, challenge, things, today, context, onClose, onProduct }: { area: CheckArea; part?: ConnectionPart; challenge?: Challenge; things: AreaThing[]; today: string; context: AreaContext; onClose: () => void; onProduct: SetProduct }) {
+function ChallengeSheet({ area: from, part: slice, challenge, product, today, context, onClose, onProduct }: { area: CheckArea; part?: ConnectionPart; challenge?: Challenge; product: ProductState; today: string; context: AreaContext; onClose: () => void; onProduct: SetProduct }) {
   const [title, setTitle] = useState(challenge?.title ?? '')
   const [target, setTarget] = useState(challenge ? String(challenge.target) : '')
   const [by, setBy] = useState(challenge?.by ?? '')
   const [thingId, setThingId] = useState(challenge?.thingId ?? '')
-  const [counts, setCounts] = useState<ChallengeCounts>(challenge?.counts ?? 'logs')
-  const [part, setPart] = useState<ConnectionPart>(challenge ? partOf(challenge) : slice ?? 'friends')
+  const [picked, setCounts] = useState<ChallengeCounts>(challenge?.counts ?? 'logs')
+  const start = challenge ? placeOf(challenge) : placeOf({ area: from, part: slice })
+  const [place, setPlace] = useState<Place>(start)
+  const { area, part } = placeArea(place)
+  // Journal days and books are mind's; anywhere else a challenge counts what is marked.
+  const counts: ChallengeCounts = area === 'mind' ? picked : 'logs'
   const ready = title.trim() && Number(target) >= 1
   // A challenge counts for the things of the slice it is in.
-  const mine = area === 'connection' ? things.filter((thing) => partOf(thing) === part) : things
-  const name = area === 'connection' ? part : area
+  const mine = thingsOf(area, product, product.projects, part)
+  const name = part ?? area
 
   function save(event: React.FormEvent): void {
     event.preventDefault()
@@ -78,7 +97,7 @@ function ChallengeSheet({ area, part: slice, challenge, things, today, context, 
     const next: Challenge = {
       id: challenge?.id ?? newId('challenge'), area, title: title.trim(), target: Math.round(Number(target)), counts,
       startOn: challenge?.startOn ?? today, taps: challenge?.taps ?? 0,
-      ...(area === 'connection' ? { part } : {}), ...(by ? { by } : {}), ...(counts === 'logs' && mine.some((thing) => thing.id === thingId) ? { thingId } : {}), ...(challenge?.metOn ? { metOn: challenge.metOn } : {}),
+      ...(part ? { part } : {}), ...(by ? { by } : {}), ...(counts === 'logs' && mine.some((thing) => thing.id === thingId) ? { thingId } : {}), ...(challenge?.metOn ? { metOn: challenge.metOn } : {}),
     }
     onProduct((current) => withChallenge(current, next, today, context))
     onClose()
@@ -87,7 +106,7 @@ function ChallengeSheet({ area, part: slice, challenge, things, today, context, 
   return <Sheet title={challenge ? 'edit challenge' : 'challenge'} onClose={onClose}>
     <form className="stack" onSubmit={save}>
       <Field label="what"><input autoFocus={!challenge} value={title} onChange={(event) => setTitle(event.target.value)} /></Field>
-      {area === 'connection' && <Segmented label="in" options={partOptions} value={part} onChange={setPart} />}
+      <PlacePick places={placesFor(PLACES, product.ringOff, start)} value={place} onChange={setPlace} />
       <div className="grid-2">
         <Field label="how many"><input inputMode="numeric" min="1" type="number" value={target} onChange={(event) => setTarget(event.target.value)} /></Field>
         <Field label="by"><input type="date" value={by} onChange={(event) => setBy(event.target.value)} /></Field>
@@ -275,8 +294,8 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
       <ul className="slice-facts">{done.map((project) => <li key={project.id}><span>{project.title}</span></li>)}</ul>
     </Card>}
 
-    {thing && <ThingSheet area={area} part={part} thing={thing === 'new' ? undefined : thing} today={today} onClose={() => setThing(undefined)} onProduct={onProduct} />}
-    {challenge && <ChallengeSheet area={area} part={part} challenge={challenge === 'new' ? undefined : challenge} things={things.map((item) => item.thing)} today={today} context={context} onClose={() => setChallenge(undefined)} onProduct={onProduct} />}
+    {thing && <ThingSheet area={area} part={part} thing={thing === 'new' ? undefined : thing} off={product.ringOff} today={today} context={context} onClose={() => setThing(undefined)} onProduct={onProduct} />}
+    {challenge && <ChallengeSheet area={area} part={part} challenge={challenge === 'new' ? undefined : challenge} product={product} today={today} context={context} onClose={() => setChallenge(undefined)} onProduct={onProduct} />}
     {logging && (area === 'connection'
       ? <SawSomeoneSheet part={part} product={product} today={today} onClose={() => setLogging(false)} onProduct={onProduct} />
       : <AreaLogSheet area={area} product={product} today={today} journalDays={journalDays} onClose={() => setLogging(false)} onProduct={onProduct} />)}
