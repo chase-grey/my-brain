@@ -91,23 +91,26 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   const journalDays = useJournalDays(domain === 'personal' ? journalVault : undefined)
   const [log, setLog] = useState<LogKind>()
   const [slice, setSlice] = useState<RatedSlice | undefined>(sliceFromHash)
-  const pushed = useRef(false)
+  // How many steps into the wheel this screen has put on the history: a slice, or connection and then one of its three.
+  const pushed = useRef(0)
   useEffect(() => {
-    const onPop = () => { pushed.current = false; setSlice(sliceFromHash()) }
+    const onPop = () => { pushed.current = Math.max(0, pushed.current - 1); setSlice(sliceFromHash()) }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
   function openSlice(next: RatedSlice): void {
+    const deeper = slice === 'connection' && isConnectionPart(next)
     setSlice(next)
-    if (pushed.current) history.replaceState(null, '', `#progress/${next}`)
-    else { history.pushState(null, '', `#progress/${next}`); pushed.current = true }
+    if (pushed.current && !deeper) history.replaceState(null, '', `#progress/${next}`)
+    else { history.pushState(null, '', `#progress/${next}`); pushed.current += 1 }
   }
 
   function closeSlice(): void {
     if (pushed.current) { history.back(); return }
-    setSlice(undefined)
-    history.replaceState(null, '', '#progress')
+    const up = slice && isConnectionPart(slice) ? 'connection' : undefined
+    setSlice(up)
+    history.replaceState(null, '', up ? `#progress/${up}` : '#progress')
   }
 
   const goals = product.goals.filter((goal) => goal.domain === domain && goal.status === 'active')
@@ -115,17 +118,19 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   const receipt = commitment ? buildWeekReceipt(commitment, product.activities.filter((item) => item.domain === domain), product.dayOverrides) : undefined
   const waiting = product.delegations.filter((item) => item.domain === domain && item.status !== 'delivered')
   const ring = domain === 'personal' ? buildLifeRing(product.ringEvidence, product.ringCommitments, currentDay, product.ringOff, product.bodyTracker && bodyReading(product.bodyTracker, currentDay), { money: moneyReading(product.moneyGoals, product.moneySnapshots, currentDay), rest: restReading(product.restDays, product.restGoals, currentDay), areas: areaReadings(product, currentDay, { projects: product.projects, activities: product.activities, journalDays }), ratings: product.sliceRatings }) : []
-  // Connection opens a slice at a time, never as a whole.
-  const open = domain === 'personal' ? openSlices(ring).find((arc) => sliceName(arc) === slice) : undefined
+  // Connection is one slice on the wheel until it is tapped; then its three show, and each opens on its own.
+  const split = domain === 'personal' ? ring.find((arc) => arc.parts && arc.domain === slice) : undefined
+  const open = domain === 'personal' && !split ? openSlices(ring).find((arc) => sliceName(arc) === slice) : undefined
   const openName = open && sliceName(open)
+  const inside = open ?? split
 
   return <>
-    <header className={`view-head${domain === 'personal' ? ' wheel-head' : ''}${open ? ' is-open' : ''}`} style={open ? { '--hue': wheelHue[open.domain] } as React.CSSProperties : undefined}>
-      {open
+    <header className={`view-head${domain === 'personal' ? ' wheel-head' : ''}${inside ? ' is-open' : ''}`} style={inside ? { '--hue': wheelHue[inside.domain] } as React.CSSProperties : undefined}>
+      {inside
         ? <button className="icon-button" type="button" aria-label="back to the wheel" onClick={closeSlice}><Icon name="back" /></button>
         : <h1>progress</h1>}
-      {domain === 'personal' && <LifeWheel arcs={ring} selected={openName} compact={!!open} onSelect={openSlice} />}
-      {open && <h1 className="slice-title">{openName}</h1>}
+      {domain === 'personal' && <LifeWheel arcs={ring} selected={openName ?? split?.domain} compact={!!open} onSelect={openSlice} />}
+      {inside && <h1 className="slice-title">{openName ?? split!.domain}</h1>}
       {(domain === 'personal' || onReview) && <Menu items={[
         ...(domain === 'personal' ? [
           { label: 'saw someone', onSelect: () => setLog('connection') },
@@ -144,19 +149,19 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
     {open?.area && <AreaDetail key={openName} arc={open} product={product} tasks={tasks} today={currentDay} journalDays={journalDays} onProduct={onProduct} onGoals={onGoals} onProject={onProject} />}
     {open && !open.money && !open.rest && !open.area && <SliceDetail key={open.domain} arc={open} onGoals={onGoals} />}
 
-    {!open && <Card title="this week" aside={receipt && <span className="count">{receipt.paid ? 'paid' : `${hours(receipt.remainingMin)} left`}</span>}>
+    {!inside && <Card title="this week" aside={receipt && <span className="count">{receipt.paid ? 'paid' : `${hours(receipt.remainingMin)} left`}</span>}>
       {receipt
         ? <><Bar fraction={receipt.plannedMin ? receipt.clearedMin / receipt.plannedMin : 0} marker={weekElapsed()} /><p className="fit">{hours(receipt.clearedMin)} of {hours(receipt.plannedMin)} cleared</p></>
         : <Empty>no weekly target · <button className="link" type="button" onClick={onGoals}>set one</button></Empty>}
     </Card>}
 
-    {!open && <Card title="goals">
+    {!inside && <Card title="goals">
       {goals.length
         ? <ul className="goals">{goals.map((goal) => <GoalRow key={goal.id} goal={goal} product={product} currentDay={currentDay} held={heldEvents[goal.id]} onOpen={onGoals} />)}</ul>
         : <Empty>no goals yet · <button className="link" type="button" onClick={onGoals}>add one</button></Empty>}
     </Card>}
 
-    {!open && waiting.length > 0 && <Card title="waiting" aside={<span className="count">{waiting.length}</span>}>
+    {!inside && waiting.length > 0 && <Card title="waiting" aside={<span className="count">{waiting.length}</span>}>
       <ul className="rows">{waiting.map((item) => <li className="row" key={item.id}><div className="row-main"><span className="row-title">{item.title}</span>{item.assignee && <small>{item.assignee}</small>}</div><button className="link" type="button" onClick={() => onProduct((current) => ({ ...current, delegations: current.delegations.map((entry) => entry.id === item.id ? { ...entry, status: 'delivered' } : entry) }))}>delivered</button></li>)}</ul>
     </Card>}
 

@@ -38,6 +38,11 @@ function wedge(from: number, to: number, inner: number, outer: number, gap = GAP
   return `M${point(inner, from + back(inner, gap))} L${point(outer, from + back(outer, gap))} A${outer} ${outer} 0 ${large} 1 ${point(outer, to - back(outer, gapTo))} L${point(inner, to - back(inner, gapTo))} A${inner} ${inner} 0 ${large} 0 ${point(inner, from + back(inner, gap))} Z`
 }
 
+/** Whether an area split in parts shows them: only while it or one of them is open. */
+export function revealed(whole: RingArc, selected?: RatedSlice): boolean {
+  return selected !== undefined && (selected === whole.domain || (whole.parts ?? []).some((part) => sliceName(part) === selected))
+}
+
 /** How vivid a slice should read: 0 is grey, 1 is the domain's full hue. */
 export function sliceHealth(arc: RingArc): number {
   if (arc.state === 'dormant' || arc.state === 'unknown' || arc.fill === undefined) return 0
@@ -67,8 +72,8 @@ export function LifeWheel({ arcs, selected, compact, onSelect }: { arcs: RingArc
   return <div className={`wheel-frame${compact ? ' is-compact' : ''}`} ref={frame}>
     <svg className="wheel" viewBox={`-${VIEW.x} -${VIEW.y} ${VIEW.x * 2} ${VIEW.y * 2}`} role="group" aria-label="life wheel">
       {arcs.flatMap((whole, index) => {
-        // An area split in parts keeps its place on the wheel, and its parts share it evenly.
-        const parts = whole.parts ?? [whole]
+        // An area split in parts is one slice, reading their average, until it or one of its parts is opened; then its parts share its place evenly.
+        const parts = whole.parts && revealed(whole, selected) ? whole.parts : [whole]
         return parts.map((arc, at) => ({ arc, from: START + (index + at / parts.length) * step, to: START + (index + (at + 1) / parts.length) * step, gap: at ? PART_GAP : GAP, gapTo: at < parts.length - 1 ? PART_GAP : GAP }))
       }).map(({ arc, from, to, gap, gapTo }) => {
         const name = sliceName(arc)
@@ -76,7 +81,8 @@ export function LifeWheel({ arcs, selected, compact, onSelect }: { arcs: RingArc
         const health = sliceHealth(arc)
         const extent = arc.fill === undefined ? 0 : INNER + (OUTER - INNER) * Math.max(0.12, arc.fill)
         const hue = wheelHue[arc.domain]
-        const dim = selected !== undefined && selected !== name
+        // With the whole opened, its parts stay lit to be picked.
+        const dim = selected !== undefined && selected !== name && !(arc.part && selected === arc.domain)
         const label = name
         const anchor = mid < 10 || mid > 350 || Math.abs(mid - 180) < 10 ? 'middle' : mid < 180 ? 'start' : 'end'
         const [lx, ly] = point(LABEL, mid).split(' ').map(Number)

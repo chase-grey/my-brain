@@ -54,6 +54,25 @@ it('dims every other slice while one is selected', () => {
   expect(html).toContain('is-compact')
 })
 
+it('draws connection as one slice until it is opened', () => {
+  const split = buildLifeRing([], [], today, [], undefined, { areas: areaReadings(emptyAreaFields, today) })
+  const html = renderToStaticMarkup(<LifeWheel arcs={split} onSelect={() => {}} />)
+  expect(html.match(/role="button"/g)).toHaveLength(8)
+  expect(html).toContain('>connection<')
+  expect(html).not.toContain('>friends<')
+  const other = renderToStaticMarkup(<LifeWheel arcs={split} selected="body" compact onSelect={() => {}} />)
+  expect(other).not.toContain('>friends<')
+})
+
+it('shows connection\'s three, lit, once connection is tapped', () => {
+  const split = buildLifeRing([], [], today, [], undefined, { areas: areaReadings(emptyAreaFields, today) })
+  const html = renderToStaticMarkup(<LifeWheel arcs={split} selected="connection" onSelect={() => {}} />)
+  expect(html.match(/role="button"/g)).toHaveLength(10)
+  expect(html).not.toContain('>connection<')
+  // The seven other areas dim; the three are there to be picked.
+  expect(html.match(/is-dim/g)).toHaveLength(7)
+})
+
 it('draws connection as romantic, friends and family, sharing the place connection had', () => {
   const split = buildLifeRing([], [], today, [], undefined, { areas: areaReadings(emptyAreaFields, today) })
   const html = renderToStaticMarkup(<LifeWheel arcs={split} selected="friends" onSelect={() => {}} />)
