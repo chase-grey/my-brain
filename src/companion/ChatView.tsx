@@ -24,7 +24,7 @@ import { AnthropicClient } from './anthropicClient'
 import { BridgeCompanionClient } from './bridgeCompanion'
 import { BridgeModelClient, KeyFirstClient, borrowBridge, bridgeModelReady, bridgeReachedBefore, rememberBridge } from './bridgeModel'
 import { CompanionError, createAnthropicCompanion, createBridgeCompanion, type AssistantReply, type Companion, type PendingApprovals, type Undo } from './companion'
-import { buildSystemPrompt, pastePrompt } from './companionPrompt'
+import { buildSystemPrompt, buildWorkPrompt, pastePrompt } from './companionPrompt'
 import { continuesThread } from './context'
 import { newId } from '../format'
 import { configuredWorkSignIn, workMicrosoftAuth, WorkSignInNeeded, type WorkCode } from '../data/workMicrosoftAuth'
@@ -278,7 +278,9 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   const companion = useMemo<Companion | undefined>(() => {
     const systemPrompt = (memoryIndex?: string) => buildSystemPrompt({ domain, summary: summaryRef.current, vaultAvailable: domain === 'work' ? true : hasVault, memoryIndex, notes: fallbackVault ? 'onedrive' : 'homebase', userName, mailAvailable: domain === 'personal' && Boolean(mailRef.current), issuesAvailable: Boolean(issuesRef.current), mail: conversationRef.current.mail, canBlockTime: domain === 'work' ? Boolean(actionsRef.current.blockTime) : hasCalendarRef.current && Boolean(actionsRef.current.blockTime) })
     if (domain === 'work') {
-      return createBridgeCompanion({ client: new BridgeCompanionClient(), sessionId: () => conversationRef.current.sessionId, systemPrompt, model: modelShortName(model), effort: settings.chatEffort, actions: () => actionsRef.current })
+      // The bridge keeps a claude waiting for the next new thread, so the rules go apart from the plan as it is now.
+      const workPrompt = () => buildWorkPrompt({ summary: summaryRef.current, userName, canBlockTime: Boolean(actionsRef.current.blockTime) })
+      return createBridgeCompanion({ client: new BridgeCompanionClient(), sessionId: () => conversationRef.current.sessionId, systemPrompt: () => workPrompt().rules, plan: () => workPrompt().plan, model: modelShortName(model), effort: settings.chatEffort, actions: () => actionsRef.current })
     }
     if (!hasKey) return undefined
     const keyClient = () => usesAnthropic(domain, settings) ? new AnthropicClient(apiKey) : new OpenAiCompatClient(apiKey, baseUrl, provider.id === 'custom' ? 'the ai service' : provider.label)
@@ -549,8 +551,8 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     const next: CompanionConversation = { ...base, turns: [...base.turns, turn], waiting: [...(base.waiting ?? []), waiting] }
     update(next)
     try {
-      const systemPrompt = `${buildSystemPrompt({ domain, summary: summaryRef.current, vaultAvailable: true, userName })}\n\n${phonePromptLine}`
-      await postRelay(relayFiles, { ...waiting, thread: next.id, text: words, systemPrompt, model: modelShortName(model), effort: settings.chatEffort })
+      const { rules, plan } = buildWorkPrompt({ summary: summaryRef.current, userName })
+      await postRelay(relayFiles, { ...waiting, thread: next.id, text: words, systemPrompt: `${rules}\n\n${phonePromptLine}`, context: plan, model: modelShortName(model), effort: settings.chatEffort })
     } catch (error) {
       noteDevice('chat', 'relay send failed', { kind: errorLine(error) }, true)
       const failed: CompanionTurn = { role: 'assistant', text: "couldn't send", at: new Date().toISOString(), error: true }

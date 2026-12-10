@@ -4,7 +4,7 @@ import { BridgeCompanionClient } from './bridgeCompanion'
 import { createAnthropicCompanion, createBridgeCompanion, maxModelCalls } from './companion'
 import type { CompanionActions } from './companionTools'
 import { fakeActions } from './companionTools.test'
-import { buildSystemPrompt, timeNowLine } from './companionPrompt'
+import { buildSystemPrompt, buildWorkPrompt, timeNowLine } from './companionPrompt'
 import { clearHistory, conversationTitle, deleteConversation, historyStorageKey, loadHistory, resendWithinMs, resendable, resendsItself, saveConversation, type CompanionTurn } from './companionStore'
 
 const reply = (content: MessagesResponse['content'], stop_reason = 'end_turn'): MessagesResponse => ({ id: 'm', content, stop_reason })
@@ -345,5 +345,46 @@ describe('sending a failed message again', () => {
     expect(resendsItself([asked, failed], at + 60_000)).toBe(true)
     expect(resendsItself([asked, failed], at + resendWithinMs + 1)).toBe(false)
     expect(resendable([asked, failed])).toBe(asked)
+  })
+})
+
+describe('the work chat and the claude kept waiting for it', () => {
+  const empty = { openCount: 0, dueToday: [], overdue: [], thisWeek: [], suggested: [], goals: [], projects: [] }
+  const task = { id: 't1', title: 'write the review', estimateMin: 30, priority: 2, dueDate: '2026-12-11' }
+  const monday = { ...empty, today: '2026-12-07' }
+  const thursday = { ...empty, today: '2026-12-10', openCount: 4, dueToday: [task], freeNow: { freeMin: 47, nextStart: '2026-12-10T15:00:00' }, goals: [{ id: 'g1', title: 'ship it', horizon: 'quarter' }], projects: [{ id: 'p1', title: 'Lab upgrade', mode: 'active' }] }
+
+  it('keeps the rules the same whatever the day and the tasks are, so a process started earlier still fits', () => {
+    const before = buildWorkPrompt({ summary: monday as never, userName: 'Sam', canBlockTime: true })
+    const after = buildWorkPrompt({ summary: thursday as never, userName: 'Sam', canBlockTime: true })
+    expect(after.rules).toBe(before.rules)
+    expect(after.rules).not.toContain('2026')
+    expect(after.rules).not.toContain('open tasks')
+    expect(after.rules).toContain('Space: work.')
+    expect(after.rules).toContain('<block-time')
+    expect(after.rules).toContain('between <plan> tags')
+  })
+
+  it('puts the day and the plan as it is now in what goes with the first message', () => {
+    const { plan } = buildWorkPrompt({ summary: thursday as never })
+    expect(plan.startsWith('<plan>\nToday: 2026-12-10 (local date).')).toBe(true)
+    expect(plan.endsWith('\n</plan>')).toBe(true)
+    expect(plan).toContain('4 open tasks. The calendar is clear for 47 minutes, until an event at 3pm.')
+    expect(plan).toContain('- write the review (id t1 · due 2026-12-11, 30m, p2)')
+    expect(plan).toContain('- ship it (id g1, quarter)')
+    expect(plan).toContain('- Lab upgrade (id p1, mode active)')
+  })
+
+  it('sends the plan with a new thread and not with one carried on', async () => {
+    const sent: Record<string, unknown>[] = []
+    const client = { chat: async (request: Record<string, unknown>) => { sent.push(request); return { text: 'ok', sessionId: 's1', isError: false } } } as unknown as BridgeCompanionClient
+    let sessionId: string | undefined
+    const companion = createBridgeCompanion({ client, sessionId: () => sessionId, systemPrompt: () => 'rules', plan: () => '<plan>now</plan>' })
+    await companion.send('hi')
+    sessionId = 's1'
+    await companion.send('and then')
+    expect(sent[0]).toMatchObject({ text: 'hi', systemPrompt: 'rules', context: '<plan>now</plan>' })
+    expect(sent[1].systemPrompt).toBeUndefined()
+    expect('context' in sent[1]).toBe(false)
   })
 })

@@ -22,6 +22,9 @@ phone work chat ◄── work OneDrive  Apps/my brain work/relay/out/<same name
   two seconds, and the phone looks for the answer every two seconds for the first two minutes after
   a message is sent, every eight after. Nothing on the phone waits on it. A message shows `waiting for the
   work pc`, more can be typed behind it, and answers land under the message they answer.
+- The bridge keeps a Claude Code started and waiting (`work/bridge/claude-warm.ps1`), so an answer does not
+  wait for one to start. The phone sends the chat's rules and the plan as it is now apart, since the
+  waiting process was started with the rules before the message was typed.
 - A thread on the phone is one Claude Code session on the pc, with the vault and the work tools.
   What is asked is done there.
 - **Brought over.** `past chats` at the desk lists the phone's threads with the ones typed there, and

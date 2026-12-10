@@ -1,4 +1,4 @@
-export type BridgeChatRequest = { text: string; /** Ids from `upload`. */ files?: string[]; sessionId?: string; systemPrompt?: string; model?: string; effort?: string }
+export type BridgeChatRequest = { text: string; /** Ids from `upload`. */ files?: string[]; sessionId?: string; systemPrompt?: string; /** The plan as it is now, for a new thread's first message (`buildWorkPrompt`). */ context?: string; model?: string; effort?: string }
 export type BridgeChatResponse = { text: string; sessionId: string; isError: boolean }
 /** `model` is set by a bridge that has `/chat/model`; one started before that route existed leaves it out. */
 export type BridgeChatStatus = { claude: boolean; claudePath?: string; vault: boolean; vaultPath: string; model?: boolean }

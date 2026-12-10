@@ -248,7 +248,10 @@ export function createAnthropicCompanion(deps: {
 export function createBridgeCompanion(deps: {
   client: BridgeCompanionClient
   sessionId: () => string | undefined
+  /** What a new thread's claude is started with. With `plan`, only what stays the same from one thread to the next. */
   systemPrompt: () => string
+  /** The plan as it is now, sent with a new thread's first message, so the bridge can have a claude waiting (`buildWorkPrompt`). */
+  plan?: () => string
   /** A Claude Code alias ("sonnet") or full model name; the bridge's default when left out. */
   model?: string
   effort?: string
@@ -307,7 +310,7 @@ export function createBridgeCompanion(deps: {
           if (item.kind === 'text') words.unshift(fileText(item))
           else files.push(await deps.client.upload(item.name, fromBase64(item.data)))
         }
-        response = await deps.client.chat({ text: words.filter(Boolean).join('\n\n'), ...(files.length ? { files } : {}), sessionId, systemPrompt: sessionId ? undefined : deps.systemPrompt(), ...(deps.model ? { model: deps.model } : {}), ...(deps.effort ? { effort: deps.effort } : {}) })
+        response = await deps.client.chat({ text: words.filter(Boolean).join('\n\n'), ...(files.length ? { files } : {}), sessionId, systemPrompt: sessionId ? undefined : deps.systemPrompt(), ...(!sessionId && deps.plan ? { context: deps.plan() } : {}), ...(deps.model ? { model: deps.model } : {}), ...(deps.effort ? { effort: deps.effort } : {}) })
       } catch (error) {
         const failure = mapCompanionError(error)
         // A bridge that could not be reached never heard the message.

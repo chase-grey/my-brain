@@ -25,13 +25,18 @@ The app draws its own dark ground, so the page carries `<meta name="darkreader-l
 
 Chase, 2026-11-25. A list that is empty because everything on it was dealt with is celebrated, not reported: the accent dot with the check cut out (`Done` in `src/ui.tsx`), no words, as my-mail's empty inbox. Today and this week on today wear it when nothing is due. The pattern is `~/.claude/patterns/empty-states.md`. An empty list that owes nothing either way (no notes yet, nothing found, loading) keeps its plain words (`Empty`). `done.test.tsx` holds this.
 
-## personal care
+## repeating tasks
 
-Chase, 2026-12-10. `habits.test.ts` and `Whereabouts.test.tsx` hold these; the rules are in `src/domain/habits.ts`.
+Chase, 2026-12-10: the vitamins are tasks, and anyone can make a task that repeats, with a streak, freezes and a view of how consistent they are. `routine.test.ts`, `TaskPage.test.tsx` and `allTasks.test.ts` hold these; the rules are in `src/domain/routine.ts`. There is no personal care card and no habit apart from a task; do not bring one back.
 
-- A personal care row (multivitamin, iron) has a place, as a task has, and both start at home. Away from its place it is not on today at all, not shown with a hint (`partHere`). A row with no place is on today anywhere.
-- A row opens from today to be edited, the way a task does: its name, how often, where and when (`HabitSheet` in `TodayView.tsx`). The check ticks it; the name opens it.
-- What he changed is kept with the settings (`care`), so it rides in settings.json to every device, and is laid over the habits when the app opens and at every sync (`applyCare`). A new thing he can change about a row goes the same way.
+- A task repeats when `repeats` on its form is set: every day, every other day, every 3 days, every week, or certain days of the week. It is on today the days it is due, is ticked like any task, and lists under routines on `tasks`. It has no due date, hide until, reminder or store, and takes a time of day (`when`).
+- A repeating task is kept by the app, never by To Do. A new task can be made repeating and a repeating one changed; a task To Do holds cannot be turned into one, and a repeating one cannot be turned back.
+- A personal repeating task with a place is on today only there: away from it the row is not drawn, not shown with a hint (`routineHere`). The multivitamin and iron start at home. Work tasks are all at work and stay.
+- The streak is due days done in a row (`streakOf`). Today not yet done ends nothing. A freeze is earned for each seven in a row, two are held at most, and a missed day spends one by itself; with none held the streak ends. Nothing is asked.
+- Every day it was done is kept 400 days (`doneDays`), and the streak is counted from those days each time, never stored. Changing how often starts the new rule today and carries the streak and freezes into it (`withRule`).
+- Opening one shows its streak, the freezes held, the last five weeks a day at a time and how many of the last four weeks' due days were kept (`RoutineCard`). Its row says the streak once it is two or more, in place of the length.
+- It rides to every device: one record a task in the account's log (`routine`), deleted ones too, and the record made last stands (`mergeRoutines`). Anything new he can set on one goes in that record.
+- Reviews are told each one's days kept out of days due, and its streak.
 
 ## done today
 
@@ -40,7 +45,6 @@ Chase, 2026-11-25. `doneToday.test.ts` and `motion.test.tsx` hold these.
 - Today ends with a `done today` card: what was ticked off today in this space, tasks, store items and routines, newest first (`doneToday` in `src/domain/doneToday.ts`). It is not drawn until something is done, and "today" is the day on this device's clock, not the utc day.
 - A task ticked off leaves the list it was on and turns up there. The today card keeps its count, and wears the check when everything due is done.
 - Each row's check takes the task back.
-- Personal care keeps its own card and checks and is not repeated there.
 
 ## motion
 
@@ -186,6 +190,17 @@ Chase, 2026-12-08. The whole of it is in `docs/phone-chat.md`.
 - The code is typed in the phone's browser, so the app is away while it waits (Chase, 2026-12-10, after `couldn't connect` on every try). Only microsoft saying no, or the code running out, ends the wait: a request that did not get through or an answer that says nothing is asked again at the next turn, as Transcribe does. Asking for the code and a quiet renewal are tried once more. A sign-in the device cannot seal still connects, held only while the app is open. A failed connect offers `sign-in log` beside it, and every step and refusal has its line there.
 - `phoneRelay.test.ts` and `workMicrosoftAuth.test.ts` hold these.
 - The relay carries words only. The files leave OneDrive after a week, on the bridge's side.
+
+## the claude kept waiting
+
+Chase, 2026-12-10, after the work chat was slow: five of the six seconds of a plain answer were Claude Code starting. The bridge's side is `work/bridge/claude-warm.ps1`; `companion.test.ts` holds the app's.
+
+- The bridge keeps Claude Code started for the work chat, at the desk and from the phone: one process waiting for the next new thread, and the one that answered last, for the next message in its thread. A message one of them fits is answered in about a second. Any other starts its own, as every message used to, and that one is kept.
+- A process takes its system prompt when it starts, before anything is typed. So the work chat's prompt goes in two (`buildWorkPrompt`): `rules`, what stays the same from one thread to the next, and `plan`, the day and the tasks as they are now, which goes with a new thread's first message. Nothing that changes with the day, the clock or the tasks goes in `rules`: the process that was waiting would not fit, and the answer is slow again with nothing to show why.
+- Two processes at most, about 200 mb each. The thread's leaves after 15 minutes without a message, the waiting one is replaced after four hours or when the day changes, and both go when the bridge stops.
+- A session is never open in two processes. Opening a thread in session runner ends the one kept for it here.
+- What asks claude once and is done (a review, the queue picks) starts its own, and so does `/chat/model`, the personal chat's.
+- `GET /chat/status` says what is waiting and how many messages a waiting process answered (`warm`).
 
 ## the personal chat's budget and mail
 

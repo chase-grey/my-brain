@@ -16,7 +16,7 @@ export type RelayFiles = {
   writeJson(path: string, value: unknown): Promise<void>
 }
 
-export type RelayRequest = { id: string; at: string; thread: string; text: string; systemPrompt?: string; model?: string; effort?: string }
+export type RelayRequest = { id: string; at: string; thread: string; text: string; systemPrompt?: string; /** The plan as it is now, for a new thread's first message (`buildWorkPrompt`). */ context?: string; model?: string; effort?: string }
 export type RelayReply = { id?: string; text?: string; isError?: boolean; journal?: boolean }
 
 /** A message nobody answered in this long was dropped by the bridge with its file, so the phone stops waiting too. */

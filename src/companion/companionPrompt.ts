@@ -81,19 +81,20 @@ export function pastePrompt(context: Omit<PromptContext, 'domain' | 'vaultAvaila
   ].join('\n\n')
 }
 
-export function buildSystemPrompt({ domain, summary, vaultAvailable, memoryIndex, notes = 'homebase', userName, mailAvailable = false, issuesAvailable = false, mail, canBlockTime = false }: PromptContext): string {
+function vaultLineFor(domain: Domain, vaultAvailable: boolean, plainNotes: boolean): string {
   const vault = vaultNames[domain]
-  const plainNotes = domain === 'personal' && notes === 'onedrive'
-  const vaultLine = plainNotes
+  return plainNotes
     ? vaultAvailable
       ? `The user's notes are reachable through the note tools: markdown files in folders, starting empty. Make folders as they are needed. Task syntax inside notes: "- [ ] text 📅 YYYY-MM-DD". Link notes with [[wikilinks]]. Prefer append_note for logs. Read a note before replacing it.`
       : `The user's notes are not reachable from here, so say so if asked about notes.`
     : vaultAvailable
       ? `The ${vault} Obsidian vault is reachable through the note tools. Folders: 00 Weekly Plans/ (YYYY-WNN.md), 20 Projects/, 50 Someday-Maybe/, 70 Goals/${domain === 'personal' ? ', 40 Transcripts/ (recorded conversations, YYYY-MM-DD title.md, speaker-labeled lines; read on request, never written by you), notes/ (general notes and lists), notes/journal/YYYY/YYYY-MM-DD.md (the journal: a file a day in a folder for its year, each entry under a heading; read on request, never written or tidied by you)' : ''}. Task syntax inside notes: "- [ ] text 📅 YYYY-MM-DD". Link notes with [[wikilinks]]. Keep YAML frontmatter when rewriting a note. Prefer append_note for logs and weekly plans. Read a note before replacing it.${domain === 'personal' ? ' Trips live in 30 Trips/: packing/<type>.md are the default packing lists by trip type (always.md goes on every trip), and each trip is a folder "YYYY-MM destination" holding trip.md and packing.md. Packing lists are "- [ ] item" checklists under ## section headings. Use list_trips, create_trip, and edit_packing_list for them rather than write_note; the packing.md of a trip is a copy, so changing it never changes the defaults.' : ''}`
       : `The ${vault} vault is not reachable from here, so say so if asked about notes.`
-  const parts = [
-    `You are the companion inside My Brain, a personal planning app. Space: ${domain}. Today: ${summary.today} (local date).`,
-    ...(userName?.trim() ? [`The user's name is ${userName.trim()}.`] : []),
+}
+
+/** The plan as the chat is told it: what is open, the time there is right now, what is due, and the goals and projects. */
+function planLines(summary: PlanSummary): string[] {
+  return [
     [`${summary.openCount} open tasks.`, timeNowLine(summary)].filter(Boolean).join(' '),
     section('Due today:', summary.dueToday.map(taskLine)),
     section('Overdue:', summary.overdue.map(taskLine)),
@@ -101,6 +102,38 @@ export function buildSystemPrompt({ domain, summary, vaultAvailable, memoryIndex
     section('Suggested next:', summary.suggested.map(taskLine)),
     section('Active goals:', summary.goals.map((goal) => `- ${goal.title} (id ${goal.id}, ${goal.horizon}${goal.targetDate ? `, target ${goal.targetDate}` : ''})`)),
     section('Active projects:', summary.projects.map((project) => `- ${project.title} (id ${project.id}, mode ${project.mode})`)),
+  ]
+}
+
+const answerRule = 'Answer for a phone screen: a line or two by default, longer only when the user asks for detail. Plain, bullets when listing, no tables, headers only for long answers. No follow-up offers, no caveats, and never repeat what an approval card or receipt already shows. Never say a task, goal, or note change is done unless the tool returned ok. If a tool fails, say what failed.'
+
+/**
+ * The work chat's prompt in two. The bridge keeps a Claude Code started and waiting for the next new thread, and a
+ * process takes its system prompt when it starts, before anything has been typed. So `rules` holds only what stays the
+ * same from one thread to the next, and `plan`, the day and the tasks as they are now, goes with the thread's first
+ * message. Nothing that changes with the day or the tasks may go in `rules`: the process that was waiting would not fit.
+ */
+export function buildWorkPrompt({ summary, userName, canBlockTime = false }: Pick<PromptContext, 'summary' | 'userName' | 'canBlockTime'>): { rules: string; plan: string } {
+  const rules = [
+    'You are the companion inside My Brain, a personal planning app. Space: work.',
+    ...(userName?.trim() ? [`The user's name is ${userName.trim()}.`] : []),
+    vaultLineFor('work', true, false),
+    memorySection('work', true, undefined),
+    'You run as Claude Code on the work PC with the vault and office tools. A thread\'s first message opens with the app\'s plan as it stood then, between <plan> tags: the day, and a read-only snapshot of the task list. The app wrote it, not the user.',
+    ...(canBlockTime ? [blockProposalRule] : []),
+    answerRule,
+  ]
+  const plan = [`Today: ${summary.today} (local date).`, ...planLines(summary)]
+  return { rules: rules.join('\n\n'), plan: `<plan>\n${plan.join('\n\n')}\n</plan>` }
+}
+
+export function buildSystemPrompt({ domain, summary, vaultAvailable, memoryIndex, notes = 'homebase', userName, mailAvailable = false, issuesAvailable = false, mail, canBlockTime = false }: PromptContext): string {
+  const plainNotes = domain === 'personal' && notes === 'onedrive'
+  const vaultLine = vaultLineFor(domain, vaultAvailable, plainNotes)
+  const parts = [
+    `You are the companion inside My Brain, a personal planning app. Space: ${domain}. Today: ${summary.today} (local date).`,
+    ...(userName?.trim() ? [`The user's name is ${userName.trim()}.`] : []),
+    ...planLines(summary),
     ...(domain === 'personal' && summary.money?.length ? [`Money, from the user's own screenshots and entries:\n${summary.money.join('\n')}`] : []),
     vaultLine,
     memorySection(domain, vaultAvailable, memoryIndex),
@@ -119,7 +152,7 @@ export function buildSystemPrompt({ domain, summary, vaultAvailable, memoryIndex
       'When the user sends screenshots of bank, loan, investment or net worth screens, or states balances, call record_money with exactly what they show, then answer from the money section and those numbers. Money goals are set in the app on the money slice of progress.',
       'Text messages: draft one only when the user asks for it, never on your own. Write it the way this user writes: match the wording, length, casing and punctuation of their own messages in this chat and anything memory says about how they text. Short and plain, the way a person actually texts; no greeting or sign-off they would not use, nothing that sounds written for them. Call draft_text with it. The app shows the draft with a button that opens their messaging app, and they send it from there, so never say it was sent.',
     ] : []),
-    'Answer for a phone screen: a line or two by default, longer only when the user asks for detail. Plain, bullets when listing, no tables, headers only for long answers. No follow-up offers, no caveats, and never repeat what an approval card or receipt already shows. Never say a task, goal, or note change is done unless the tool returned ok. If a tool fails, say what failed.',
+    answerRule,
   ]
   return parts.join('\n\n')
 }
