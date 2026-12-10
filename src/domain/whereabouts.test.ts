@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { currentPlace, elsewhereHint, isGone, placeByClock, placeFromWifi, wifiNames } from './whereabouts'
+import { currentPlace, elsewhereHint, isGone, placeByClock, placeFromWifi, spaceOnArrival, wifiNames } from './whereabouts'
 
 const home = 'Maple House'
 const work = 'Office Net, Office Guest'
@@ -58,6 +58,35 @@ describe('gone', () => {
     expect(isGone(undefined, '2026-11-25')).toBe(false)
     expect(isGone('', '2026-11-25')).toBe(false)
     expect(isGone('soon', '2026-11-25')).toBe(false)
+  })
+})
+
+describe('at work the phone is in the work space', () => {
+  it('opens in work on the work wifi', () => {
+    expect(spaceOnArrival(undefined, 'office')).toBe('work')
+  })
+
+  it('opens where it would have anywhere else', () => {
+    expect(spaceOnArrival(undefined, 'home')).toBeUndefined()
+    expect(spaceOnArrival(undefined, 'out')).toBeUndefined()
+  })
+
+  it('moves to work on arriving there, and back to personal on leaving', () => {
+    expect(spaceOnArrival('home', 'office')).toBe('work')
+    expect(spaceOnArrival('out', 'office')).toBe('work')
+    expect(spaceOnArrival('office', 'out')).toBe('personal')
+    expect(spaceOnArrival('office', 'home')).toBe('personal')
+  })
+
+  it('leaves a space picked by hand alone while he stays where he is', () => {
+    expect(spaceOnArrival('office', 'office')).toBeUndefined()
+    expect(spaceOnArrival('home', 'home')).toBeUndefined()
+    expect(spaceOnArrival('home', 'out')).toBeUndefined()
+  })
+
+  it('leaves the space alone when the wifi says nothing', () => {
+    expect(spaceOnArrival('office', undefined)).toBeUndefined()
+    expect(spaceOnArrival(undefined, undefined)).toBeUndefined()
   })
 })
 

@@ -150,6 +150,11 @@ function midEdit(): boolean {
   return active instanceof HTMLInputElement && active.value !== ''
 }
 
+/** Something a reload, or anything else that starts the screen over, would lose is on screen. */
+export function halfDone(): boolean {
+  return holds.size > 0 || midEdit()
+}
+
 // --- reloading, and coming back to the same place ------------------------------
 
 let place: string | undefined
@@ -262,7 +267,7 @@ export function watchForUpdates(from?: UpdateSource): void {
     }
     return isQuietMoment({
       hidden: document.visibilityState === 'hidden',
-      held: holds.size > 0 || midEdit(),
+      held: halfDone(),
       touchedSinceShown: touched,
       idleMs: Date.now() - lastTouch,
     })

@@ -27,8 +27,8 @@ import { WEEKLY_MIN } from './domain/noiseEngine'
 import { loadProductState, saveProductState, withMoneyReading, type ProductState } from './productState'
 import { fetchTrackerSummary, newerSummary, readTrackerSummary, readTrackerToken, type TrackerSummary } from './domain/bodyTracker'
 import { loadSettings, saveSettings, type AppSettings } from './settings'
-import { currentPlace as placeNow, isGone } from './domain/whereabouts'
-import { useWifi } from './native/wifi'
+import { currentPlace as placeNow, isGone, placeFromWifi, spaceOnArrival } from './domain/whereabouts'
+import { readWifi, useWifi } from './native/wifi'
 import { applyDeviceSetup, loadAccount, saveAccount, setupFromHash, showsWork, takesSetupLink, type DeviceAccount } from './account'
 import { accountFile, accountFileFrom, mergeAccountFile, type AccountFile } from './settingsSync'
 import { mergeRatings, ratingEntries } from './domain/sliceRating'
@@ -66,7 +66,7 @@ import { QuickAdd } from './views/QuickAdd'
 import { quickDefaults } from './domain/quickAdd'
 import { SettingsView, type ConnectionStatus } from './views/SettingsView'
 import { UpdateToast } from './views/UpdateToast'
-import { checkForUpdate, holdUpdates, useAppUpdate } from './appUpdate'
+import { checkForUpdate, halfDone, holdUpdates, useAppUpdate } from './appUpdate'
 import { useIssuesWaiting } from './issues/useIssues'
 import { TaskPage } from './views/TaskPage'
 import { ProjectPicker, ProjectSheet } from './views/ProjectSheet'
@@ -242,6 +242,33 @@ export default function App() {
     return openingSpace(showsWork(account), Boolean(mailIdFromHash(hash) || mailTaskIdFromHash(hash)))
   })
   useKeyboardInset()
+  // At work the phone is in the work space: looked at when the app opens and each time it comes back to the front.
+  const hasWork = showsWork(account) && account.setupComplete
+  useEffect(() => {
+    if (!hasWork) return
+    // A message handed over from my-mail opened this in personal, and stays there until he is somewhere else.
+    let handed = Boolean(mailIdFromHash(location.hash) || mailTaskIdFromHash(location.hash))
+    let was: Place | undefined
+    let stopped = false
+    const look = async () => {
+      if (document.visibilityState !== 'visible') return
+      const reading = await readWifi()
+      if (stopped || !reading) return
+      const named = loadSettings('personal')
+      const now = placeFromWifi(reading, named.homeWifi, named.workWifi)
+      const next = handed ? undefined : spaceOnArrival(was, now)
+      // Something half-done is on screen: leave it, and look again the next time the app comes back.
+      if (next && halfDone()) return
+      handed = false
+      if (now) was = now
+      if (!next) return
+      noteDevice('space', `${next} by wifi`)
+      setDomain(next)
+    }
+    void look()
+    document.addEventListener('visibilitychange', look)
+    return () => { stopped = true; document.removeEventListener('visibilitychange', look) }
+  }, [hasWork])
   const [landing, setLanding] = useState(() => openedFromSetupLink && landsOnInstall())
   const [kickoff, setKickoff] = useState<string>()
   const updateAccount = (next: DeviceAccount) => { saveAccount(next); setAccount(next) }

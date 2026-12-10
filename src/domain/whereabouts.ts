@@ -35,6 +35,17 @@ export function currentPlace(picked: Place | undefined, reading: WifiReading | u
   return picked ?? placeFromWifi(reading, home, work) ?? placeByClock(now)
 }
 
+/**
+ * The space the phone moves to when it is opened or brought back to the front somewhere new: on the work wifi it
+ * is work, and leaving the work wifi it is personal again. Undefined leaves the space alone: the wifi says nothing,
+ * or he is where he was when it was last looked at, so a space picked by hand there stands.
+ */
+export function spaceOnArrival(was: Place | undefined, now: Place | undefined): 'personal' | 'work' | undefined {
+  if (!now || was === now) return undefined
+  if (now === 'office') return 'work'
+  return was === 'office' ? 'personal' : undefined
+}
+
 /** Gone runs up to the day he is back, and that day is a day at home again. */
 export function isGone(backOn: string | undefined, today: string): boolean {
   return Boolean(backOn) && /^\d{4}-\d{2}-\d{2}$/.test(backOn!) && today < backOn!
