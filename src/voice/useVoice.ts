@@ -3,8 +3,14 @@ import { dictate, recognitionSupported, speak, speakable, synthesisSupported, ty
 import { asksToStopListening } from './stopPhrase'
 import { noteDevice } from '../deviceLog'
 import { isNativeApp } from '../native/platform'
+import { canRecord, startRecording, stopRecording } from './recordings'
 
-export type VoiceState = 'idle' | 'listening' | 'speaking'
+export type VoiceState = 'idle' | 'listening' | 'speaking' | 'recording'
+
+/** An ending that means nothing could hear: what is said next is recorded instead, where the device can. */
+export function cannotHear(reason: DictationEnd): boolean {
+  return reason === 'unavailable' || reason === 'error'
+}
 
 export function endMessage(reason: DictationEnd): string | undefined {
   if (reason === 'blocked') return 'microphone blocked · allow it, then tap to try again'
@@ -18,10 +24,14 @@ export function endMessage(reason: DictationEnd): string | undefined {
  * sent, reads the reply aloud, and listens again. It ends on a second tap, on the words "stop listening", or when the app is
  * hidden. Quiet does not end it: it keeps listening.
  * Words are handed over as they are heard, so they sit in the message box and are never lost when listening ends.
+ * When no recognizer can hear, the phone records instead until the next tap. The recording is written down when a
+ * recognizer is back and its words land in the message box, never sent on their own (see recordings.ts).
  */
-export function useVoice({ allowed = true, onListen, onText, onSend, onProblem }: {
+export function useVoice({ allowed = true, where = 'chat', onListen, onText, onSend, onProblem }: {
   /** False where nothing may be spoken or read aloud: the mic is not offered and never starts. */
   allowed?: boolean
+  /** Where a recording's words land once they are written down. */
+  where?: string
   /** Listening is about to start. */
   onListen: () => void
   /** Everything heard so far in this message. */
@@ -38,6 +48,8 @@ export function useVoice({ allowed = true, onListen, onText, onSend, onProblem }
   const onRef = useRef(false)
   const cancelRef = useRef<() => void>(() => {})
   const listenAgain = useRef<() => void>(() => {})
+  const whereRef = useRef(where)
+  whereRef.current = where
   const handlers = useRef({ onListen, onText, onSend, onProblem })
   handlers.current = { onListen, onText, onSend, onProblem }
 
@@ -78,11 +90,36 @@ export function useVoice({ allowed = true, onListen, onText, onSend, onProblem }
           listenAgain.current()
           return
         }
+        if (cannotHear(reason) && onRef.current && canRecord()) {
+          void record(reason)
+          return
+        }
         setOn(false)
         const problem = endMessage(reason)
         if (problem) handlers.current.onProblem(problem)
       },
     })
+  }, [setOn, setState])
+
+  /** Nothing can hear, so the microphone is recorded until the next tap, or until the app is hidden. */
+  const record = useCallback(async (reason: DictationEnd) => {
+    const fail = () => {
+      setOn(false)
+      setState('idle')
+      const problem = endMessage(reason)
+      if (problem) handlers.current.onProblem(problem)
+    }
+    if (!await startRecording()) return fail()
+    let ended = false
+    const end = () => {
+      if (ended) return
+      ended = true
+      void stopRecording(whereRef.current)
+    }
+    // The conversation was ended while the recording was starting: it is kept as far as it got.
+    if (!onRef.current) return end()
+    setState('recording')
+    cancelRef.current = end
   }, [setOn, setState])
   listenAgain.current = listenNow
 

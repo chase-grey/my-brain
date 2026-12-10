@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AnthropicClient, AnthropicError, type ContentBlock, type MessagesResponse } from './anthropicClient'
 import { BridgeCompanionClient } from './bridgeCompanion'
-import { CompanionError, createAnthropicCompanion, createBridgeCompanion, maxModelCalls } from './companion'
+import { createAnthropicCompanion, createBridgeCompanion, maxModelCalls } from './companion'
 import type { CompanionActions } from './companionTools'
 import { fakeActions } from './companionTools.test'
 import { buildSystemPrompt, timeNowLine } from './companionPrompt'

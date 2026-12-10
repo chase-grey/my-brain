@@ -10,6 +10,8 @@ import { Empty, Menu } from '../ui'
 import { voiceAllowed } from '../voice/speech'
 import { errorLine, noteDevice } from '../deviceLog'
 import { useVoice } from '../voice/useVoice'
+import { useRecordings } from '../voice/useRecordings'
+import { RecordingChips } from '../voice/RecordingChips'
 import { journalAttachment, journalDays, journalPath, type JournalStore } from '../journal/journal'
 import { JournalDays } from '../journal/JournalDays'
 import { WorkJournal } from '../journal/workJournal'
@@ -384,6 +386,13 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       document.removeEventListener('visibilitychange', look)
     }
   }, [borrow, domain, settings.aiMode])
+
+  // What was recorded while nothing could hear lands in the message box once it is written down, after whatever is there, and is never sent on its own.
+  const recordings = useRecordings(voiceAllowed(domain) ? 'chat' : undefined, (text) => {
+    const box = composerRef.current
+    if (!box) throw new Error('no message box')
+    box.setText([box.getState().text.trim(), text].filter(Boolean).join(' '))
+  })
 
   const voice = useVoice({
     allowed: voiceAllowed(domain),
@@ -845,8 +854,9 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
                 <button type="button" aria-label={`remove ${item.name}`} onClick={() => setAttached((items) => items.filter((_, at) => at !== index))}><Icon name="close" size={14} /></button>
               </li>)}
             </ul>}
+            {recordings.length > 0 && <RecordingChips recordings={recordings} />}
             <ComposerPrimitive.Root className="composer">
-              <MessageBox placeholder={lookingForWork || borrow === 'checking' ? 'checking work pc' : openingMail ? 'opening email' : voice.state === 'listening' ? 'listening' : 'message'} />
+              <MessageBox placeholder={lookingForWork || borrow === 'checking' ? 'checking work pc' : openingMail ? 'opening email' : voice.state === 'listening' ? 'listening' : voice.state === 'recording' ? 'recording' : 'message'} />
               {button === 'voice'
                 ? <button className={`composer-mic${voice.state !== 'idle' ? ` is-${voice.state}` : ''}`} type="button" aria-pressed={voice.on} aria-label={voice.on ? 'stop' : 'talk'} disabled={sending && !voice.on} onClick={voice.toggle}><Icon name="waveform" size={20} /></button>
                 : attached.length

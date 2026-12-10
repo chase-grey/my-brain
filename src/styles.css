@@ -231,13 +231,14 @@ button.row-main { min-height: 3rem; }
 .attached span { padding: 0.45rem 2rem 0.45rem 0.7rem; overflow: hidden; font-size: 0.85rem; text-overflow: ellipsis; white-space: nowrap; }
 .attached button { position: absolute; top: 50%; right: 0.3rem; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--surface); color: var(--muted); transform: translateY(-50%); }
 .attached img + button { top: -0.4rem; right: -0.4rem; border: 1px solid var(--border); transform: none; }
+.attached .recording-play { position: static; width: auto; height: auto; padding: 0.45rem 2rem 0.45rem 0.7rem; border-radius: 10px; background: none; color: var(--text); font-size: 0.85rem; transform: none; }
 .turn-image { display: block; max-width: 100%; max-height: 14rem; border-radius: 10px; }
 .turn-file { display: block; width: fit-content; max-width: 100%; padding: 0.2rem 0.6rem; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .turn-image + .turn-image, .turn-file + .turn-file, .turn-image + .turn-file, .turn-file + .turn-image { margin-top: 0.35rem; }
 .turn.user :is(.turn-image, .turn-file):not(:last-child) { margin-bottom: 0.35rem; }
 .composer-mic { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--border); border-radius: 50%; color: var(--muted); background: var(--surface-2); }
 .composer-mic[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
-.composer-mic.is-listening { border-color: var(--accent); color: var(--accent); animation: listening 1.4s ease-in-out infinite; }
+.composer-mic:is(.is-listening, .is-recording) { border-color: var(--accent); color: var(--accent); animation: listening 1.4s ease-in-out infinite; }
 .composer-mic.is-speaking { background: var(--accent); color: var(--on-accent); }
 .composer-mic:disabled { opacity: 0.5; }
 /* notes: a list of folders and notes, and a note as a page that scrolls inside the view with its toolbar at the bottom */
@@ -312,7 +313,7 @@ button.row-main { min-height: 3rem; }
 .chat-about span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-about small { flex: none; max-width: 40%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 @keyframes listening { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
-@media (prefers-reduced-motion: reduce) { .composer-mic.is-listening { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .composer-mic:is(.is-listening, .is-recording) { animation: none; } }
 /* the chat view is the one screen that does not scroll as a page: the thread scrolls inside it and the composer stays put at the bottom.
    while the keyboard is open it covers the tabbar, so the view ends at the top of the keyboard instead */
 .view-chat, .view-journal, .view-notes { flex: 0 0 auto; height: calc(100dvh - 5.2rem - var(--top-inset) - max(var(--tabbar), var(--keyboard))); }

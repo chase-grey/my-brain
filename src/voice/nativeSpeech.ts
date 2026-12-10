@@ -13,17 +13,68 @@ export function nativeEndReason(message: string): ListenEnd {
   return 'error'
 }
 
+/** How long stretches keep going to the recognizer on the phone itself after the usual one could not be reached. */
+export const onDeviceForMs = 2 * 60_000
+let onDeviceUntil = 0
+
+/** For tests: forgets that the usual recognizer was out of reach. */
+export function forgetOnDevice(): void {
+  onDeviceUntil = 0
+}
+
+type Hearing = { end: ListenEnd | undefined; stop: () => void }
+
+/**
+ * One stretch through the recognizer that runs on the phone itself, which needs no connection. `end` is undefined when
+ * it could not be tried or could not hear, and the stretch ends the way it would have without it.
+ */
+async function hearOnDevice(on: (event: ListenEvent) => void, lang: string, cancelled: () => boolean, hearing: Hearing): Promise<void> {
+  let started: { remove(): Promise<void> } | undefined
+  try {
+    const { Voice, hasVoicePlugin } = await import('../native/voice')
+    if (!hasVoicePlugin() || !(await Voice.can()).onDevice || cancelled()) return
+    hearing.stop = () => { void Voice.stop().catch(() => {}) }
+    started = await Voice.addListener('speech', () => { if (!cancelled()) on({ kind: 'speech' }) })
+    const { text } = await Voice.listen({ lang })
+    if (cancelled() || !text.trim()) {
+      hearing.end = 'silence'
+      return
+    }
+    on({ kind: 'final', text: text.trim() })
+    hearing.end = 'done'
+  } catch (error) {
+    const reason = nativeEndReason(error instanceof Error ? error.message : String(error))
+    if (reason === 'silence') hearing.end = 'silence'
+    else if (!cancelled()) noteDevice('voice', 'phone itself could not hear', { error: errorLine(error), lang }, true)
+  } finally {
+    void started?.remove().catch(() => {})
+  }
+}
+
 /**
  * One utterance through android's recognizer. No interim text arrives this way; the final text comes when it ends,
  * so `speech` is passed on when talking starts and the wait for that text is not taken for quiet.
+ * When that recognizer cannot be reached, the stretch is heard by the one on the phone itself, and so are the next
+ * few minutes of them, before the usual one is tried again.
  */
 export function listenNatively(on: (event: ListenEvent) => void, lang: string): () => void {
   let cancelled = false
   let stop: (() => Promise<void>) | undefined
+  const hearing: Hearing = { end: undefined, stop: () => {} }
   const end = (reason: ListenEnd) => on({ kind: 'end', reason: cancelled ? 'cancelled' : reason })
+  const onDevice = async (): Promise<ListenEnd | undefined> => {
+    hearing.end = undefined
+    await hearOnDevice(on, lang, () => cancelled, hearing)
+    return hearing.end
+  }
   void (async () => {
     let started: { remove(): Promise<void> } | undefined
     try {
+      if (Date.now() < onDeviceUntil) {
+        const heard = await onDevice()
+        if (heard || cancelled) return end(heard ?? 'cancelled')
+        onDeviceUntil = 0
+      }
       const { SpeechRecognition } = await import('@capacitor-community/speech-recognition')
       stop = () => SpeechRecognition.stop()
       if (!(await SpeechRecognition.available()).available) {
@@ -49,6 +100,14 @@ export function listenNatively(on: (event: ListenEvent) => void, lang: string): 
       const reason = nativeEndReason(message)
       // The recognizer's own words for it, which the four endings flatten. A stretch that heard nothing is not a problem.
       if (!cancelled && reason !== 'silence') noteDevice('voice', 'recognizer error', { error: errorLine(error), lang }, true)
+      if (reason === 'unavailable' && !cancelled) {
+        const heard = await onDevice()
+        if (heard) {
+          noteDevice('voice', 'listening on the phone itself')
+          onDeviceUntil = Date.now() + onDeviceForMs
+          return end(heard)
+        }
+      }
       end(reason)
     } finally {
       void started?.remove().catch(() => {})
@@ -56,6 +115,7 @@ export function listenNatively(on: (event: ListenEvent) => void, lang: string): 
   })()
   return () => {
     cancelled = true
+    hearing.stop()
     void stop?.().catch(() => {})
   }
 }

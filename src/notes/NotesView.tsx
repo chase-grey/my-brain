@@ -11,7 +11,10 @@ import { Icon } from '../navIcons'
 import type { AppSettings } from '../settings'
 import { Empty, Menu } from '../ui'
 import { dictate, recognitionSupported, voiceAllowed } from '../voice/speech'
-import { endMessage } from '../voice/useVoice'
+import { cannotHear, endMessage } from '../voice/useVoice'
+import { canRecord, startRecording, stopRecording } from '../voice/recordings'
+import { useRecordings } from '../voice/useRecordings'
+import { RecordingChips } from '../voice/RecordingChips'
 import { arrange, followDelete, followMove, keepArrangement, keepEmptied, loadArrangement, loadEdited, readEdited, syncArrangement, tidied, toggleFavorite, withGroup, withOrder, withoutGroup, type Arrangement } from './arrange'
 import { NoteEditor } from './NoteEditor'
 import { NotesList } from './NotesList'
@@ -99,6 +102,8 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
   const [problem, setProblem] = useState<string>()
   const [waiting, setWaiting] = useState(false)
   const [listening, setListening] = useState(false)
+  // Nothing can hear, so what is said is being recorded instead.
+  const [recording, setRecording] = useState(false)
   const [offline, setOffline] = useState(false)
   const [asking, setAsking] = useState<'rename' | 'move'>()
   const [name, setName] = useState('')
@@ -273,11 +278,46 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
         if (reason === 'pause' || reason === 'silence') return listen()
         cancel.current = () => {}
         spot.current = undefined
+        // Nothing can hear: the phone records instead until the next tap, and the words come into the note once they are written down.
+        if (cannotHear(reason) && canRecord()) {
+          let stopped = false
+          const kept = () => { setRecording(false); void stopRecording(path) }
+          cancel.current = () => { stopped = true }
+          void startRecording().then((started) => {
+            if (!started) {
+              if (!stopped) {
+                cancel.current = () => {}
+                setListening(false)
+                setProblem(endMessage(reason))
+              }
+              return
+            }
+            // Stopped while the recording was starting: it is kept as far as it got.
+            if (stopped) return kept()
+            cancel.current = kept
+            setRecording(true)
+          })
+          return
+        }
         setListening(false)
         setProblem(endMessage(reason))
       },
     })
-  }, [])
+  }, [path])
+
+  // A recording made in this note lands in it once it is written down: where the cursor is while the note is being
+  // written in, at its end otherwise.
+  const recordings = useRecordings(canListen ? path : undefined, (heard) => {
+    const current = editor.current
+    if (!current || current.isDestroyed || offer.current !== undefined) throw new Error('the note is not open to write in')
+    const at = Math.min(current.isFocused ? current.state.selection.to : current.state.doc.content.size, current.state.doc.content.size)
+    const $at = current.state.doc.resolve(at)
+    const last = $at.parent.textBetween(0, $at.parentOffset).slice(-1)
+    current.commands.command(({ tr }) => {
+      tr.insertText(`${last && !/\s/.test(last) ? ' ' : ''}${heard}`, at)
+      return true
+    })
+  })
 
   // Leaving the note or hiding the app saves now. An offer from the ai that was not kept is dropped first.
   const leave = useCallback(() => {
@@ -400,8 +440,10 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
       {taggingTime && <small>{taggingTime}</small>}
       {SLICE_TAGS.map((slice) => <button key={slice} className="pill" type="button" aria-pressed={entryTags(text.current, tagging).includes(slice)} disabled={pending} onClick={() => tag(slice)}>{slice}</button>)}
     </div>}
-    {offline && !problem && <p className="notes-bar">offline · kept on this device</p>}
+    {recording && <p className="notes-bar">recording</p>}
+    {offline && !problem && !recording && <p className="notes-bar">offline · kept on this device</p>}
     {problem && <p className="journal-problem" role="alert">{problem}</p>}
+    {recordings.length > 0 && <RecordingChips recordings={recordings} />}
     <div className="chat-history notes-page">
       {shown
         ? <NoteEditor key={shown.key} source={shown.source} startAtEnd={shown.atEnd} onEditor={(current) => {

@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ReturnPlugin.class);
         registerPlugin(UpdatePlugin.class);
         registerPlugin(WifiPlugin.class);
+        registerPlugin(VoicePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
