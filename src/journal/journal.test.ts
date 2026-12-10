@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { userContent } from '../companion/attachments'
 import { WorkJournal } from './workJournal'
-import { dayLabel, draftStorageKey, entryBlock, entryParts, journalAttachment, journalDay, journalDays, journalPath, loadDraft, saveDraft, withNewEntry } from './journal'
+import { dayLabel, draftStorageKey, entryBlock, entryParts, journalAttachment, journalDay, journalDays, journalPath, loadDraft, loadDraftProject, saveDraft, saveDraftProject, withNewEntry } from './journal'
 import { journalDate } from '../review/digest'
 
 it('keeps one file per day, in a folder for its year inside the notes journal, and lists the days newest first', () => {
@@ -22,6 +22,23 @@ it('names every entry with the year it is from', () => {
   expect(dayLabel('2026-11-25')).toMatch(/25/)
   expect(dayLabel('2026-11-25')).toMatch(/2026/)
   expect(dayLabel('2022-06-24')).toMatch(/2022/)
+})
+
+it('names the project an entry is about beside its time, and nothing when it is about none', () => {
+  const at = new Date(2026, 10, 25, 15, 4)
+  expect(entryBlock('ask about the cutover', at, 'Lab  upgrade\n')).toBe('## 3:04 pm · Lab upgrade\n\nask about the cutover\n')
+  expect(entryBlock('ask about the cutover', at, ' ')).toBe('## 3:04 pm\n\nask about the cutover\n')
+  expect(entryParts(entryBlock('ask about the cutover', at, 'Lab upgrade'))[0]).toEqual({ kind: 'time', text: '3:04 pm · Lab upgrade' })
+})
+
+it('keeps the project unsaved words are about beside them, apart for each space', () => {
+  const kept = new Map<string, string>()
+  const store = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value) }, removeItem: (key: string) => { kept.delete(key) } }
+  saveDraftProject('p1', 'work', store)
+  expect(loadDraftProject('work', store)).toBe('p1')
+  expect(loadDraftProject('personal', store)).toBe('')
+  saveDraftProject('', 'work', store)
+  expect(kept.size).toBe(0)
 })
 
 it('starts a new entry at the end of the day under the time, with nothing else in the file changed', () => {

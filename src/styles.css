@@ -282,6 +282,7 @@ button.row-main { min-height: 3rem; }
 .notes-mic.is-listening { animation: listening 1.4s ease-in-out infinite; }
 /* a note's page does not scroll itself: the words scroll inside it and the formatting bar stays under them */
 .chat-history.notes-page { gap: 0; padding: 0; overflow: hidden; }
+.notes-about { padding-bottom: 0.6rem; }
 .notes-draft { flex: 1; min-height: 0; width: 100%; padding: 0.25rem 0 1rem; border: 0; outline: none; resize: none; background: none; color: var(--text); font: inherit; font-size: 16px; line-height: 1.55; }
 @media (prefers-reduced-motion: reduce) { .notes-mic.is-listening { animation: none; } }
 .journal-entry { display: flex; flex-direction: column; gap: 0.6rem; padding-bottom: 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }

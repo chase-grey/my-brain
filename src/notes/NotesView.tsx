@@ -3,13 +3,13 @@ import type { Editor } from '@tiptap/react'
 import { holdUpdates } from '../appUpdate'
 import type { Attachment } from '../companion/attachments'
 import type { VaultNote, VaultStore } from '../companion/githubVault'
-import type { Domain } from '../domain/types'
+import type { Domain, Project } from '../domain/types'
 import type { RatedSlice } from '../domain/sliceRating'
-import { dayLabel, entryBlock, entryParts, journalDay, journalFolder, journalPath, loadDraft, saveDraft, withNewEntry, type JournalStore } from '../journal/journal'
+import { dayLabel, entryBlock, entryParts, journalDay, journalFolder, journalPath, loadDraft, loadDraftProject, saveDraft, saveDraftProject, withNewEntry, type JournalStore } from '../journal/journal'
 import { entryTags, SLICE_TAGS, splitEntries, toggleEntryTag } from '../journal/sliceTags'
 import { Icon } from '../navIcons'
 import type { AppSettings } from '../settings'
-import { Empty, Menu } from '../ui'
+import { Empty, Field, Menu } from '../ui'
 import { dictate, recognitionSupported, voiceAllowed } from '../voice/speech'
 import { cannotHear, endMessage } from '../voice/useVoice'
 import { canRecord, startRecording, stopRecording } from '../voice/recordings'
@@ -491,8 +491,11 @@ function EntryPage({ path, vault, onBack, onChat }: { path: string; vault: Journ
 }
 
 /** A new entry for a journal that can only be added to: a page to type on, kept on the device until it is saved under the time. */
-function DraftPage({ domain, vault, settings, onBack, onSaved }: { domain: Domain; vault: JournalStore; settings: AppSettings; onBack: () => void; onSaved: () => void }) {
+function DraftPage({ domain, vault, settings, projects, onBack, onSaved }: { domain: Domain; vault: JournalStore; settings: AppSettings; projects: Project[]; onBack: () => void; onSaved: () => void }) {
   const [draft, setDraftValue] = useState(() => loadDraft(domain))
+  // The project the words are about, or none. A project that has gone since is none.
+  const [projectId, setProjectId] = useState(() => { const kept = loadDraftProject(domain); return projects.some((project) => project.id === kept) ? kept : '' })
+  const about = (id: string) => { setProjectId(id); saveDraftProject(id, domain) }
   const draftRef = useRef(draft)
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<string>()
@@ -511,9 +514,10 @@ function DraftPage({ domain, vault, settings, onBack, onSaved }: { domain: Domai
     setProblem(undefined)
     const now = new Date()
     try {
-      await vault.appendNote(journalPath(now.toLocaleDateString('en-CA')), entryBlock(words, now))
+      await vault.appendNote(journalPath(now.toLocaleDateString('en-CA')), entryBlock(words, now, projects.find((project) => project.id === projectId)?.title))
       tidying.settle(undefined)
       setDraft('')
+      about('')
       onSaved()
     } catch {
       setProblem("couldn't save · your words are still here")
@@ -531,6 +535,7 @@ function DraftPage({ domain, vault, settings, onBack, onSaved }: { domain: Domai
     </header>
     <TidyBar working={tidying.working} offered={tidying.before !== undefined} onKeep={() => tidying.settle(undefined)} onUndo={() => { if (tidying.before !== undefined) setDraft(tidying.before); tidying.settle(undefined) }} />
     {problem && <p className="journal-problem" role="alert">{problem}</p>}
+    {projects.length > 0 && <Field label="project" className="notes-about"><select value={projectId} onChange={(event) => about(event.target.value)}><option value="">none</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></Field>}
     <textarea className="notes-draft" aria-label="entry" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} />
   </section>
 }
@@ -543,7 +548,9 @@ function DraftPage({ domain, vault, settings, onBack, onSaved }: { domain: Domai
 /** What was asked for before the notes were on screen: a note by this name, a new entry in today's journal, or a note there already (a slice's journal entry). */
 export type NoteStart = { name: string } | { path: string } | 'journal'
 
-export function NotesView({ domain, vault, settings, onSettings, onChat, start, onStarted }: {
+export function NotesView({ domain, vault, settings, projects = [], onSettings, onChat, start, onStarted }: {
+  /** The projects a new entry can be about, where entries are only added (work). */
+  projects?: Project[]
   start?: NoteStart
   /** The start has been taken, so coming back to notes later opens the list. */
   onStarted?: () => void
@@ -654,7 +661,7 @@ export function NotesView({ domain, vault, settings, onSettings, onChat, start, 
   </section>
 
   const close = () => { setOpen(undefined); load() }
-  if (open === 'draft') return <DraftPage domain={domain} vault={vault} settings={settings} onBack={close} onSaved={close} />
+  if (open === 'draft') return <DraftPage domain={domain} vault={vault} settings={settings} projects={projects} onBack={close} onSaved={close} />
   if (open && kept) {
     const from = open.path
     return <NotePage key={`${from} ${open.newEntry ? 'new' : ''}`} path={from} newEntry={open.newEntry} notes={shown ?? []} groups={arrangement.groups} favorite={arrangement.favorites.includes(from)} onFavorite={() => rearrange((was) => toggleFavorite(was, from))} domain={domain} vault={kept} settings={settings} onBack={close} onChat={onChat} onSaved={load}

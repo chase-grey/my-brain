@@ -20,6 +20,8 @@ function toggleValue<T>(values: T[], value: T): T[] {
 /** What the new button can start. It opens on a task; the rest are one tap away. */
 type NewKind = 'task' | 'buy' | 'note'
 const newKinds: { value: NewKind | 'journal'; label: string }[] = [{ value: 'task', label: 'task' }, { value: 'buy', label: 'to buy' }, { value: 'note', label: 'note' }, { value: 'journal', label: 'journal' }]
+/** Work has a task and a note: a new entry in the work journal, about a project or none. */
+const workKinds: typeof newKinds = [{ value: 'task', label: 'task' }, { value: 'journal', label: 'note' }]
 const storeChips = storeOptions.map((store) => ({ value: store.value, label: store.shortLabel.toLowerCase() }))
 
 /** Things to buy, one after another, each on the list of every store picked. */
@@ -67,7 +69,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
   onBuy?: (item: Task) => void
   /** Opens a new note with this name. */
   onNote?: (name: string) => void
-  /** Opens today's journal on a new entry. */
+  /** Opens today's journal on a new entry. In work this is the note. */
   onJournal?: () => void
   /** Time already blocked in the calendar for this task. */
   blocks?: TimeBlock[]
@@ -113,7 +115,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
   const [showDetails, setShowDetails] = useState(Boolean(existingTask ?? draft))
   const [blocking, setBlocking] = useState(false)
   const [kind, setKind] = useState<NewKind>('task')
-  const switches = !existingTask && !draft && domain === 'personal' && Boolean(onBuy && onNote && onJournal)
+  const switches = !existingTask && !draft && Boolean(domain === 'personal' ? onBuy && onNote && onJournal : onJournal)
 
   function chooseStore(next: StoreType | '') {
     setStoreType(next)
@@ -172,7 +174,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
       ]} />}
     </header>
 
-    {switches && <div className="new-kinds"><Segmented label="new" options={newKinds} value={kind} onChange={(value) => { if (value === 'journal') onJournal?.(); else setKind(value) }} /></div>}
+    {switches && <div className="new-kinds"><Segmented label="new" options={domain === 'personal' ? newKinds : workKinds} value={kind} onChange={(value) => { if (value === 'journal') onJournal?.(); else setKind(value) }} /></div>}
     {switches && kind === 'buy' && <BuyForm store={store} onBuy={onBuy!} onCancel={onCancel} />}
     {switches && kind === 'note' && <NoteForm onNote={onNote!} onCancel={onCancel} />}
 

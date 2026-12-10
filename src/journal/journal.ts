@@ -24,10 +24,11 @@ export function journalDays(notes: VaultNote[]): string[] {
   return notes.flatMap((note) => journalDay(note.path) ?? []).sort().reverse()
 }
 
-/** What is added to the day's file: the time as a heading, then the words exactly as they were said or typed. */
-export function entryBlock(text: string, at: Date): string {
+/** What is added to the day's file: the time as a heading, with the project the words are about after it when there is one, then the words exactly as they were said or typed. */
+export function entryBlock(text: string, at: Date, about?: string): string {
   const time = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase()
-  return `## ${time}\n\n${text.trim()}\n`
+  const project = about?.replace(/\s+/g, ' ').trim()
+  return `## ${project ? `${time} · ${project}` : time}\n\n${text.trim()}\n`
 }
 
 /** "wed, nov 25, 2026", the way a day is named everywhere it shows. The year is always there. */
@@ -69,6 +70,9 @@ export function entryParts(content: string): { kind: 'time' | 'words'; text: str
 /** Words said or typed and not saved yet. Kept on the device so a closed tab or a failed save loses nothing, and apart for each space. */
 export const draftStorageKey = (domain: Domain) => `my-brain.${domain}.journal.draft.v1`
 
+/** The project the unsaved words are about, kept beside them. */
+export const draftProjectKey = (domain: Domain) => `my-brain.${domain}.journal.draft.project.v1`
+
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 function storage(): StorageLike | undefined {
@@ -84,6 +88,23 @@ export function loadDraft(domain: Domain, store: StorageLike | undefined = stora
     return store?.getItem(draftStorageKey(domain)) ?? ''
   } catch {
     return ''
+  }
+}
+
+export function loadDraftProject(domain: Domain, store: StorageLike | undefined = storage()): string {
+  try {
+    return store?.getItem(draftProjectKey(domain)) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveDraftProject(projectId: string, domain: Domain, store: StorageLike | undefined = storage()): void {
+  try {
+    if (projectId) store?.setItem(draftProjectKey(domain), projectId)
+    else store?.removeItem(draftProjectKey(domain))
+  } catch {
+    // The choice still sits on screen.
   }
 }
 

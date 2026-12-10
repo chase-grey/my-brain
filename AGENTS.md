@@ -305,10 +305,11 @@ Chase, 2026-12-09: adding a task from my-mail opens my brain on the task, filled
 
 Chase, 2026-12-09. `TaskPage.test.tsx` and `shopping.test.ts` hold these; `.scratch/pw/newpage-shot.mjs` looks at it at phone size.
 
-- The new button opens on a task, as it always has. In personal the page has one switch under its title: `task · to buy · note · journal`. Work has a task only.
+- The new button opens on a task, as it always has. In personal the page has one switch under its title: `task · to buy · note · journal`. Work has `task · note` (Chase, 2026-12-10).
 - `to buy` takes a thing and the stores it could come from, and stays for the next thing: what was added is listed under the box, and `done` goes back. It starts on the store last looked at.
 - A thing to buy can be tagged with several stores (`stores` on the task, `itemStores` in `src/domain/shopping.ts`). It is one item: it shows on each of those lists with the other stores named under it, and bought on one it leaves them all. `storeType` is the first of its stores, so everything that asks whether a task is a store item still does. A new place that lists or counts a store's items goes through `itemStores`, never `storeType` alone.
 - `note` asks for a name and opens that note; `journal` goes straight to a new entry in today's journal. Both open in notes (`NoteStart`), under the rules notes already has.
+- In work `note` goes straight to a new entry in the work journal, a page to type on. It can be about one of the work projects or none (`project`, starting on none), and the project is named beside the entry's time: `## 2:30 pm · Lab upgrade` (`entryBlock`). The choice waits with the unsaved words and leaves when the entry is saved. `new entry` on the work journal opens the same page. `journal.test.ts` holds this; `.scratch/pw/worknote-shot.mjs` looks at it at phone size.
 - A new kind of thing to put down joins the switch. Do not add a second button or change what the page opens on.
 
 ## reminders

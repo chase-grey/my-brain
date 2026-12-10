@@ -38,8 +38,12 @@ it('opens the new page on a task, with to buy, a note and the journal one tap aw
   for (const label of ['to buy', 'note', 'journal']) expect(html).toMatch(new RegExp(`aria-pressed="false"[^>]*>${label}<`))
 })
 
-it('offers the switch only on a new page in personal', () => {
-  expect(fresh('work')).not.toContain('>to buy<')
+it('gives work a task and a note, and nothing to buy', () => {
+  const work = fresh('work')
+  expect(work).toMatch(/aria-pressed="true"[^>]*>task</)
+  expect(work).toMatch(/aria-pressed="false"[^>]*>note</)
+  expect(work).not.toContain('>journal<')
+  expect(work).not.toContain('>to buy<')
   expect(page(task)).not.toContain('>to buy<')
 })
 
