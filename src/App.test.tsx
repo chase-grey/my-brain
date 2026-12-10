@@ -19,6 +19,11 @@ it('renders each space using only its own stored tasks', () => {
   expect(personal).not.toContain('Work release review')
   expect(work).toContain('>chat<')
   expect(personal).toContain('>chat<')
+  // Today has no bar to type a task into, in either space: the new button adds one.
+  for (const today of [work, personal]) {
+    expect(today).not.toContain('add a task')
+    expect(today).not.toContain('quick-add')
+  }
   expect(work).not.toContain('>stores<')
   expect(personal).toContain('>stores<')
   expect(work).not.toContain('>usage<')

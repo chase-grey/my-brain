@@ -36,9 +36,13 @@ export function dueShortcuts(day: string): { label: string; value: string }[] {
   ]
 }
 
-/** What the screen it is added from fills in: today's date on today, the project inside one. */
-export function quickDefaults({ from, day, projectId }: { from: 'today' | 'tasks' | 'project'; day: string; projectId?: string }): QuickChoice {
-  if (from === 'today') return { dueDate: day }
+/** The screens that carry the bar at their foot. Never today: it stays short, and the new button is how a task is added there. */
+export function quickAddOn(view: string): boolean {
+  return view === 'tasks'
+}
+
+/** What the screen it is added from fills in: the project inside one. */
+export function quickDefaults({ from, projectId }: { from: 'tasks' | 'project'; day: string; projectId?: string }): QuickChoice {
   if (from === 'project' && projectId) return { projectId }
   return {}
 }

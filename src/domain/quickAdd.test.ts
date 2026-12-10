@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueShortcuts, nextWeek, quickDefaults, quickTask } from './quickAdd'
+import { dueShortcuts, nextWeek, quickAddOn, quickDefaults, quickTask } from './quickAdd'
 
 describe('quick add', () => {
   it('saves a task with no chips, at 30m, waiting under new to sort', () => {
@@ -34,8 +34,12 @@ describe('quick add', () => {
     expect(dueShortcuts('2026-12-31')[1].value).toBe('2027-01-01')
   })
 
-  it('from today the date is today, from a project the project', () => {
-    expect(quickDefaults({ from: 'today', day: '2026-12-09' })).toEqual({ dueDate: '2026-12-09' })
+  it('is on tasks and never on today', () => {
+    expect(quickAddOn('tasks')).toBe(true)
+    for (const view of ['today', 'progress', 'chat', 'goals', 'task']) expect(quickAddOn(view)).toBe(false)
+  })
+
+  it('from a project the project, from tasks nothing', () => {
     expect(quickDefaults({ from: 'project', day: '2026-12-09', projectId: 'p1' })).toEqual({ projectId: 'p1' })
     expect(quickDefaults({ from: 'tasks', day: '2026-12-09' })).toEqual({})
   })

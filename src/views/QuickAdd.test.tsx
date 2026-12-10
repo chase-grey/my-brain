@@ -11,7 +11,7 @@ it('draws the field and the chips, none lit when nothing is set', () => {
   expect(page).not.toContain('class="selected"')
 })
 
-it('lights the due chip with today when added from today, and the project inside one', () => {
+it('lights the due chip when a date is set, and the project inside one', () => {
   expect(html({ defaults: { dueDate: '2026-12-09' } })).toContain('class="selected" aria-pressed="true" aria-expanded="false">today<')
   const inProject = html({ projects: [{ id: 'p1', title: 'Garage' }], defaults: { projectId: 'p1' } })
   expect(inProject).toContain('aria-pressed="true" aria-expanded="false">Garage<')

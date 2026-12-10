@@ -63,7 +63,7 @@ import type { NoteStart } from './notes/NotesView'
 import { StoresView } from './views/StoresView'
 import { TasksView } from './views/TasksView'
 import { QuickAdd } from './views/QuickAdd'
-import { quickDefaults } from './domain/quickAdd'
+import { quickAddOn, quickDefaults } from './domain/quickAdd'
 import { SettingsView, type ConnectionStatus } from './views/SettingsView'
 import { UpdateToast } from './views/UpdateToast'
 import { checkForUpdate, halfDone, holdUpdates, useAppUpdate } from './appUpdate'
@@ -1497,8 +1497,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
         {shownView === 'task' && !(mailTaskOpen && !editingTaskId) && <TaskPage key={editingTaskId ?? (mailTask ? `mail ${mailTask.id}` : 'new')} domain={activeDomain} existingTask={tasks.find((task) => task.id === editingTaskId)} guess={editingTaskId ? guesses[editingTaskId] : undefined} draft={editingTaskId ? undefined : mailTask?.draft} problem={editingTaskId ? undefined : mailTask?.problem} projects={activeProjects} onAdd={addTask} onUpdate={updateTask} onDelete={deleteTask} onDone={finishTask} onNotMine={delegateTask} onChat={(attachment) => { setChatAttachment(attachment); if (!docked) setView('chat') }} onCancel={() => { setEditingTaskId(undefined); setView(taskFrom.current) }} blocks={editingTaskId ? blocksFor(product.timeBlocks, { taskId: editingTaskId }) : []} onBlock={canBlock ? blockTime : undefined} onUnblock={(id) => holdAction(() => unblockTime(id))} store={activeStore} onBuy={(item) => { insertTask(item); if (item.storeType) setActiveStore(item.storeType) }} onNote={(name) => { setNoteStart({ name }); setView('notes') }} onJournal={() => { setNoteStart('journal'); setView('notes') }} />}
       </div>
 
-      {(shownView === 'today' || shownView === 'tasks') && <QuickAdd key={`${activeDomain}-${shownView}-${currentDay}`} className="is-pinned" domain={activeDomain} currentDay={currentDay} projects={activeProjects}
-        defaults={quickDefaults({ from: shownView, day: currentDay })} onAdd={insertTask} />}
+      {quickAddOn(shownView) && <QuickAdd key={`${activeDomain}-${shownView}-${currentDay}`} className="is-pinned" domain={activeDomain} currentDay={currentDay} projects={activeProjects}
+        defaults={quickDefaults({ from: 'tasks', day: currentDay })} onAdd={insertTask} />}
 
       {shownView !== 'task' && <nav className="tabbar" aria-label="primary">
         {primaryViews.map(navButton)}
