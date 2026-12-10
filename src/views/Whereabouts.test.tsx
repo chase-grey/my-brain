@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { buildNowPlan } from '../domain/personalNow'
 import type { Task } from '../domain/types'
-import { commitmentHint, TodayView } from './TodayView'
+import { defaultPersonalHabits } from '../domain/habits'
+import { commitmentHint, HabitCard, TodayView } from './TodayView'
 import { GoneCard, WherePicker } from './Whereabouts'
 
 const plan = { tasks: [], totalMin: 0, availableMin: 0 } as unknown as ReturnType<typeof buildNowPlan>
@@ -66,4 +67,15 @@ it('asks for the day back, from tomorrow on', () => {
 it('a task for somewhere else says where', () => {
   expect(commitmentHint(task('a', { place: ['home'] }), '2026-11-25', 'out')).toBe('when you’re home')
   expect(commitmentHint(task('b', { place: ['out'] }), '2026-11-25', 'home')).toBe('when you’re out')
+})
+
+it('shows personal care only where it can be done, and each row opens to be edited', () => {
+  const care = (place: 'home' | 'office' | 'out') => renderToStaticMarkup(<HabitCard date="2026-09-03" place={place} entries={[]} habits={defaultPersonalHabits} onToggle={() => {}} onEdit={() => {}} />)
+  expect(care('home')).toContain('multivitamin')
+  expect(care('home')).toContain('iron')
+  expect(care('home')).toMatch(/<button class="row-main"[^>]*><span class="row-title">iron/)
+  expect(care('office')).toBe('')
+  expect(care('out')).toBe('')
+  expect(today({ habits: defaultPersonalHabits, place: 'out' })).not.toContain('personal care')
+  expect(today({ habits: defaultPersonalHabits, place: 'home', currentDay: '2026-09-03' })).toContain('personal care')
 })

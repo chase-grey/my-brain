@@ -20,7 +20,7 @@ import { doneToday } from './domain/doneToday'
 import { currentStore } from './domain/shopping'
 import { projectTasks } from './domain/taskProjection'
 import { buildWeekReceipt } from './domain/receipt'
-import { toggleHabitPart } from './domain/habits'
+import { applyCare, toggleHabitPart, withCareEdit } from './domain/habits'
 import type { Domain, Energy, Goal, Place, Priority, StoreType, Task } from './domain/types'
 import { loadLastSync, saveLastSync } from './lastSync'
 import { WEEKLY_MIN } from './domain/noiseEngine'
@@ -471,6 +471,14 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   useEffect(() => saveSettings(settings, activeDomain), [settings])
 
   useEffect(() => saveProductState(product, activeDomain), [product])
+  // What he changed about a personal care row is kept with the settings, so it arrives here from any device.
+  useEffect(() => {
+    if (activeDomain !== 'personal') return
+    setProduct((current) => {
+      const habits = applyCare(current.habits, settings.care)
+      return habits === current.habits ? current : { ...current, habits }
+    })
+  }, [activeDomain, settings.care, product.habits])
   // A slice rated or cleared here goes to the account at once; one that cannot is sent by the next sync.
   useEffect(() => { void sendRatings() }, [product.sliceRatings])
 
@@ -1472,6 +1480,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
         {shownView === 'today' && <TodayView domain={activeDomain} currentDay={currentDay} place={currentPlace} placeOverride={placeOverride} onPlaceOverride={setPlaceOverride} gone={gone} onGone={setBackOn}
           commitments={commitments} weeklyCommitments={weeklyCommitments} habits={product.habits} habitEntries={product.habitEntries}
           onHabitPart={(habitId, partId) => setProduct((current) => ({ ...current, habitEntries: toggleHabitPart(current.habitEntries, habitId, partId, currentDay) }))}
+          onHabitEdit={activeDomain === 'personal' ? (habitId, partId, edit) => changeSettings((current) => ({ ...current, care: withCareEdit(current.care, habitId, partId, edit) })) : undefined}
           plan={plan} pickedMin={pickedMin} energy={energy} onMinutes={(min) => setPick(min ? { min, at: Date.now() } : undefined)} onEnergy={setEnergy}
           weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin}
           onFloorNight={() => setProduct((current) => ({ ...current, dayOverrides: [...current.dayOverrides, { date: currentDay, domain: activeDomain, kind: 'floor' }] }))}

@@ -140,6 +140,8 @@ export type Habit = {
   startedOn: string
   countsTowardStreak: boolean
   timeWindow: TimeWindow
+  /** Where it can be done. Away from there it is not on today. None is anywhere. */
+  place?: Place[]
   parts: HabitPart[]
 }
 
@@ -147,6 +149,9 @@ export type HabitPart = {
   id: string
   title: string
   intervalDays: number
+  /** Its own place and time of day, once he has edited it; the habit's otherwise. */
+  place?: Place[]
+  timeWindow?: TimeWindow
 }
 
 export type HabitEntry = {

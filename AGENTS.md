@@ -25,6 +25,14 @@ The app draws its own dark ground, so the page carries `<meta name="darkreader-l
 
 Chase, 2026-11-25. A list that is empty because everything on it was dealt with is celebrated, not reported: the accent dot with the check cut out (`Done` in `src/ui.tsx`), no words, as my-mail's empty inbox. Today and this week on today wear it when nothing is due. The pattern is `~/.claude/patterns/empty-states.md`. An empty list that owes nothing either way (no notes yet, nothing found, loading) keeps its plain words (`Empty`). `done.test.tsx` holds this.
 
+## personal care
+
+Chase, 2026-12-10. `habits.test.ts` and `Whereabouts.test.tsx` hold these; the rules are in `src/domain/habits.ts`.
+
+- A personal care row (multivitamin, iron) has a place, as a task has, and both start at home. Away from its place it is not on today at all, not shown with a hint (`partHere`). A row with no place is on today anywhere.
+- A row opens from today to be edited, the way a task does: its name, how often, where and when (`HabitSheet` in `TodayView.tsx`). The check ticks it; the name opens it.
+- What he changed is kept with the settings (`care`), so it rides in settings.json to every device, and is laid over the habits when the app opens and at every sync (`applyCare`). A new thing he can change about a row goes the same way.
+
 ## done today
 
 Chase, 2026-11-25. `doneToday.test.ts` and `motion.test.tsx` hold these.

@@ -1,4 +1,4 @@
-import type { Habit, HabitEntry, HabitPart } from './types'
+import type { Habit, HabitEntry, HabitPart, Place, TimeWindow } from './types'
 
 export const defaultPersonalHabits: Habit[] = [
   {
@@ -10,6 +10,7 @@ export const defaultPersonalHabits: Habit[] = [
     startedOn: '2026-09-03',
     countsTowardStreak: true,
     timeWindow: 'morning',
+    place: ['home'],
     parts: [
       { id: 'multivitamin', title: 'multivitamin', intervalDays: 1 },
       { id: 'iron', title: 'iron', intervalDays: 2 },
@@ -54,4 +55,60 @@ export function toggleHabitPart(
   else completed.add(partId)
   const entry: HabitEntry = { habitId, date, completedPartIds: [...completed] }
   return [...entries.filter((item) => item.habitId !== habitId || item.date !== date), entry]
+}
+
+/** Where a row can be done and its time of day: its own once edited, the habit's otherwise. */
+export function partPlace(habit: Habit, part: HabitPart): Place[] {
+  return part.place ?? habit.place ?? []
+}
+
+export function partWindow(habit: Habit, part: HabitPart): TimeWindow {
+  return part.timeWindow ?? habit.timeWindow
+}
+
+/** A row with a place is on today only there. One with none is on today anywhere. */
+export function partHere(habit: Habit, part: HabitPart, place: Place): boolean {
+  const places = partPlace(habit, part)
+  return !places.length || places.includes(place)
+}
+
+/** What he changed about one personal care row. Kept with the settings, so every device has it. */
+export type CareEdit = { title: string; intervalDays: number; place: Place[]; timeWindow: TimeWindow }
+
+const places: Place[] = ['home', 'office', 'out']
+const windows: TimeWindow[] = ['morning', 'day', 'evening', 'anytime']
+const careKey = (habitId: string, partId: string) => `${habitId}:${partId}`
+
+/** The edits as kept in settings. Anything that is not an edit the form could have made is dropped. */
+export function readCare(text: string): Record<string, CareEdit> {
+  let stored: unknown
+  try { stored = JSON.parse(text || '{}') } catch { return {} }
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {}
+  const edits: Record<string, CareEdit> = {}
+  for (const [key, value] of Object.entries(stored as Record<string, Partial<CareEdit> | null>)) {
+    if (!value || typeof value.title !== 'string' || !value.title.trim()) continue
+    if (!Number.isInteger(value.intervalDays) || value.intervalDays! < 1 || value.intervalDays! > 365) continue
+    if (!windows.includes(value.timeWindow as TimeWindow)) continue
+    edits[key] = {
+      title: value.title.trim(),
+      intervalDays: value.intervalDays!,
+      place: Array.isArray(value.place) ? places.filter((place) => value.place!.includes(place)) : [],
+      timeWindow: value.timeWindow!,
+    }
+  }
+  return edits
+}
+
+export function withCareEdit(text: string, habitId: string, partId: string, edit: CareEdit): string {
+  return JSON.stringify({ ...readCare(text), [careKey(habitId, partId)]: edit })
+}
+
+/** The habits with his edits on them. The same list comes back when nothing differs. */
+export function applyCare(habits: Habit[], text: string): Habit[] {
+  const edits = readCare(text)
+  const edited = habits.map((habit) => ({
+    ...habit,
+    parts: (habit.parts ?? []).map((part) => edits[careKey(habit.id, part.id)] ? { ...part, ...edits[careKey(habit.id, part.id)] } : part),
+  }))
+  return JSON.stringify(edited) === JSON.stringify(habits) ? habits : edited
 }
