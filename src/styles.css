@@ -270,6 +270,13 @@ button.row-main { min-height: 3rem; }
 .notes-move { flex: none; }
 .notes-folders { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.25rem 0 0.5rem; }
 .notes-folders .pill:disabled { opacity: 1; }
+.notes-folders small { align-self: center; color: var(--muted); font-size: 0.8rem; }
+/* a slice's journal: the entries tagged with it, newest first, each shown whole */
+.slice-notes { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.slice-notes .note-card { flex-direction: column; align-items: flex-start; gap: 0.25rem; user-select: text; -webkit-user-select: text; }
+.slice-notes .note-card:disabled { opacity: 1; }
+.slice-notes .note-card small { max-width: 100%; }
+.slice-notes .note-card-title { width: 100%; white-space: pre-wrap; overflow: visible; }
 .notes-mic[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 .notes-mic.is-listening { animation: listening 1.4s ease-in-out infinite; }
 /* a note's page does not scroll itself: the words scroll inside it and the formatting bar stays under them */

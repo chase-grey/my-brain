@@ -23,6 +23,7 @@ import { AreaDetail, AreaLogSheet, SawSomeoneSheet } from './AreaSlices'
 import { NoteFindsSheet } from './NoteFinds'
 import { LifeWheel, wheelHue } from './LifeWheel'
 import { hasPhoneRest, MoneyDetail, MoneySheet, RestDetail } from './MoneyRest'
+import { SliceJournal } from './SliceJournal'
 import { SliceHead } from './SliceRating'
 
 type LogKind = 'connection' | 'did' | 'money' | 'rest' | 'notes'
@@ -67,7 +68,7 @@ function GoalRow({ goal, product, currentDay, held, onOpen }: { goal: Goal; prod
   </li>
 }
 
-export function ProgressView({ domain, product, tasks, currentDay, heldEvents, onProduct, onGoals, onReview, readMoney, journalVault, findsModel, onStoreItems, onProject }: {
+export function ProgressView({ domain, product, tasks, currentDay, heldEvents, onProduct, onGoals, onReview, readMoney, journalVault, onOpenNote, findsModel, onStoreItems, onProject }: {
   /** Puts what the notes list to buy on the stores screen. */
   onStoreItems?: (items: Task[]) => void
   /** Who reads the notes for `look through my notes`; left out when ai is off, and then it is not offered. */
@@ -85,10 +86,13 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   onReview?: (kind: ReviewKind) => void
   /** Reads money screenshots with the person's own key; left out when the chat has none. */
   readMoney?: (files: File[]) => Promise<MoneyRead>
-  /** Where the journal is kept; the mind slice counts its days and never opens one. */
-  journalVault?: Pick<VaultStore, 'listNotes'> & Partial<Pick<VaultStore, 'readNote'>>
+  /** Where the journal is kept. The mind slice counts its days by name; a slice reads and adds the entries tagged with it. */
+  journalVault?: Pick<VaultStore, 'listNotes'> & Partial<VaultStore>
+  /** Opens a journal day in notes, from a slice's entries. */
+  onOpenNote?: (path: string) => void
 }) {
   const journalDays = useJournalDays(domain === 'personal' ? journalVault : undefined)
+  const notesVault = domain === 'personal' && journalVault?.readNote && journalVault.writeNote && journalVault.appendNote && journalVault.deleteNote ? journalVault as VaultStore : undefined
   const [log, setLog] = useState<LogKind>()
   const [slice, setSlice] = useState<RatedSlice | undefined>(sliceFromHash)
   // How many steps into the wheel this screen has put on the history: a slice, or connection and then one of its three.
@@ -148,6 +152,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
     {open?.domain === 'rest' && hasPhoneRest(product) && <RestDetail arc={open} product={product} day={currentDay} onProduct={onProduct} onCheckIn={() => setLog('rest')} />}
     {open?.area && <AreaDetail key={openName} arc={open} product={product} tasks={tasks} today={currentDay} journalDays={journalDays} onProduct={onProduct} onGoals={onGoals} onProject={onProject} />}
     {open && !open.money && !open.rest && !open.area && <SliceDetail key={open.domain} arc={open} onGoals={onGoals} />}
+    {open && openName && notesVault && <SliceJournal key={`journal-${openName}`} slice={openName} vault={notesVault} onOpen={onOpenNote} />}
 
     {!inside && <Card title="this week" aside={receipt && <span className="count">{receipt.paid ? 'paid' : `${hours(receipt.remainingMin)} left`}</span>}>
       {receipt
