@@ -46,6 +46,23 @@ export function spaceOnArrival(was: Place | undefined, now: Place | undefined): 
   return was === 'office' ? 'personal' : undefined
 }
 
+/**
+ * Keeps the space with the place `auto` shows on today, so the two never disagree. It is handed that place each time
+ * the wifi is read (the app opening, coming back to the front, each minute it is open) and answers with the space to
+ * move to, or nothing. A move that would land on something half-done waits and is asked again at the next reading. A
+ * message handed over from my-mail holds the space it opened in until he is somewhere else.
+ */
+export function spaceFollower(handed = false): (now: Place, halfDone: () => boolean) => 'personal' | 'work' | undefined {
+  let was: Place | undefined
+  return (now, halfDone) => {
+    const next = handed ? undefined : spaceOnArrival(was, now)
+    if (next && halfDone()) return undefined
+    handed = false
+    was = now
+    return next
+  }
+}
+
 /** Gone runs up to the day he is back, and that day is a day at home again. */
 export function isGone(backOn: string | undefined, today: string): boolean {
   return Boolean(backOn) && /^\d{4}-\d{2}-\d{2}$/.test(backOn!) && today < backOn!

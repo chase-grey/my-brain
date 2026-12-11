@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { currentPlace, elsewhereHint, isGone, placeByClock, placeFromWifi, spaceOnArrival, wifiNames } from './whereabouts'
+import { currentPlace, elsewhereHint, isGone, placeByClock, placeFromWifi, spaceFollower, spaceOnArrival, wifiNames } from './whereabouts'
 
 const home = 'Maple House'
 const work = 'Office Net, Office Guest'
@@ -87,6 +87,50 @@ describe('at work the phone is in the work space', () => {
   it('leaves the space alone when the wifi says nothing', () => {
     expect(spaceOnArrival('office', undefined)).toBeUndefined()
     expect(spaceOnArrival(undefined, undefined)).toBeUndefined()
+  })
+})
+
+describe('the space goes by the place auto shows', () => {
+  const never = () => false
+  const workHours = new Date(2026, 11, 11, 10)
+  const evening = new Date(2026, 11, 11, 19)
+
+  it('moves to work when the wifi is joined after the app was opened', () => {
+    const follow = spaceFollower()
+    expect(follow('out', never)).toBeUndefined()
+    expect(follow('office', never)).toBe('work')
+  })
+
+  it('goes by the clock when the wifi says nothing, as the label does', () => {
+    const unnamed = { wifi: true, allowed: false }
+    const follow = spaceFollower()
+    expect(follow(currentPlace(undefined, unnamed, 'home net', 'work net', workHours), never)).toBe('work')
+    expect(follow(currentPlace(undefined, undefined, '', '', evening), never)).toBe('personal')
+  })
+
+  it('takes the wifi over the clock', () => {
+    const atHome = { wifi: true, name: 'home net', allowed: true }
+    expect(spaceFollower()(currentPlace(undefined, atHome, 'home net', 'work net', workHours), never)).toBeUndefined()
+  })
+
+  it('waits on something half-done and moves at the next reading', () => {
+    const follow = spaceFollower()
+    expect(follow('office', () => true)).toBeUndefined()
+    expect(follow('office', never)).toBe('work')
+  })
+
+  it('moves once, then leaves a space picked by hand alone', () => {
+    const follow = spaceFollower()
+    expect(follow('office', never)).toBe('work')
+    expect(follow('office', never)).toBeUndefined()
+  })
+
+  it('holds a message handed over from my-mail in personal until he is somewhere else', () => {
+    const follow = spaceFollower(true)
+    expect(follow('office', never)).toBeUndefined()
+    expect(follow('office', never)).toBeUndefined()
+    expect(follow('home', never)).toBe('personal')
+    expect(follow('office', never)).toBe('work')
   })
 })
 

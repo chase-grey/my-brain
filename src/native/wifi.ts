@@ -35,14 +35,24 @@ export async function allowWifiName(): Promise<WifiReading | undefined> {
 const listeners = new Set<(reading: WifiReading | undefined) => void>()
 let latest: WifiReading | undefined
 
+let read = false
+
 function publish(reading: WifiReading | undefined): void {
   latest = reading
+  read = true
   listeners.forEach((listener) => listener(reading))
 }
 
 /** Reads the wifi again and tells every screen showing it. */
 export async function refreshWifi(ask = false): Promise<void> {
   publish(await (ask ? allowWifiName() : readWifi()))
+}
+
+/** Hears every reading as it is made, the ones that say nothing too, and the last one at once when there has been one. */
+export function watchWifi(listener: (reading: WifiReading | undefined) => void): () => void {
+  listeners.add(listener)
+  if (read) listener(latest)
+  return () => { listeners.delete(listener) }
 }
 
 /** The phone's wifi, read when the app opens, each time it comes back to the front, and every minute it is open. */
