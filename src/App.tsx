@@ -79,6 +79,7 @@ import { RetriageSheet } from './views/RetriageSheet'
 import { splitOverdue } from './domain/overdue'
 import { TripsView } from './views/TripsView'
 import { WorkScreens } from './views/WorkScreens'
+import { SessionsView } from './views/SessionsView'
 import { WelcomeView } from './views/WelcomeView'
 import { Tour } from './views/Tour'
 import { currentStep, stepsFor, useGuide } from './tour'
@@ -86,7 +87,7 @@ import { SetupLanding, landsOnInstall } from './views/SetupLanding'
 import { openInChrome, useInstallPrompt } from './installPrompt'
 import { aboutThisDevice, errorLine, noteDevice, onDeviceProblem, sendDeviceLog } from './deviceLog'
 
-type View = 'today' | 'tasks' | 'progress' | 'dashboard' | 'chat' | 'notes' | 'journal' | 'stores' | 'trips' | 'goals' | 'settings' | 'task'
+type View = 'today' | 'tasks' | 'progress' | 'dashboard' | 'chat' | 'notes' | 'journal' | 'stores' | 'trips' | 'goals' | 'sessions' | 'settings' | 'task'
 const taskStorageKey = (domain: Domain) => `my-brain.${domain}.tasks.v1`
 const goneKey = (domain: Domain) => `my-brain.${domain}.routines-gone.v1`
 
@@ -124,6 +125,8 @@ const moreViewsFor = (domain: Domain): { view: View; icon: IconName }[] => [
   { view: domain === 'personal' ? 'notes' : 'journal', icon: 'journal' },
   ...(domain === 'personal' ? [{ view: 'stores', icon: 'stores' }, { view: 'trips', icon: 'trips' }] as const : [{ view: 'progress', icon: 'progress' }] as const),
   { view: 'goals', icon: 'goals' },
+  // The claude code sessions open on the work pc, to look in on from the desk or the phone.
+  ...(domain === 'work' ? [{ view: 'sessions', icon: 'sessions' }] as const : []),
   { view: 'settings', icon: 'settings' },
 ]
 const primaryViewsFor = (domain: Domain): { view: View; icon: IconName }[] => [
@@ -137,8 +140,8 @@ const NotesView = lazy(() => import('./notes/NotesView').then((module) => ({ def
 const ChatView = lazy(() => import('./companion/ChatView').then((module) => ({ default: module.ChatView })))
 const ShareLanding = lazy(() => import('./transcripts/ShareLanding'))
 /** The screens made of cards, which src/fitColumns.ts lays out to fit a monitor. */
-const deckViews: View[] = ['today', 'tasks', 'progress', 'goals', 'settings', 'trips']
-const views: View[] = ['today', 'tasks', 'progress', 'dashboard', 'chat', 'notes', 'journal', 'stores', 'trips', 'goals', 'settings', 'task']
+const deckViews: View[] = ['today', 'tasks', 'progress', 'goals', 'settings', 'trips', 'sessions']
+const views: View[] = ['today', 'tasks', 'progress', 'dashboard', 'chat', 'notes', 'journal', 'stores', 'trips', 'goals', 'sessions', 'settings', 'task']
 
 function parseHash(): { view: View; taskId?: string } {
   if (typeof location === 'undefined') return { view: 'today' }
@@ -1482,7 +1485,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   }
 
   // An old link to the journal lands on notes in personal, and notes on the journal in work.
-  const spaceView: View = view === 'journal' && activeDomain === 'personal' ? 'notes' : view === 'notes' && activeDomain === 'work' ? 'journal' : view
+  const spaceView: View = view === 'journal' && activeDomain === 'personal' ? 'notes' : view === 'notes' && activeDomain === 'work' ? 'journal' : view === 'sessions' && activeDomain === 'personal' ? 'today' : view
   const shownView: View = docked && spaceView === 'chat' ? 'today' : spaceView
   // Notes written, renamed, moved or deleted with no connection go up when the app opens and when the connection comes back.
   // The notes screen itself is fetched ahead, so it is there to open with no connection.
@@ -1581,6 +1584,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
           calendar={eventsOn(calendarEvents, currentDay)} inbox={activeDomain === 'personal' ? inboxCounts : undefined} mailAppUrl={activeDomain === 'personal' ? besideThisApp(settings.mailAppUrl) : ''} />}
         {shownView === 'tasks' && <TasksView domain={activeDomain} tasks={tasks} currentDay={currentDay} projects={activeProjects} onToggle={toggleComplete} onOpen={editTask} />}
         {shownView === 'dashboard' && <WorkScreens currentDay={currentDay} />}
+        {shownView === 'sessions' && <SessionsView />}
         {shownView === 'progress' && <ProgressView domain={activeDomain} product={product} tasks={tasks} journalVault={activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : undefined} currentDay={currentDay} heldEvents={heldEvents} onOpenNote={(path) => { setNoteStart({ path }); setView('notes') }} onProduct={setProduct} onGoals={() => setView('goals')} onReview={reviews.open} readMoney={activeDomain === 'personal' ? moneyReader(settings) : undefined} findsModel={activeDomain === 'personal' && settings.aiMode !== 'off' ? () => guessModel('personal', settings) : undefined} onStoreItems={insertStoreItems} onProject={openProject} />}
         {shownView === 'chat' && chat}
         {shownView === 'goals' && <GoalsView domain={activeDomain} product={product} tasks={tasks} currentDay={currentDay} heldEvents={heldEvents} canHold={activeDomain === 'personal' && connectionStatus === 'connected'} holdError={syncError} onProduct={setProduct} onEditGoal={(id, changes) => { updateGoal(id, changes) }} onHold={(id) => holdAction(() => holdGoal(id))} onRelease={(id) => holdAction(() => releaseGoal(id))} onProject={openProject} onProjectDone={finishProject} />}

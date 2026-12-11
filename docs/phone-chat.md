@@ -50,6 +50,15 @@ a command run), it hands the job to Claude Code on the pc (AGENTS.md, handing a 
 - When the session ends, what it came to is written to `relay/out` under that message's name and lands in the thread.
   The pc's ledger of the thread gets the same line, and `99 System/hand-offs/` in the vault a note of it.
 
+## looking in on the sessions
+
+`sessions` in the work space lists the Claude Code sessions open in Session Runner on the pc (AGENTS.md, sessions): which are waiting on him, working or done, what each was last asked and what it last said. It is read only.
+
+- The phone leaves a signed message that carries `sessions` in `relay/in`, named `<time>_sessions-<id>.json`. The bridge does not start claude for it: it asks Session Runner for its sessions, reads the end of each one's transcript for its last words, and leaves the list in `relay/out` under the same name.
+- It is checked like any message: signed by an approved phone, under its own name, not over a week old, not answered before.
+- The ask and the list are deleted from OneDrive ten minutes after they were written.
+- At the desk the app asks the bridge itself, `GET /work/sessions`.
+
 ## the sign-in
 
 The phone needs to write to work OneDrive. It signs in the way the Transcribe app does (Chase,
@@ -105,5 +114,7 @@ pc answers only a phone it has let in.
 - `src/companion/handOff.ts`: the hand-off rule, the card, what approving sends. `handOff.test.ts`.
 - `work/bridge/work-handoff.ps1`: the session a hand-off starts and what it came to. `POST /work/handoffs`,
   `GET /work/handoffs/{id}` for the desk.
+- `src/companion/workSessions.ts`, `src/views/SessionsView.tsx`: the sessions screen, asking and reading the list. `workSessions.test.ts`.
+- `work/bridge/work-sessions.ps1`: the list of sessions and each one's last words. `GET /work/sessions`.
 - `work/bridge/phone-relay.ps1`: answering, the journal rule, the thread ledger
   (`%LOCALAPPDATA%\my-brain\phone-threads.json`). `GET /chat/phone`, `DELETE /chat/phone/{id}`.

@@ -207,6 +207,17 @@ Chase, 2026-12-11, after asking the work chat on the phone five times to file a 
 - The rules a phone thread starts with are the ones kept from the last thread, with the phone's own line taken out before it is added again, and the hand-off rule added when they are from before it.
 - A site that wants Windows Hello (the helpdesk does) cannot be signed in to with nobody there. The session says so and leaves him the link, filled in as far as a link can be.
 
+## sessions
+
+Chase, 2026-12-11: see and check in on every Claude Code session from the phone. Claude Code's own remote control is not approved at work, so this goes by the road the work chat already has. `workSessions.test.ts` and `SessionsView.test.tsx` hold the app side; the bridge's is `work/bridge/work-sessions.ps1`, and `.scratch/pw/sessions-shot.mjs` looks at it at phone size and on the monitor, on the bridge's own list.
+
+- `sessions` is a work screen: every Claude Code session open in Session Runner on the work pc, as cards by what it is doing, `needs you` first, then `working`, `done` and `idle`, each heard from last first. A row says what the session reported (its `Worth reading` line) or what was last asked of it, and opens on what was asked and what it last said. A terminal the play button runs is not a session and is not listed.
+- It is read only. Nothing on it types into a session, answers one, starts one or ends one, from the phone or the desk. Do not add a reply, an approve or a stop without asking: that is a phone running a shell on the work pc, and it is his ruling to make.
+- At the desk the bridge is asked (`GET /work/sessions`). Away from it the phone asks the way the work chat does: a signed message in `relay/in` that carries `sessions`, answered with the list in `relay/out`. Only a phone approved at the desk is answered, claude is not started for it, and the ask and its answer leave work OneDrive after ten minutes. Work words still go nowhere but work OneDrive and the pc.
+- The pc sends the newest thirty, each one's last words cut at 4000 letters, and the phone keeps only the fields the screen shows, as plain words. The list as it last came is kept on the device, one list written over, and is not shown once it is a week old.
+- While the screen is open the list is asked for again a minute after it came. An ask the pc has not answered in two minutes says `the work pc is not answering` and is not followed by another until `ask again` or he comes back to the app: an ask is a file, and a pc that is off would be left a pile of them.
+- The phone connects and is let in from the work chat; with neither, the screen says `connect work onedrive in chat`.
+
 ## the claude kept waiting
 
 Chase, 2026-12-10, after the work chat was slow: five of the six seconds of a plain answer were Claude Code starting. The bridge's side is `work/bridge/claude-warm.ps1`; `companion.test.ts` holds the app's.
