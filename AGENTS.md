@@ -194,6 +194,19 @@ Chase, 2026-12-08. The whole of it is in `docs/phone-chat.md`.
 - `phoneRelay.test.ts`, `relaySigning.test.ts` and `workMicrosoftAuth.test.ts` hold these, and `.scratch/pw/relay-shot.mjs` looks at both ends.
 - The relay carries words only. The files leave OneDrive after a week, on the bridge's side.
 
+## handing a job to claude code
+
+Chase, 2026-12-11, after asking the work chat on the phone five times to file a helpdesk ticket and being told each time what it could not do, then to paste a prompt at the desk. `handOff.test.ts` holds the app's side; the bridge's is `work/bridge/work-handoff.ps1`, and `.scratch/relay/handoff-test.ps1` and `.scratch/pw/handoff-shot.mjs` run both ends.
+
+- The work chat still has no shell, browser or web (see keeping things in). What needs one it hands to Claude Code on the work pc: it ends its reply with `<hand-off title="…">the task</hand-off>` (`src/companion/handOff.ts`), on the first ask. It never tells him to paste a prompt, open a terminal or do it at the pc, never says it will try what it has no tool for, and never asks for what a session can find out. When a copy cannot do what he asked, it sends the job to the one that can.
+- The app shows the task whole on a card, and nothing starts until `approve`. From the phone the approval goes by work OneDrive, signed like any message; at the desk straight to the bridge. The card holds all it needs, so it can be approved after the app was closed, and leaving the thread does not close it.
+- The bridge then starts a Claude Code session of its own in the vault, headless, under the pc's own settings, permission mode and guards, with nobody there to ask. Not a Session Runner terminal: one of those starts only when it is opened at the desk. Two run at most, each for half an hour at most.
+- What the session came to lands in the thread it was handed from, on the phone as at the desk, and the thread shows `waiting for the work pc` until it does. A session that could not start, ended without a word, ran out of time or was lost with the bridge says so; nothing waits on an answer that will not come.
+- The task is kept outside the vault (`%LOCALAPPDATA%\my-brain\hand-offs`), where the work chat cannot write, and only the bridge writes there. A copy of what was asked and what came of it goes to `99 System/hand-offs/` in the vault for the chat to read. All of it leaves after 30 days.
+- The words of the task never reach a command line or a path; the session gets them on stdin. Do not start a session from anything but an approved card, and do not give the chat itself a shell in place of this.
+- The rules a phone thread starts with are the ones kept from the last thread, with the phone's own line taken out before it is added again, and the hand-off rule added when they are from before it.
+- A site that wants Windows Hello (the helpdesk does) cannot be signed in to with nobody there. The session says so and leaves him the link, filled in as far as a link can be.
+
 ## the claude kept waiting
 
 Chase, 2026-12-10, after the work chat was slow: five of the six seconds of a plain answer were Claude Code starting. The bridge's side is `work/bridge/claude-warm.ps1`; `companion.test.ts` holds the app's.
@@ -541,7 +554,7 @@ Chase, 2026-11-25. `timeBlock.test.ts` and `approval.test.ts` hold these.
 Chase, 2026-11-25: the chat follows the card rules for any write like these. `approval.test.ts` holds it.
 
 - Anything written to a calendar (`block_time`, `hold_in_calendar`), a change to a project's steps (`set_project_steps`) and putting a project on today (`plan_project_session`) wait on a card that shows every step or the day, hour and calendar. Nothing is written until it is approved. A new tool that writes outside the app, or rewrites a list of his, is heavy in `describeAction`.
-- The work chat is Claude Code and cannot call the app's tools. To block time it ends its reply with a `<block-time>` line (`src/companion/proposals.ts`), which the app shows as the same card. That line is the only thing the work chat can ask the app to do; do not add one that writes without a card.
+- The work chat is Claude Code and cannot call the app's tools. To block time it ends its reply with a `<block-time>` line (`src/companion/proposals.ts`), which the app shows as the same card. That line and a hand-off (see handing a job to claude code) are the only things the work chat can ask the app to do, each on a card; do not add one that writes without a card.
 - Cards not yet answered are also one list (Chase, 2026-12-09): while any wait in the thread the chat's header shows `2 to review`, which opens them on their own, the same cards with the same approve and dismiss (`toReview`, `ReviewList` in `ActionParts.tsx`). The button is not drawn with nothing waiting, and the list closes on the last answer. A new kind of card that waits on him shows there too. `ChatView.test.tsx` holds this; `.scratch/pw/review-shot.mjs` looks at it at phone size.
 
 ## from my notes

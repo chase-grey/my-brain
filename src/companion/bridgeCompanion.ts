@@ -56,6 +56,17 @@ export class BridgeCompanionClient {
     await this.request<unknown>(`/chat/phone/${encodeURIComponent(id)}`, { method: 'DELETE' })
   }
 
+  /** Starts a Claude Code session on this pc for a job he approved on a card (handOff.ts). */
+  async handOff(id: string, handOff: { title: string; prompt: string }): Promise<void> {
+    await this.request<unknown>('/work/handoffs', { method: 'POST', body: JSON.stringify({ id, ...handOff }) })
+  }
+
+  /** What that session came to, once it has said. */
+  async handOffResult(id: string): Promise<{ text?: string; isError?: boolean } | undefined> {
+    const answer = await this.request<{ waiting?: boolean; text?: string; isError?: boolean }>(`/work/handoffs/${encodeURIComponent(id)}`)
+    return answer.waiting ? undefined : { text: answer.text, isError: answer.isError === true }
+  }
+
   /** Continues the thread in a Session Runner terminal: the same Claude Code session, resumed in the vault. */
   async openInSessionRunner(sessionId: string, label: string): Promise<void> {
     await this.request<{ id: string }>('/chat/open', { method: 'POST', body: JSON.stringify({ sessionId, label }) })

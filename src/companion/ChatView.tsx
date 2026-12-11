@@ -29,7 +29,8 @@ import { continuesThread } from './context'
 import { newId } from '../format'
 import { configuredWorkSignIn, workMicrosoftAuth, WorkSignInNeeded, type WorkCode } from '../data/workMicrosoftAuth'
 import { fileText } from './attachments'
-import { collectReplies, postRelay, relayLookMs, withPhoneChats, withReply } from './phoneRelay'
+import { handOffOf } from './handOff'
+import { collectReplies, collectWith, postRelay, relayLookMs, withPhoneChats, withReply } from './phoneRelay'
 import { askPairing, notePaired, pairedKey, pairingDone, relaySigner, shownCode } from './relaySigning'
 import { attachMail, type MailReader } from './mailTools'
 import { memoryFolders } from './memory'
@@ -140,9 +141,11 @@ function withAction(turns: CompanionTurn[], id: string, change: Partial<Companio
     : turn)
 }
 
+// A hand-off's card is left as it is: it does not hang on the model's turn, so leaving the thread does not close it.
 function withStatusForAll(turns: CompanionTurn[], from: ActionStatus[], to: ActionStatus): CompanionTurn[] {
-  return turns.map((turn) => turn.actions?.some((action) => from.includes(action.status))
-    ? { ...turn, actions: turn.actions.map((action) => from.includes(action.status) ? { ...action, status: to } : action) }
+  const moves = (action: CompanionAction) => from.includes(action.status) && !handOffOf(action)
+  return turns.map((turn) => turn.actions?.some(moves)
+    ? { ...turn, actions: turn.actions.map((action) => moves(action) ? { ...action, status: to } : action) }
     : turn)
 }
 
@@ -375,6 +378,31 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       document.removeEventListener('visibilitychange', seen)
     }
   }, [viaRelay, relayFiles, domain])
+
+  // At the desk a job handed to claude code is asked after at the bridge, the same way: what the session came to lands in the thread.
+  useEffect(() => {
+    if (domain !== 'work' || bridge !== 'ready') return
+    const client = new BridgeCompanionClient()
+    let busy = false
+    const look = async () => {
+      if (busy || document.hidden || !loadHistory(domain).some((item) => item.waiting?.length)) return
+      busy = true
+      try {
+        await collectWith((waiting) => client.handOffResult(waiting.id), domain, (changed) => {
+          if (changed.id !== conversationRef.current.id) return
+          conversationRef.current = changed
+          setConversation(changed)
+        })
+      } catch {
+        // The bridge is asked again at the next look.
+      } finally {
+        busy = false
+      }
+    }
+    void look()
+    const timer = window.setInterval(() => { void look() }, 8000)
+    return () => window.clearInterval(timer)
+  }, [domain, bridge])
 
   // The work pc answers only a phone it has let in. Until it has, the phone leaves its key there and shows the six
   // digits the chat on the pc shows beside `approve`; what is typed meanwhile waits and is answered once it is in.
@@ -729,9 +757,40 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     }
   }, [])
 
+  // A job for claude code on the work pc: the card holds all of it, so it is answered here and not by the model's turn.
+  // From the phone it goes by work onedrive, signed like any message; at the desk straight to the bridge. Either way
+  // the thread then waits for what the session came to.
+  async function decideHandOff(action: CompanionAction, approved: boolean) {
+    const handOff = handOffOf(action)
+    if (!handOff) return
+    if (!approved) return update({ ...conversationRef.current, turns: withAction(conversationRef.current.turns, action.id, { status: 'dismissed' }) })
+    update({ ...conversationRef.current, turns: withAction(conversationRef.current.turns, action.id, { status: 'running' }) })
+    const waiting = { id: newId('handoff'), at: new Date().toISOString() }
+    const thread = conversationRef.current.id
+    try {
+      if (viaRelay && relayFiles) await postRelay(relayFiles, { ...waiting, thread, text: handOff.title, handOff }, relaySigner())
+      else await new BridgeCompanionClient().handOff(waiting.id, handOff)
+      const current = conversationRef.current.id === thread ? conversationRef.current : loadHistory(domain).find((item) => item.id === thread)
+      if (!current) return
+      const next = { ...current, turns: withAction(current.turns, action.id, { status: 'done' }), waiting: [...(current.waiting ?? []), waiting] }
+      if (conversationRef.current.id === thread) update(next)
+      else saveConversation(domain, next)
+    } catch (error) {
+      noteDevice('chat', 'hand-off failed', { kind: errorLine(error) }, true)
+      // Still waiting on its card, to be approved again once the pc can be reached.
+      if (conversationRef.current.id === thread) update({ ...conversationRef.current, turns: withAction(conversationRef.current.turns, action.id, { status: 'pending' }) })
+      appendTurn({ role: 'assistant', text: viaRelay ? "couldn't send" : error instanceof Error ? error.message.toLowerCase() : "couldn't hand it over", at: new Date().toISOString(), error: true })
+      if (error instanceof WorkSignInNeeded) setAway('connect')
+    }
+  }
+
   async function onRespondToToolApproval({ approvalId, approved }: { approvalId: string; approved: boolean }) {
     const pending = pendingRef.current.get(approvalId)
-    if (!pending) return
+    if (!pending) {
+      const card = toReview(conversationRef.current.turns).find((action) => action.id === approvalId && action.status === 'pending')
+      if (card && handOffOf(card)) await decideHandOff(card, approved)
+      return
+    }
     pendingRef.current.delete(approvalId)
     update({ ...conversationRef.current, turns: withAction(conversationRef.current.turns, approvalId, { status: 'running' }) })
     const last = !pending.ids.some((id) => pendingRef.current.has(id))

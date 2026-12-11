@@ -11,6 +11,7 @@ import type { Domain } from '../domain/types'
 import { contextTurns } from './context'
 import { GitHubError, type VaultStore } from './githubVault'
 import { readMemoryIndex } from './memory'
+import { withHandOffs } from './handOff'
 import { takeProposals } from './proposals'
 import { defaultRoute, handOffTool, rungs, topRung, type Route, type RouteAsk } from './route'
 
@@ -264,18 +265,20 @@ export function createBridgeCompanion(deps: {
 
   /** Each block the reply asked for, waiting on its card. Deciding one writes it or drops it; the model is not asked again. */
   async function gate(reply: string): Promise<Pick<AssistantReply, 'text' | 'actions' | 'pending'>> {
-    if (!deps.actions) return { text: reply, actions: [] }
-    const { text, proposals } = takeProposals(reply)
+    // A job handed to claude code on the pc is a card too. It holds all it needs, so the chat's screen answers it (ChatView).
+    const handed = withHandOffs(reply, () => `handoff_${crypto.randomUUID()}`)
+    if (!deps.actions) return { text: handed.text, actions: handed.actions }
+    const { text, proposals } = takeProposals(handed.text)
     const gates: { action: CompanionAction; input: Record<string, unknown> }[] = []
     for (const proposal of proposals) {
       const description = await describeAction(proposal.tool, proposal.input, { ...context(), domain: 'work' })
       if (description) gates.push({ input: proposal.input, action: { ...description, weight: 'heavy', id: `work_${crypto.randomUUID()}`, tool: proposal.tool, status: 'pending' } })
     }
-    if (!gates.length) return { text, actions: [] }
+    if (!gates.length) return { text, actions: handed.actions }
     const decided = new Set<string>()
     return {
       text,
-      actions: gates.map((item) => item.action),
+      actions: [...gates.map((item) => item.action), ...handed.actions],
       pending: {
         ids: gates.map((item) => item.action.id),
         async decide(id, approved) {

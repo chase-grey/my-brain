@@ -38,6 +38,18 @@ phone work chat ◄── work OneDrive  Apps/my brain work/relay/out/<same name
   message with no answer after a week stops waiting and says so. The pc keeps the newest 50 phone
   threads, 40 turns each; deleting one in `past chats` at the desk takes it off that list.
 
+## what the chat cannot do itself
+
+The chat on the pc has the vault and no shell, browser or web. Asked for something that needs one (a ticket filed,
+a command run), it hands the job to Claude Code on the pc (AGENTS.md, handing a job to claude code):
+
+- The reply ends with the task, and the phone shows it as a card: the job's name, the whole prompt, `approve` and
+  `dismiss`. The card waits through the app being closed.
+- `approve` leaves a signed message in `relay/in` that carries the task (`handOff`). The bridge does not give it to
+  the chat: it starts a Claude Code session of its own, headless, and the message waits.
+- When the session ends, what it came to is written to `relay/out` under that message's name and lands in the thread.
+  The pc's ledger of the thread gets the same line, and `99 System/hand-offs/` in the vault a note of it.
+
 ## the sign-in
 
 The phone needs to write to work OneDrive. It signs in the way the Transcribe app does (Chase,
@@ -60,7 +72,8 @@ the work account; the chat waits and opens when that is done.
   shows `connect work onedrive` again.
 - The steps and microsoft's error codes go to the sign-in log (`work code asked`, `work signed
   in`, `work token failed`), never a code or a token.
-- The bridge looks in `OneDrive - Epic\Apps\my brain workelay`; `GET /chat/status` says whether
+- The bridge looks in `OneDrive - Epic\Apps\my brain work
+elay`; `GET /chat/status` says whether
   it has found the folder (`phone.found`).
 
 ## who may ask
@@ -89,5 +102,8 @@ pc answers only a phone it has let in.
 - `src/companion/relaySigning.ts`: the phone's key, signing, asking to be let in. `relaySigning.test.ts`.
 - `src/data/workMicrosoftAuth.ts`: the work sign-in and the relay folder. `workMicrosoftAuth.test.ts`.
 - `ChatView.tsx`: with no bridge and work OneDrive connected, the work chat sends through the relay.
+- `src/companion/handOff.ts`: the hand-off rule, the card, what approving sends. `handOff.test.ts`.
+- `work/bridge/work-handoff.ps1`: the session a hand-off starts and what it came to. `POST /work/handoffs`,
+  `GET /work/handoffs/{id}` for the desk.
 - `work/bridge/phone-relay.ps1`: answering, the journal rule, the thread ledger
   (`%LOCALAPPDATA%\my-brain\phone-threads.json`). `GET /chat/phone`, `DELETE /chat/phone/{id}`.

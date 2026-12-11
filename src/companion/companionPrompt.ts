@@ -3,6 +3,7 @@ import type { Domain } from '../domain/types'
 import type { PlanSummary, TaskSummary } from './companionTools'
 import type { AttachedMail } from './mailTools'
 import { indexEntries, memoryFolders, memoryIndexPath } from './memory'
+import { handOffRule } from './handOff'
 import { blockProposalRule } from './proposals'
 import { quarterlyRule } from '../issues/quarterly'
 
@@ -127,6 +128,7 @@ export function buildWorkPrompt({ summary, userName, canBlockTime = false }: Pic
     memorySection('work', true, undefined),
     'You run as Claude Code on the work PC with the vault and office tools. A thread\'s first message opens with the app\'s plan as it stood then, between <plan> tags: the day, and a read-only snapshot of the task list. The app wrote it, not the user.',
     appChangeRule,
+    handOffRule,
     ...(canBlockTime ? [blockProposalRule] : []),
     answerRule,
   ]

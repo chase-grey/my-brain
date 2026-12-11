@@ -3,6 +3,7 @@ import { newId } from '../format'
 import type { CompanionAction } from './actions'
 import type { AttachedMail } from './mailTools'
 import { withoutData, type Attachment } from './attachments'
+import { handOffTool } from './handOff'
 
 /**
  * `relayId` marks a message the phone left for the work pc to answer (phoneRelay.ts). `retry` marks a failure that came
@@ -52,7 +53,9 @@ function storedTurn(turn: CompanionTurn): CompanionTurn {
 }
 
 // A card still waiting when the page closed cannot be resumed: the model's half of the turn lived only in memory.
+// A hand-off is the exception: everything approving it needs is on the card, and its reply may arrive with the app closed.
 function settleAction(action: CompanionAction): CompanionAction {
+  if (action.tool === handOffTool && action.status === 'pending') return action
   return action.status === 'pending' || action.status === 'running' ? { ...action, status: 'expired' } : action
 }
 

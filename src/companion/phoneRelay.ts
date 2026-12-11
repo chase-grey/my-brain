@@ -1,5 +1,7 @@
 import type { Domain } from '../domain/types'
 import { loadHistory, saveConversation, type CompanionConversation, type CompanionTurn, type Waiting } from './companionStore'
+import { newId } from '../format'
+import { withHandOffs, type HandOff } from './handOff'
 import { sealed, type RelaySigner } from './relaySigning'
 
 /**
@@ -21,7 +23,7 @@ export type RelayFiles = {
   writeJson(path: string, value: unknown): Promise<void>
 }
 
-export type RelayRequest = { id: string; at: string; thread: string; text: string; /** The plan as it is now, for a new thread's first message (`buildWorkPrompt`). */ context?: string; model?: string; effort?: string }
+export type RelayRequest = { id: string; at: string; thread: string; text: string; /** The plan as it is now, for a new thread's first message (`buildWorkPrompt`). */ context?: string; model?: string; effort?: string; /** A job he approved for a Claude Code session on the pc (handOff.ts). It is started, not answered by the chat, and its answer is what the session came to. */ handOff?: HandOff }
 export type RelayReply = { id?: string; text?: string; isError?: boolean; journal?: boolean; /** The pc has not let this phone in, or no longer does. */ unpaired?: boolean }
 
 /** A message nobody answered in this long was dropped by the bridge with its file, so the phone stops waiting too. */
@@ -64,17 +66,24 @@ export function withReply(conversation: CompanionConversation, waiting: Waiting,
  * because it has not let this phone in.
  */
 export async function collectReplies(files: RelayFiles, domain: Domain, onChange: (conversation: CompanionConversation) => void = () => {}, now = Date.now(), store?: Parameters<typeof loadHistory>[1]): Promise<{ unpaired: boolean }> {
+  return await collectWith((waiting) => readRelay(files, waiting), domain, onChange, now, store)
+}
+
+/** The same, wherever the answers are read from: work onedrive on the phone, the bridge itself for a hand-off made at the desk. */
+export async function collectWith(read: (waiting: Waiting) => Promise<RelayReply | undefined>, domain: Domain, onChange: (conversation: CompanionConversation) => void = () => {}, now = Date.now(), store?: Parameters<typeof loadHistory>[1]): Promise<{ unpaired: boolean }> {
   let unpaired = false
   const history = () => store ? loadHistory(domain, store) : loadHistory(domain)
   for (const { id } of history().filter((item) => item.waiting?.length)) {
     for (;;) {
       const waiting = history().find((item) => item.id === id)?.waiting?.[0]
       if (!waiting) break
-      const reply = await readRelay(files, waiting)
+      const reply = await read(waiting)
       if (reply?.unpaired) unpaired = true
       const at = new Date(now).toISOString()
+      // A job the reply hands to claude code on the pc becomes a card, as it does at the desk.
+      const said = reply && !reply.isError ? withHandOffs(reply.text ?? '', () => newId('handoff')) : undefined
       const turn: CompanionTurn | undefined = reply
-        ? { role: 'assistant', text: reply.text?.trim() || 'done', at, ...(reply.isError ? { error: true } : {}) }
+        ? { role: 'assistant', text: (said ? said.text : reply.text?.trim()) || (said?.actions.length ? '' : 'done'), at, ...(reply.isError ? { error: true } : {}), ...(said?.actions.length ? { actions: said.actions } : {}) }
         : now - Date.parse(waiting.at) > relayGiveUpMs ? { role: 'assistant', text: 'the work pc never answered', at, error: true } : undefined
       if (!turn) break
       // More may have been typed while the answer was fetched, so it goes onto the thread as it is now.
