@@ -11,6 +11,7 @@ import { holdPlace, isSignInResponse, signInArrival, takeSignInResponse } from '
 import { answerShape, noteSignIn } from './signInLog'
 import { noteDevice, watchForErrors } from './deviceLog'
 import { markedWorkPc, workPcCopy } from './site'
+import { quietTaps } from './tapFocus'
 
 // The android shell adds ?back= to an answer that arrives at the address the webview is already on, so that it
 // loads as a page of its own (ReturnPlugin.java). It is taken off before anything reads the address.
@@ -44,6 +45,8 @@ function startApp(): void {
 
   // Before the first paint, so the app never opens in a color that is about to change.
   applyAccent(loadAccent())
+  // No flash on a tap anywhere; the keyboard keeps its ring.
+  quietTaps()
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
