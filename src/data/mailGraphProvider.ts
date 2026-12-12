@@ -33,6 +33,7 @@ export const mailSearchCount = 12
 export const mailThreadCap = 25
 // The mail app names messages by ids that survive a move between folders; the same ids are asked for here so one it hands over still opens.
 const mailHeaders = { Prefer: 'IdType="ImmutableId", outlook.body-content-type="text"' }
+const mailHtmlHeaders = { Prefer: 'IdType="ImmutableId", outlook.body-content-type="html"' }
 
 function person(address?: GraphAddress): string {
   const { name, address: email } = address?.emailAddress ?? {}
@@ -84,6 +85,12 @@ export class MailGraphProvider {
     return found
       .sort((a, b) => (a.receivedDateTime ?? '').localeCompare(b.receivedDateTime ?? ''))
       .map((message) => ({ ...summary(message), text: (message.body?.content ?? message.bodyPreview ?? '').trim() }))
+  }
+
+  /** One message's body as the html it was written in, for a task to show it formatted. Empty when it has none. */
+  async html(messageId: string): Promise<string> {
+    const message = await this.graph.request<GraphMail>(`/me/messages/${encodeURIComponent(messageId)}?${new URLSearchParams({ '$select': 'body' })}`, { headers: mailHtmlHeaders })
+    return message.body?.content ?? ''
   }
 
   /**

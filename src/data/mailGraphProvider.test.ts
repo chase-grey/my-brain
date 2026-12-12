@@ -2,6 +2,21 @@ import { describe, expect, it, vi } from 'vitest'
 import type { GraphClient } from './graphClient'
 import { MailGraphProvider } from './mailGraphProvider'
 
+describe('an email as html', () => {
+  it('reads one message\'s body as html, by the id the mail app hands over, without changing it', async () => {
+    const request = vi.fn(async (_path: string, _init?: RequestInit) => ({ id: 'm/2=', body: { contentType: 'html', content: '<p>Hi</p>' } }))
+    expect(await new MailGraphProvider({ request } as unknown as GraphClient).html('m/2=')).toBe('<p>Hi</p>')
+    const [path, init] = request.mock.calls[0]
+    expect(path).toBe(`/me/messages/${encodeURIComponent('m/2=')}?%24select=body`)
+    expect(init).toEqual({ headers: { Prefer: 'IdType="ImmutableId", outlook.body-content-type="html"' } })
+  })
+
+  it('is empty when the message has no body', async () => {
+    const request = vi.fn(async () => ({ id: 'm1' }))
+    expect(await new MailGraphProvider({ request } as unknown as GraphClient).html('m1')).toBe('')
+  })
+})
+
 describe('inbox glance', () => {
   const filters = (request: { mock: { calls: unknown[][] } }) => request.mock.calls.map((call) => new URL(`https://x${call[0]}`).searchParams.get('$filter'))
 

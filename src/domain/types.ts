@@ -1,3 +1,5 @@
+import type { TaskMailNote } from './mailNote'
+
 export type Domain = 'personal' | 'work'
 export type Priority = 1 | 2 | 3 | 4
 export type Energy = 'deep' | 'shallow' | 'errand'
@@ -27,6 +29,8 @@ export type ProviderTask = {
 
 export type TaskMeta = {
   notes?: string
+  /** The email the task was made from: its words to read on the task, and the message to open the thread in my mail. */
+  mail?: TaskMailNote
   taskId: string
   domain: Domain
   estimateMin: number

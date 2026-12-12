@@ -12,6 +12,7 @@ import { duration, newId, parseDuration, today } from '../format'
 import { Icon } from '../navIcons'
 import { Chips, Field, Menu, Segmented } from '../ui'
 import { BlockList, BlockTimeSheet } from './BlockTimeSheet'
+import { MailNote } from './MailNote'
 import { RoutineCard } from './RoutineCard'
 import { energyOptions } from './TodayView'
 
@@ -76,7 +77,7 @@ function NoteForm({ onNote, onCancel }: { onNote: (name: string) => void; onCanc
   </form>
 }
 
-export function TaskPage({ domain: initialDomain, existingTask, guess, draft, problem, projects, onAdd, onUpdate, onDelete, onDone, onNotMine, onChat, onCancel, blocks = [], onBlock, onUnblock, store = 'grocery', onBuy, storeItems, onNeedAgain, onNote, onJournal }: {
+export function TaskPage({ domain: initialDomain, existingTask, guess, draft, problem, mailAppUrl, projects, onAdd, onUpdate, onDelete, onDone, onNotMine, onChat, onCancel, blocks = [], onBlock, onUnblock, store = 'grocery', onBuy, storeItems, onNeedAgain, onNote, onJournal }: {
   /** What is on the stores' lists now, so a thing to buy is not added twice. */
   storeItems?: Task[]
   /** Puts a bought thing back on its lists, when it is typed again. */
@@ -102,6 +103,8 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
   draft?: MailTaskDraft
   /** Why the email could not be read, shown over a form left to fill by hand. */
   problem?: string
+  /** Where my mail is, for a task from an email to open its thread there. */
+  mailAppUrl?: string
   projects: Project[]
   onAdd: (task: Task) => void
   onUpdate: (task: Task) => void
@@ -140,7 +143,9 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
   const [showDetails, setShowDetails] = useState(Boolean(existingTask ?? draft))
   const [blocking, setBlocking] = useState(false)
   const [kind, setKind] = useState<NewKind>('task')
-  const switches = !existingTask && !draft && Boolean(domain === 'personal' ? onBuy && onNote && onJournal : onJournal)
+  // The email a task was made from stays with it, to read here and open in my mail.
+  const mail = existingTask ? existingTask.mail : draft?.mail
+  const switches = !existingTask && !draft &&Boolean(domain === 'personal' ? onBuy && onNote && onJournal : onJournal)
 
   function chooseStore(next: StoreType | '') {
     setStoreType(next)
@@ -171,7 +176,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
     if (!cleanTitle) return
     const id = existingTask?.id ?? newId('task')
     const base: Task = {
-      ...existingTask, id, taskId: existingTask?.taskId ?? id, domain, title: cleanTitle, notes: notes || undefined,
+      ...existingTask, id, taskId: existingTask?.taskId ?? id, domain, title: cleanTitle, notes: notes || undefined, mail,
       dueDate: repeats ? undefined : dueDate || undefined, hiddenUntil: repeats ? undefined : hiddenUntil || undefined, remindAt: reminds && remindAt ? remindAt : undefined, completed: existingTask?.completed ?? false,
       estimateMin, originalEstimateMin: existingTask?.originalEstimateMin ?? estimateMin, priority, energy,
       planDate: existingTask?.planDate ?? (showDetails ? today() : undefined),
@@ -231,6 +236,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
         {projects.length > 0 && <Field label="project"><select value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">none</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></Field>}
         <Field label="notes"><textarea rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} /></Field>
       </>}
+      {mail && <MailNote mail={mail} mailAppUrl={mailAppUrl} />}
 
       {onUnblock && <BlockList blocks={blocks} onUnblock={onUnblock} />}
 
