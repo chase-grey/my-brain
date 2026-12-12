@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
-import { wifiNames } from '../domain/whereabouts'
+import { wifiList, wifiNames, withoutWifi, withWifi } from '../domain/whereabouts'
 import { keptPlaces, savedPlaces, withoutPlace, withPlace, type SavedPlace } from '../domain/places'
 import { isNativeApp } from '../native/platform'
 import { refreshWifi, useWifi } from '../native/wifi'
@@ -67,23 +67,44 @@ export function GoneCard({ gone, asking, currentDay, onGone, onCancel }: {
   </Card>
 }
 
-/** The names of the home and work wifi. On the phone the network it is on can be taken for either. */
+/** One kind of network (home or work): each one listed with its own remove, and a box to add another (issue #45). */
+function NetworkList({ label, text, onChange }: { label: string; text: string; onChange: (next: (text: string) => string) => void }) {
+  const [adding, setAdding] = useState('')
+  const networks = wifiList(text)
+  function add() {
+    if (!adding.trim()) return
+    onChange((current) => withWifi(current, adding))
+    setAdding('')
+  }
+  return <div className="stack">
+    {networks.length > 0 && <div className="stack" role="list" aria-label={label}>{networks.map((network) => <div className="actions" role="listitem" key={network.toLowerCase()}>
+      <span>{network}</span>
+      <button className="plain" type="button" aria-label={`remove ${network}`} onClick={() => onChange((current) => withoutWifi(current, network))}>remove</button>
+    </div>)}</div>}
+    <form className="actions" onSubmit={(event) => { event.preventDefault(); add() }}>
+      <Field label={label}><input autoComplete="off" autoCapitalize="off" spellCheck={false} value={adding} onChange={(event) => setAdding(event.target.value)} /></Field>
+      <button className="secondary" type="submit" disabled={!adding.trim()}>add</button>
+    </form>
+  </div>
+}
+
+/** The names of the home and work wifi, several of each. On the phone the network it is on can be added to either. */
 export function WifiCard({ settings, onSettings }: { settings: AppSettings; onSettings: Dispatch<SetStateAction<AppSettings>> }) {
   const wifi = useWifi()
-  const set = (key: 'homeWifi' | 'workWifi', value: string) => onSettings((current) => ({ ...current, [key]: value }))
+  const change = (key: 'homeWifi' | 'workWifi', next: (text: string) => string) => onSettings((current) => ({ ...current, [key]: next(current[key]) }))
   const name = wifi?.name
   const known = name ? [...wifiNames(settings.homeWifi), ...wifiNames(settings.workWifi), ...savedPlaces(settings.places).flatMap((item) => wifiNames(item.wifi))].includes(name.toLowerCase()) : true
   return <Card title="wifi" icon="wifi">
     <div className="stack">
-      <Field label="home wifi"><input autoComplete="off" autoCapitalize="off" spellCheck={false} value={settings.homeWifi} onChange={(event) => set('homeWifi', event.target.value)} /></Field>
-      <Field label="work wifi"><input autoComplete="off" autoCapitalize="off" spellCheck={false} value={settings.workWifi} onChange={(event) => set('workWifi', event.target.value)} /></Field>
+      <NetworkList label="home wifi" text={settings.homeWifi} onChange={(next) => change('homeWifi', next)} />
+      <NetworkList label="work wifi" text={settings.workWifi} onChange={(next) => change('workWifi', next)} />
     </div>
     {isNativeApp() && wifi && !wifi.allowed && <div className="actions"><button className="secondary" type="button" onClick={() => void refreshWifi(true)}>allow wifi name</button></div>}
     {name && !known && <>
       <p className="note">on {name}</p>
       <div className="actions">
-        <button className="secondary" type="button" onClick={() => set('homeWifi', name)}>this is home</button>
-        <button className="secondary" type="button" onClick={() => set('workWifi', name)}>this is work</button>
+        <button className="secondary" type="button" onClick={() => change('homeWifi', (current) => withWifi(current, name))}>this is home</button>
+        <button className="secondary" type="button" onClick={() => change('workWifi', (current) => withWifi(current, name))}>this is work</button>
       </div>
     </>}
   </Card>
