@@ -82,13 +82,25 @@ export function withSliceNote(content: string, at: Date, words: string, tag: Rat
   return withNewEntry(content, at, `${words.trim()}\n\n#${tag}`)
 }
 
+/**
+ * A day's file with a new entry started at the end for a slice: the time with the slice's tag beside it as the
+ * heading (`## 3:04 pm #family`), then any words already waiting. The tag sits on the heading so the line to write
+ * on is the last one, where the cursor starts, and the words never run into the tag.
+ */
+export function withTaggedEntry(content: string, at: Date, tag: RatedSlice, words = ''): string {
+  const parts = splitEntries(withNewEntry(content, at, words))
+  const last = parts[parts.length - 1]
+  last[0] = `${last[0].replace(/[ \t]+$/, '')} #${tag}`
+  return joinEntries(parts)
+}
+
 export type TaggedEntry = { day: string; time?: string; words: string }
 
 /** The entries of one day's file tagged with this slice, newest first. */
 export function taggedIn(day: string, content: string, tag: RatedSlice): TaggedEntry[] {
   return splitEntries(content.replace(/\r\n/g, '\n')).flatMap((lines, index) => {
     if (!tagsIn(lines.join('\n')).includes(tag)) return []
-    const heading = index > 0 ? lines[0].replace(headingLine, '').trim() : undefined
+    const heading = index > 0 ? withoutTags(lines[0].replace(headingLine, '')).trim() : undefined
     const words = withoutTags((index > 0 ? lines.slice(1) : lines).join('\n'))
     return [{ day, ...(heading ? { time: heading } : {}), words }]
   }).reverse()

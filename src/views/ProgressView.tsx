@@ -68,7 +68,7 @@ function GoalRow({ goal, product, currentDay, held, onOpen }: { goal: Goal; prod
   </li>
 }
 
-export function ProgressView({ domain, product, tasks, currentDay, heldEvents, onProduct, onGoals, onReview, readMoney, journalVault, onOpenNote, findsModel, onStoreItems, onProject }: {
+export function ProgressView({ domain, product, tasks, currentDay, heldEvents, onProduct, onGoals, onReview, readMoney, journalVault, onOpenNote, onNewEntry, findsModel, onStoreItems, onProject }: {
   /** Puts what the notes list to buy on the stores screen. */
   onStoreItems?: (items: Task[]) => void
   /** Who reads the notes for `look through my notes`; left out when ai is off, and then it is not offered. */
@@ -90,6 +90,8 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   journalVault?: Pick<VaultStore, 'listNotes'> & Partial<VaultStore>
   /** Opens a journal day in notes, from a slice's entries. */
   onOpenNote?: (path: string) => void
+  /** Opens a new journal entry in notes, tagged with this slice. */
+  onNewEntry?: (slice: RatedSlice) => void
 }) {
   const journalDays = useJournalDays(domain === 'personal' ? journalVault : undefined)
   const notesVault = domain === 'personal' && journalVault?.readNote && journalVault.writeNote && journalVault.appendNote && journalVault.deleteNote ? journalVault as VaultStore : undefined
@@ -158,7 +160,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
         <Bar fraction={part.fill ?? 0} loud={part.focus} />
       </li>)}</ul>
     </Card>}
-    {open && openName && notesVault && <SliceJournal key={`journal-${openName}`} slice={openName} vault={notesVault} onOpen={onOpenNote} />}
+    {open && openName && notesVault && <SliceJournal key={`journal-${openName}`} slice={openName} vault={notesVault} onOpen={onOpenNote} onNew={onNewEntry} />}
 
     {!inside && <Card title="this week" aside={receipt && <span className="count">{receipt.paid ? 'paid' : `${hours(receipt.remainingMin)} left`}</span>}>
       {receipt
