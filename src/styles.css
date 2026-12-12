@@ -604,6 +604,10 @@ input, textarea, [contenteditable="true"] { caret-color: var(--accent); }
 .note-toolbar button.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .toggle span { border-color: color-mix(in srgb, var(--accent) 60%, var(--muted)); }
 .toggle:hover span { border-color: var(--accent); }
+/* an online item ordered and on its way: the accent ring, a light fill and a parcel; arrived is the filled check */
+.toggle.is-ordered span { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.toggle.is-arrived span { border-color: var(--accent); background: var(--accent); }
+.row.is-ordered { -webkit-touch-callout: none; user-select: none; }
 .secondary { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); color: var(--accent); }
 .composer-mic { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); }
 .turn.user { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }

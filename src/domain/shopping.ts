@@ -36,6 +36,31 @@ export function storesLine(item: Pick<Task, 'storeType' | 'stores'>, except?: St
   return itemStores(item).filter((value) => value !== except).map((value) => storeLabel(value).toLowerCase()).join(' · ')
 }
 
+/** Where an online item stands: still to buy, ordered, or arrived. Only arrived counts as done. */
+export type OrderState = 'needed' | 'ordered' | 'arrived'
+
+/** A store whose list is ticked in two steps, ordered and then arrived. */
+export function tracksOrders(storeType: StoreType): boolean {
+  return storeType === 'online'
+}
+
+export function orderState(task: Pick<Task, 'completed' | 'ordered'>): OrderState {
+  if (task.completed) return 'arrived'
+  return task.ordered ? 'ordered' : 'needed'
+}
+
+/** What a tap does: ordered first, then arrived. One that arrived is needed again. */
+export function nextOrderState(state: OrderState): OrderState {
+  if (state === 'needed') return 'ordered'
+  if (state === 'ordered') return 'arrived'
+  return 'needed'
+}
+
+/** The item in that state. Arriving clears ordered, so an arrival taken back is needed again. */
+export function withOrderState<T extends Pick<Task, 'completed' | 'ordered'>>(task: T, state: OrderState): T {
+  return { ...task, completed: state === 'arrived', ordered: state === 'ordered' ? true : undefined }
+}
+
 /**
  * A store's list: what is still to buy first, then what was bought, each in the order he set for
  * that store (`order`, item names as `itemName` gives them). Anything he has not placed keeps the

@@ -2,11 +2,52 @@ import { describe, expect, it } from 'vitest'
 import { task } from './fixtures'
 import { syncedFields } from '../settingsSync'
 import {
-  currentStore, duplicateItems, itemName, itemOnList, itemStores, movedOrder, sameItem, searchItems, shopsFromHome, storeItem, storeOptions, storeOrders,
-  visibleStoreItems, withStoreOrder,
+  currentStore, duplicateItems, itemName, itemOnList, itemStores, movedOrder, nextOrderState, orderState, sameItem, searchItems, shopsFromHome, storeItem, storeOptions, storeOrders,
+  tracksOrders, visibleStoreItems, withOrderState, withStoreOrder,
 } from './shopping'
+import { taskMetadata } from '../data/personalTaskSync'
 
 const item = (title: string, extra: Parameters<typeof task>[0] = {}) => task({ id: title, title, storeType: 'grocery', ...extra })
+
+describe('online items are ordered, then arrive (issue #41)', () => {
+  it('ticks only the online list in two steps', () => {
+    expect(storeOptions.filter((option) => tracksOrders(option.value)).map((option) => option.value)).toEqual(['online'])
+  })
+
+  it('goes needed, ordered, arrived on taps, and arriving clears ordered', () => {
+    const box = item('Printer ink', { storeType: 'online' })
+    expect(orderState(box)).toBe('needed')
+    const ordered = withOrderState(box, nextOrderState(orderState(box)))
+    expect(orderState(ordered)).toBe('ordered')
+    expect(ordered.completed).toBe(false)
+    const arrived = withOrderState(ordered, nextOrderState(orderState(ordered)))
+    expect(orderState(arrived)).toBe('arrived')
+    expect(arrived.completed).toBe(true)
+    expect(arrived.ordered).toBeUndefined()
+    // An arrival taken back (done today) is needed again, not ordered.
+    expect(orderState({ ...arrived, completed: false })).toBe('needed')
+  })
+
+  it('goes back to needed from either step on a long press', () => {
+    for (const state of ['ordered', 'arrived'] as const) {
+      const reset = withOrderState(withOrderState(item('cable', { storeType: 'online' }), state), 'needed')
+      expect(orderState(reset)).toBe('needed')
+      expect(reset.completed).toBe(false)
+      expect(reset.ordered).toBeUndefined()
+    }
+  })
+
+  it('counts only an arrival as done: an ordered item stays on the list', () => {
+    const ordered = item('cable', { storeType: 'online', ordered: true })
+    const arrived = item('ink', { storeType: 'online', completed: true })
+    expect(visibleStoreItems([ordered, arrived], 'online')).toEqual([ordered])
+  })
+
+  it('keeps ordered in the account record, so every device sees it', () => {
+    const [meta] = taskMetadata([item('cable', { storeType: 'online', ordered: true })])
+    expect(meta.ordered).toBe(true)
+  })
+})
 
 describe('one of each thing on a list (issue #33)', () => {
   it('reads a name without its case, spaces, punctuation, accents or plural', () => {

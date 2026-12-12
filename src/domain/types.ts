@@ -41,6 +41,8 @@ export type TaskMeta = {
   storeType?: StoreType
   /** Every store an item to buy could come from, when there is more than one. `storeType` is the first of them. */
   stores?: StoreType[]
+  /** An online item that was ordered and has not arrived yet. Arrived is `completed`. */
+  ordered?: boolean
   recurrence?: Recurrence
   /** For `every`: the days between. */
   repeatEvery?: number
