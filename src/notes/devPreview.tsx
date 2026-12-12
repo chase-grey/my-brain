@@ -35,7 +35,7 @@ function Preview() {
   useKeyboardInset()
   const [saved, setSaved] = useState(sample)
   const [opened, setOpened] = useState('')
-  return <main className="main" style={{ '--tabbar': '0px', height: '100dvh' } as React.CSSProperties}>
+  return <main className="main" style={{ '--tabbar': '0px', '--tabbar-shown': '0px', height: '100dvh' } as React.CSSProperties}>
     <NoteEditor source={sample} onChange={setSaved} onOpenNote={setOpened} />
     <details open>
       <summary>saved markdown{saved === sample ? ' (identical)' : ''}{opened ? ` · opened ${opened}` : ''}</summary>
