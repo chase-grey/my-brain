@@ -260,6 +260,10 @@ label.check input { accent-color: var(--accent); }
 .md code { font-size: 0.9em; }
 .md a { color: var(--accent); }
 .turn.is-pending { color: var(--muted); }
+/* the reply on its way (issue #77): three large dots, the outer two the accent and the middle one the text color */
+.turn.assistant.bubble.is-pending { display: flex; align-items: center; gap: 0.45rem; padding: 0.95rem 1.1rem 0.85rem; }
+.thinking-dot { display: block; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--accent); }
+.thinking-dot:nth-child(2) { background: var(--text); }
 .turn.is-waiting { color: var(--muted); }
 .turn p { margin: 0; }
 .turn p + p { margin-top: 0.5rem; }
@@ -699,7 +703,10 @@ input, textarea, [contenteditable="true"] { caret-color: var(--accent); }
   .sort[open] .rows { animation: rise-in 240ms cubic-bezier(0.2, 0.7, 0.2, 1); }
   .review { animation: rise-in 260ms cubic-bezier(0.2, 0.7, 0.2, 1); }
   .turn.user { animation: rise-in 240ms cubic-bezier(0.2, 0.7, 0.2, 1); }
-  .turn.is-pending { animation: waiting 1.2s ease-in-out infinite; }
+  /* the dots hop one after another, squashing as they land */
+  .thinking-dot { animation: thinking-hop 1.1s cubic-bezier(0.3, 0, 0.3, 1) infinite; }
+  .thinking-dot:nth-child(2) { animation-delay: 140ms; }
+  .thinking-dot:nth-child(3) { animation-delay: 280ms; }
   .spinner { animation: spin 0.9s linear infinite; }
 
   /* the tick: the check pops and draws itself, a ring and six sparks leave it */
@@ -729,7 +736,11 @@ input, textarea, [contenteditable="true"] { caret-color: var(--accent); }
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes spin { to { rotate: 1turn; } }
-@keyframes waiting { 50% { opacity: 0.35; } }
+@keyframes thinking-hop {
+  0%, 60%, 100% { transform: translateY(0) scale(1, 1); }
+  25% { transform: translateY(-0.6rem) scale(0.9, 1.15); }
+  45% { transform: translateY(0) scale(1.25, 0.75); }
+}
 @keyframes tick-pop { 0% { scale: 0.7; } 55% { scale: 1.2; } 100% { scale: 1; } }
 @keyframes tick-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
 @keyframes tick-ring { from { scale: 1; opacity: 0.7; } to { scale: 2.2; opacity: 0; } }
