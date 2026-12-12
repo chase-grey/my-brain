@@ -24,7 +24,9 @@ import { Icon } from '../navIcons'
 import { Card, Empty, Field, Menu, Sheet } from '../ui'
 import { AreaDetail, AreaLogSheet, SawSomeoneSheet } from './AreaSlices'
 import { NoteFindsSheet } from './NoteFinds'
-import { LifeWheel, wheelHue } from './LifeWheel'
+import { LifeWheel } from './LifeWheel'
+import { SliceColorSheet } from './SliceColor'
+import { useSliceHue } from './sliceHue'
 import { hasPhoneRest, MoneyDetail, MoneySheet, RestDetail } from './MoneyRest'
 import { SliceJournal } from './SliceJournal'
 import { SliceHead } from './SliceRating'
@@ -135,6 +137,9 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   const open = domain === 'personal' && !split ? openSlices(ring).find((arc) => sliceName(arc) === slice) : undefined
   const openName = open && sliceName(open)
   const inside = open ?? split
+  const insideName = inside && sliceName(inside)
+  const hueOf = useSliceHue()
+  const [coloring, setColoring] = useState(false)
 
   // What was ticked off this week by group, and how each slice has moved since the week began (issue #87).
   const done = doneThisWeek(tasks ?? [], product.activities, product.projects, product.projectSteps, currentDay, domain)
@@ -151,13 +156,14 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   const changes = week ? sliceChanges(week, fills, ring.map((arc) => arc.domain)) : []
 
   return <>
-    <header className={`view-head${domain === 'personal' ? ' wheel-head' : ''}${inside ? ' is-open' : ''}${split ? ' is-split' : ''}`} style={inside ? { '--hue': wheelHue[inside.domain] } as React.CSSProperties : undefined}>
+    <header className={`view-head${domain === 'personal' ? ' wheel-head' : ''}${inside ? ' is-open' : ''}${split ? ' is-split' : ''}`} style={insideName ? { '--hue': hueOf(insideName) } as React.CSSProperties : undefined}>
       {inside
         ? <button className="icon-button" type="button" aria-label="back to the wheel" onClick={closeSlice}><Icon name="back" /></button>
         : <h1>progress</h1>}
       {domain === 'personal' && <LifeWheel arcs={ring} selected={openName ?? split?.domain} compact={!!open} onSelect={openSlice} />}
       {inside && <h1 className="slice-title">{openName ?? split!.domain}</h1>}
       {(domain === 'personal' || onReview) && <Menu items={[
+        ...(insideName ? [{ label: 'change color', onSelect: () => setColoring(true) }] : []),
         ...(domain === 'personal' ? [
           { label: 'saw someone', onSelect: () => setLog('connection') },
           { label: 'did something', onSelect: () => setLog('did') },
@@ -176,7 +182,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
     {open && !open.money && !open.rest && !open.area && <SliceDetail key={open.domain} arc={open} onGoals={onGoals} />}
     {open && openName && !isConnectionPart(openName) && <GoalDashboards area={open.domain} product={product} today={currentDay} onProduct={onProduct} />}
     {split && <Card className="slice-detail">
-      <ul className="goals" style={{ '--hue': wheelHue[split.domain] } as React.CSSProperties}>{split.parts!.map((part) => <li className={`goal${part.focus ? ' is-loud' : ''}`} key={part.part}>
+      <ul className="goals" style={{ '--hue': hueOf(split.domain) } as React.CSSProperties}>{split.parts!.map((part) => <li className={`goal${part.focus ? ' is-loud' : ''}`} key={part.part} style={{ '--hue': hueOf(part.part!) } as React.CSSProperties}>
         <button type="button" onClick={() => openSlice(part.part!)}><span className="row-title">{part.part}</span><small>{part.fill === undefined ? '' : `${Math.round(part.fill * 100)}%`}{part.stale ? `${part.fill === undefined ? '' : ' · '}check-in due` : ''}</small></button>
         <Bar fraction={part.fill ?? 0} loud={part.focus} />
       </li>)}</ul>
@@ -205,7 +211,8 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
       <ul className="rows">{waiting.map((item) => <li className="row" key={item.id}><div className="row-main"><span className="row-title">{item.title}</span>{item.assignee && <small>{item.assignee}</small>}</div><button className="link" type="button" onClick={() => onProduct((current) => ({ ...current, delegations: current.delegations.map((entry) => entry.id === item.id ? { ...entry, status: 'delivered' } : entry) }))}>delivered</button></li>)}</ul>
     </Card>}
 
-    {log === 'money' && <MoneySheet day={currentDay} onClose={() => setLog(undefined)} onProduct={onProduct} />}
+    {coloring && insideName && <SliceColorSheet slice={insideName} onClose={() => setColoring(false)} />}
+    {log === 'money' &&<MoneySheet day={currentDay} onClose={() => setLog(undefined)} onProduct={onProduct} />}
     {log === 'connection' && <SawSomeoneSheet product={product} today={currentDay} onClose={() => setLog(undefined)} onProduct={onProduct} />}
     {log === 'did' && <AreaLogSheet product={product} today={currentDay} journalDays={journalDays} onClose={() => setLog(undefined)} onProduct={onProduct} />}
     {log === 'rest' && <RestSheet onClose={() => setLog(undefined)} onProduct={onProduct} />}

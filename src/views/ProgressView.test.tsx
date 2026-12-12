@@ -3,6 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { emptyProductState } from '../productState'
 import { DoneSheet, ProgressView } from './ProgressView'
 import type { Task } from '../domain/types'
+import { wheelHue } from '../domain/sliceColor'
+import { SliceColorSheet } from './SliceColor'
+import { setSliceColor } from './sliceHue'
 
 const product = { ...emptyProductState, ringCommitments: [{ domain: 'body' as const, commitment28: 8 }], ringEvidence: [{ domain: 'body' as const, on: '2026-11-01', value: 6 }] }
 const render = (domain: 'personal' | 'work') => renderToStaticMarkup(<ProgressView domain={domain} product={product} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />)
@@ -168,4 +171,33 @@ it('opens connection a slice at a time, each with its own things, and never as a
   expect(family).toContain('aria-label="romantic · 0%"')
   expect(family).toContain('aria-label="friends · dormant"')
   expect(family).not.toContain('aria-label="my rating · connection"')
+})
+
+it('offers a change of color in an open slice\'s menu, and wears the pick on the wheel and the slice, kept on the device', () => {
+  const kept = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value) } })
+  vi.stubGlobal('location', { hash: '#progress' })
+  expect(render('personal')).not.toContain('change color')
+
+  vi.stubGlobal('location', { hash: '#progress/body' })
+  const before = render('personal')
+  expect(before).toContain('>change color</button>')
+  expect(before).toContain(wheelHue.body)
+
+  setSliceColor('body', wheelHue.mind)
+  try {
+    const after = render('personal')
+    // The body slice on the wheel, the header and the rating card all wear the pick; its own hue is gone.
+    expect(after).not.toContain(wheelHue.body)
+    expect(after).toContain(`--hue:${wheelHue.mind}`)
+    expect(JSON.parse(kept.get('my-brain.sliceColors.v1')!)).toEqual({ body: wheelHue.mind })
+
+    const sheet = renderToStaticMarkup(<SliceColorSheet slice="body" onClose={() => {}} />)
+    expect(sheet.match(/<button class="swatch"/g)).toHaveLength(8)
+    expect(sheet).toContain('aria-label="blue" aria-pressed="true"')
+    expect(sheet).toContain('aria-label="red" aria-pressed="false"')
+  } finally {
+    setSliceColor('body', wheelHue.body)
+  }
+  expect(render('personal')).toContain(wheelHue.body)
 })

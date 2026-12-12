@@ -1,18 +1,7 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import { sliceName, type RingArc } from '../domain/lifeRing'
 import type { RatedSlice } from '../domain/sliceRating'
-import type { LifeDomain } from '../domain/types'
-
-export const wheelHue: Record<LifeDomain, string> = {
-  body: '#e0564d',
-  purpose: '#e39b2e',
-  connection: '#d8508f',
-  projects: '#4f9d5b',
-  mind: '#3f7fd6',
-  creativity: '#9b5de5',
-  money: '#2aa08a',
-  rest: '#6b7fd7',
-}
+import { useSliceHue } from './sliceHue'
 
 const INNER = 26
 const OUTER = 100
@@ -85,6 +74,7 @@ export function LifeWheel({ arcs, selected, compact, onSelect }: { arcs: RingArc
 
   // The names' arcs are found by id, so each wheel on the page keeps its own.
   const ids = `wheel${useId().replace(/[^\w-]/g, '')}`
+  const hueOf = useSliceHue()
   const step = 360 / arcs.length
   return <div className={`wheel-frame${compact ? ' is-compact' : ''}`} ref={frame}>
     <svg className="wheel" viewBox={`-${VIEW.x} -${VIEW.y} ${VIEW.x * 2} ${VIEW.y * 2}`} role="group" aria-label="life wheel">
@@ -101,7 +91,7 @@ export function LifeWheel({ arcs, selected, compact, onSelect }: { arcs: RingArc
         const name = sliceName(arc)
         const health = sliceHealth(arc)
         const extent = arc.fill === undefined ? 0 : inner + (outer - inner) * Math.max(0.12, arc.fill)
-        const hue = wheelHue[arc.domain]
+        const hue = hueOf(name)
         // With the whole opened, its parts stay lit to be picked.
         const dim = selected !== undefined && selected !== name && !(arc.part && selected === arc.domain)
         // The slice keeps its area's name; its bands are named on the cards under the wheel.

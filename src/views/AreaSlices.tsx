@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  CHECK_AREAS, CONNECTION_PARTS, HAPPY, PLACES, THING_PLACES, areaReading, isConnectionPart, isPlace, logsOf, partOf, placeArea, placeOf, challengeText, happyLabels, mindFacts, projectThingId, projectWork, thingsOf,
+  CHECK_AREAS, CONNECTION_PARTS, HAPPY, PLACES, THING_PLACES, areaReading, isPlace, logsOf, partOf, placeArea, placeOf, challengeText, happyLabels, mindFacts, projectThingId, projectWork, thingsOf,
   withBook, withBookFinished, withChallenge, withHappy, withLog, withReadDay, withTap, withThing, withThingIn, withoutBook, withoutChallenge, withoutLog, withoutThing,
   type AreaContext, type AreaReading, type AreaThing, type Challenge, type ChallengeCounts, type ChallengeStanding, type CheckArea, type ConnectionPart, type Happy, type Place,
 } from '../domain/areas'
@@ -14,7 +14,7 @@ import { duration, newId, shortDate } from '../format'
 import { Icon } from '../navIcons'
 import { latestRestCheckIn, withRestCheckIn, withSawSomeone, type ProductState } from '../productState'
 import { Card, Field, Menu, Segmented, Sheet, Toggle } from '../ui'
-import { wheelHue } from './LifeWheel'
+import { useSliceHue } from './sliceHue'
 import { Bar } from './ProgressView'
 import { RatingSlider } from './SliceRating'
 import { ProjectDumpSheet, progressLabel } from './ProjectPlan'
@@ -231,7 +231,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
   const [logging, setLogging] = useState(false)
   const [past, setPast] = useState(false)
   const [dumping, setDumping] = useState(false)
-  const hue = { '--hue': wheelHue[area] } as React.CSSProperties
+  const hue = { '--hue': useSliceHue()(part ?? area) } as React.CSSProperties
   const things = reading.things
   const happy = things.filter((item) => item.thing.happy === 'happy').length
   const answered = things.filter((item) => item.thing.happy).length
@@ -327,6 +327,7 @@ function RestRating({ product, today, onProduct }: { product: ProductState; toda
 /** What the month review asks again: every thing's answer, and the felt rating for rest. */
 export function AreaCheckIn({ product, today, onProduct }: { product: ProductState; today: string; onProduct: SetProduct }) {
   const context = contextOf(product, [], today)
+  const hueOf = useSliceHue()
   // Connection is asked a slice at a time.
   const readings: AreaReading[] = CHECK_AREAS.filter((area) => !product.ringOff.includes(area)).map((area) => areaReading(area, product, today, context)).flatMap((reading) => reading.parts ? CONNECTION_PARTS.map((part) => reading.parts![part]) : [reading]).filter((reading) => reading.things.length > 0)
   const rest = !product.ringOff.includes('rest')
@@ -334,20 +335,20 @@ export function AreaCheckIn({ product, today, onProduct }: { product: ProductSta
   const rated = RING_DOMAINS.filter((area) => !product.ringOff.includes(area)).flatMap((area) => area === 'connection' ? [area, ...CONNECTION_PARTS] : [area]).flatMap((area) => ratingOf(product.sliceRatings, area, today) ?? [])
   if (!readings.length && !rest && !rated.length) return null
   return <Card title="check-in">
-    {readings.map((reading) => <section className="check-area" key={reading.part ?? reading.area} style={{ '--hue': wheelHue[reading.area] } as React.CSSProperties}>
+    {readings.map((reading) => <section className="check-area" key={reading.part ?? reading.area} style={{ '--hue': hueOf(reading.part ?? reading.area) } as React.CSSProperties}>
       <h3>{reading.part ?? reading.area}</h3>
       <ul className="things">{reading.things.map(({ thing, due }) => <li key={thing.id}>
         <div className="thing-head"><span className="row-title">{thing.title}</span>{due && thing.happy ? <small><strong>due</strong></small> : null}</div>
         <HappyPick thing={thing} today={today} onProduct={onProduct} />
       </li>)}</ul>
     </section>)}
-    {rest && <section className="check-area" style={{ '--hue': wheelHue.rest } as React.CSSProperties}>
+    {rest && <section className="check-area" style={{ '--hue': hueOf('rest') } as React.CSSProperties}>
       <h3>rest</h3>
       <ul className="things"><RestRating product={product} today={today} onProduct={onProduct} /></ul>
     </section>}
     {rated.length > 0 && <section className="check-area">
       <h3>my ratings</h3>
-      <ul className="things">{rated.map((rating) => <li key={rating.domain} style={{ '--hue': isConnectionPart(rating.domain) ? wheelHue.connection : wheelHue[rating.domain] } as React.CSSProperties}>
+      <ul className="things">{rated.map((rating) => <li key={rating.domain} style={{ '--hue': hueOf(rating.domain) } as React.CSSProperties}>
         <div className="thing-head"><span className="row-title">{rating.domain}</span>{rating.due ? <small><strong>due</strong></small> : null}</div>
         <RatingSlider domain={rating.domain} start={rating.percent} rated={rating} today={today} onProduct={onProduct} />
       </li>)}</ul>
