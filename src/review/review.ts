@@ -1,6 +1,8 @@
 import type { Domain } from '../domain/types'
 import { GitHubError, type VaultStore } from '../companion/githubVault'
-import type { Stat } from './facts'
+import type { SliceShare, Stat } from './facts'
+import { RING_DOMAINS } from '../domain/lifeRing'
+import type { LifeDomain } from '../domain/types'
 import { periodOf, reviewKinds, type Period, type ReviewKind } from './period'
 
 export type Question = { text: string; answer?: string; answeredOn?: string }
@@ -13,6 +15,8 @@ export type Review = {
   written: boolean
   model?: string
   stats: Stat[]
+  /** The personal wheel at the end of the period beside the period before, counted by the app (issue #64). */
+  slices?: SliceShare[]
   next: string[]
   earned: string[]
   truths: string[]
@@ -69,12 +73,23 @@ export function reviewTitle(period: Period): string {
 
 const bullets = (items: string[]) => items.map((item) => `- ${item.replace(/\s+/g, ' ').trim()}`)
 
+const percentText = (value?: number) => value === undefined ? 'none' : `${value}%`
+/** `- purpose: 60% (before 55%)`, read back by `parseSlice`. */
+const sliceBullet = (item: SliceShare) => `- ${item.slice}: ${percentText(item.percent)} (before ${percentText(item.before)})`
+
+function parseSlice(line: string): SliceShare | undefined {
+  const match = /^(\w+): (?:(\d+)%|none) \(before (?:(\d+)%|none)\)$/.exec(line)
+  if (!match || !RING_DOMAINS.includes(match[1] as LifeDomain)) return undefined
+  return { slice: match[1] as LifeDomain, ...(match[2] !== undefined ? { percent: Number(match[2]) } : {}), ...(match[3] !== undefined ? { before: Number(match[3]) } : {}) }
+}
+
 /** The review as a note: readable in the vault, and read back as the record of what was asked and answered. */
 export function renderReview(review: Review): string {
   const lines = [
     '---', `kind: ${review.kind}`, `period: ${review.key}`, `generated: ${review.generatedAt}`, ...(review.model ? [`model: ${review.model}`] : []), '---', '',
     `# ${reviewTitle(periodOf(review.kind, review.key))}`, '',
     '## numbers', ...review.stats.map((stat) => `- ${stat.label}: ${stat.value}`), '',
+    ...(review.slices?.length ? ['## slices', ...review.slices.map(sliceBullet), ''] : []),
     '## earned', ...bullets(review.earned), '',
     '## hard truths', ...bullets(review.truths), '',
     '## questions',
@@ -104,9 +119,11 @@ export function parseReview(content: string): Review | undefined {
     const answer = (dated ? body.slice(0, dated.index) : body).trim()
     return { text: head.trim(), ...(answer ? { answer } : {}), ...(dated ? { answeredOn: dated[1] } : {}) }
   })
+  const slices = list('slices').flatMap((line) => parseSlice(line) ?? [])
   return {
     kind, key: meta.period, generatedAt: meta.generated ?? '', written: true, ...(meta.model ? { model: meta.model } : {}),
     stats: list('numbers').map((line) => ({ label: line.slice(0, line.indexOf(':')).trim(), value: line.slice(line.indexOf(':') + 1).trim() })),
+    ...(slices.length ? { slices } : {}),
     next: list('next up'), earned: list('earned'), truths: list('hard truths'), questions,
   }
 }

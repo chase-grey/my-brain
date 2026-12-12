@@ -1,8 +1,16 @@
 import { useState, type ReactNode } from 'react'
+import type { SliceShare } from '../review/facts'
 import type { Period } from '../review/period'
 import { reviewTitle, type Question, type Review } from '../review/review'
 import { Card, Empty } from '../ui'
 import { useBack } from '../back'
+
+/** A slice at the end of the period before and of this one, and the change when there is one: `55% → 60% · +5`. */
+export function sliceLine({ percent, before }: SliceShare): string {
+  const text = (value?: number) => value === undefined ? 'none' : `${value}%`
+  const moved = percent !== undefined && before !== undefined ? percent - before : 0
+  return `${text(before)} → ${text(percent)}${moved ? ` · ${moved > 0 ? '+' : '−'}${Math.abs(moved)}` : ''}`
+}
 
 function QuestionRow({ question, onAnswer }: { question: Question; onAnswer: (answer: string) => Promise<void> }) {
   const [text, setText] = useState(question.answer ?? '')
@@ -52,6 +60,12 @@ export function ReviewView({ period, review, writing, error, checkIn, onRetry, o
       <ul className="review-stats">
         {review.stats.map((stat) => <li key={stat.label}><strong>{stat.value}</strong><small>{stat.label}</small></li>)}
       </ul>
+
+      {review.slices && review.slices.length > 0 && <Card title="slices">
+        <ul className="slice-facts review-slices">
+          {review.slices.map((item) => <li key={item.slice}><span>{item.slice}</span><small>{sliceLine(item)}</small></li>)}
+        </ul>
+      </Card>}
 
       {writing && <Empty>writing…</Empty>}
       {error && <Empty>{error} · <button className="link" type="button" onClick={onRetry}>try again</button></Empty>}

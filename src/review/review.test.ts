@@ -6,7 +6,8 @@ import { emptyProductState, type ProductState } from '../productState'
 import { fakeVault } from '../trips/fakeVault'
 import { bumpsBetween, keepBumpDays, trimBumps, type Bump } from './bumpLog'
 import { digestPath, loadDigest, maxDigestsPerRun, parseDigest, renderDigest } from './digest'
-import { buildFacts, hasActivity } from './facts'
+import { buildFacts, hasActivity, sliceShares, slicesOn } from './facts'
+import { sliceLine } from '../views/ReviewView'
 import { lastCompleted, owedReviews, partsOf, periodOf, seedMarkers } from './period'
 import { briefText, createBridgeReviewer, createKeyReviewer, draftLimits, maxJournalReads, parseDraft, reviewPrompt, type Brief } from './reviewer'
 import { keepReviews, parseReview, pruneReviews, renderReview, reviewPath, vaultReviewStore, type Review, type ReviewStore } from './review'
@@ -137,6 +138,56 @@ describe('facts', () => {
     expect(work.lines.join('\n')).not.toMatch(/people seen|finish the deck/)
     expect(hasActivity({ domain: 'personal', period: week, today: '2026-11-23', tasks, product, bumps: [] })).toBe(true)
     expect(hasActivity({ domain: 'personal', period: periodOf('week', '2026-08-03'), today: '2026-11-23', tasks, product: state(), bumps })).toBe(false)
+  })
+})
+
+describe('the wheel then and the period before (issue #64)', () => {
+  const wheel = state({
+    ringCommitments: [{ domain: 'body', commitment28: 8 }],
+    ringEvidence: [{ domain: 'body', on: '2026-11-10', value: 2 }, { domain: 'body', on: '2026-11-18', value: 1 }, { domain: 'body', on: '2026-11-25', value: 4 }],
+    sliceRatings: [{ domain: 'purpose', percent: 70, on: '2026-11-20' }],
+  })
+
+  it('counts each slice at the end of the period and at the end of the one before, from what was known by then', () => {
+    const facts = buildFacts({ domain: 'personal', period: week, today: '2026-11-23', tasks: [], product: wheel, bumps: [] })
+    expect(facts.slices).toEqual([{ slice: 'purpose', percent: 70 }, { slice: 'body', percent: 38, before: 25 }])
+    expect(sliceShares(wheel, week, '2026-11-23')).toEqual(facts.slices)
+    expect(facts.lines).toContain('life wheel at the end of the week: purpose 70% (the week before: no reading), body 38% (the week before: 25%)')
+    expect(slicesOn(wheel, '2026-11-15')).toEqual({ body: 25 })
+  })
+
+  it('compares a month with the month before', () => {
+    const month = buildFacts({ domain: 'personal', period: periodOf('month', '2026-11'), today: '2026-12-01', tasks: [], product: wheel, bumps: [] })
+    expect(month.slices).toEqual([{ slice: 'purpose', percent: 70 }, { slice: 'body', percent: 88 }])
+  })
+
+  it('leaves out slices switched off, and the work space altogether', () => {
+    expect(buildFacts({ domain: 'personal', period: week, today: '2026-11-23', tasks: [], product: { ...wheel, ringOff: ['purpose'] }, bumps: [] }).slices).toEqual([{ slice: 'body', percent: 38, before: 25 }])
+    expect(buildFacts({ domain: 'work', period: week, today: '2026-11-23', tasks: [], product: wheel, bumps: [] }).slices).toBeUndefined()
+    expect(buildFacts({ domain: 'personal', period: week, today: '2026-11-23', tasks: [], product: state(), bumps: [] }).slices).toBeUndefined()
+  })
+
+  it('shows on the review, is kept with it, and is added to one saved before', async () => {
+    const deps = { domain: 'personal' as const, period: week, today: '2026-11-23', tasks: [], product: wheel, bumps: [], now: () => '2026-11-23T08:00:00.000Z' }
+    expect((await runReview({ ...deps, store: memoryStore() })).slices).toEqual([{ slice: 'purpose', percent: 70 }, { slice: 'body', percent: 38, before: 25 }])
+    const old = written('week', '2026-11-16')
+    expect((await runReview({ ...deps, store: memoryStore([old]) })).slices).toEqual([{ slice: 'purpose', percent: 70 }, { slice: 'body', percent: 38, before: 25 }])
+    const kept = written('week', '2026-11-16', { slices: [{ slice: 'body', percent: 50, before: 40 }] })
+    expect(await runReview({ ...deps, store: memoryStore([kept]) })).toBe(kept)
+  })
+
+  it('reads back from the note as it was written', () => {
+    const review = written('week', '2026-11-16', { slices: [{ slice: 'purpose', percent: 70 }, { slice: 'connection', before: 40 }, { slice: 'body', percent: 38, before: 25 }] })
+    const note = renderReview(review)
+    expect(note).toContain('## slices\n- purpose: 70% (before none)\n- connection: none (before 40%)\n- body: 38% (before 25%)')
+    expect(parseReview(note)).toEqual(review)
+  })
+
+  it('says the change in each slice', () => {
+    expect(sliceLine({ slice: 'body', percent: 38, before: 25 })).toBe('25% → 38% · +13')
+    expect(sliceLine({ slice: 'body', percent: 20, before: 25 })).toBe('25% → 20% · −5')
+    expect(sliceLine({ slice: 'body', percent: 25, before: 25 })).toBe('25% → 25%')
+    expect(sliceLine({ slice: 'purpose', percent: 70 })).toBe('none → 70%')
   })
 })
 

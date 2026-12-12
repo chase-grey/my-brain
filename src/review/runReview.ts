@@ -1,5 +1,5 @@
 import type { DigestEntry } from './digest'
-import { buildFacts, type FactsInput } from './facts'
+import { buildFacts, sliceShares, type FactsInput } from './facts'
 import { addDays, partsOf, previousPeriod, type Period } from './period'
 import type { Reviewer } from './reviewer'
 import type { Review, ReviewStore } from './review'
@@ -20,7 +20,14 @@ export type ReviewDeps = Omit<FactsInput, 'period'> & {
 /** The counted half, free and instant. */
 export function countedReview(deps: ReviewDeps): Review {
   const facts = buildFacts(deps)
-  return { kind: deps.period.kind, key: deps.period.key, generatedAt: (deps.now ?? (() => new Date().toISOString()))(), written: false, stats: facts.stats, next: facts.next, earned: [], truths: [], questions: [] }
+  return { kind: deps.period.kind, key: deps.period.key, generatedAt: (deps.now ?? (() => new Date().toISOString()))(), written: false, stats: facts.stats, ...(facts.slices ? { slices: facts.slices } : {}), next: facts.next, earned: [], truths: [], questions: [] }
+}
+
+/** A review saved before the wheel was kept with it shows the wheel counted now (issue #64). */
+function withSlices(saved: Review, deps: ReviewDeps): Review {
+  if (saved.slices || deps.domain !== 'personal') return saved
+  const slices = sliceShares(deps.product, deps.period, deps.today)
+  return slices.length ? { ...saved, slices } : saved
 }
 
 /**
@@ -30,7 +37,7 @@ export function countedReview(deps: ReviewDeps): Review {
 export async function runReview(deps: ReviewDeps): Promise<Review> {
   const { period, store, reviewer } = deps
   const saved = await store.load(period.kind, period.key)
-  if (saved?.written) return saved
+  if (saved?.written) return withSlices(saved, deps)
   const counted = countedReview(deps)
   if (!reviewer) return counted
 
