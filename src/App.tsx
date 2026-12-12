@@ -17,7 +17,7 @@ import { besideThisApp, openingSpace } from './site'
 import { splitRail, useRailSlots } from './rail'
 import { buildNowPlan, isDoneToday, thisWeekCommitments, todayCommitments } from './domain/personalNow'
 import { doneToday } from './domain/doneToday'
-import { currentStore } from './domain/shopping'
+import { currentStore, duplicateItems, visibleStoreItems, withStoreOrder } from './domain/shopping'
 import { projectTasks } from './domain/taskProjection'
 import { buildWeekReceipt } from './domain/receipt'
 import { careRoutines, mergeRoutines, routineEntries, routineHere, routineRecords, withTick, type Gone } from './domain/routine'
@@ -1487,6 +1487,12 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   // An old link to the journal lands on notes in personal, and notes on the journal in work.
   const spaceView: View = view === 'journal' && activeDomain === 'personal' ? 'notes' : view === 'notes' && activeDomain === 'work' ? 'journal' : view === 'sessions' && activeDomain === 'personal' ? 'today' : view
   const shownView: View = docked && spaceView === 'chat' ? 'today' : spaceView
+  // The grocery list holds one of each thing (issue #33): copies already on it, or brought by another device or a note, are merged
+  // into one, kept needed if any copy was (`duplicateItems`). Taking a copy off goes the way any delete does.
+  useEffect(() => {
+    if (activeDomain !== 'personal') return
+    for (const { drop } of duplicateItems(visibleStoreItems(tasks, 'grocery'))) for (const item of drop) removeTask(item.id)
+  }, [tasks, activeDomain])
   // Notes written, renamed, moved or deleted with no connection go up when the app opens and when the connection comes back.
   // The notes screen itself is fetched ahead, so it is there to open with no connection.
   const notesVault = activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : undefined
@@ -1588,7 +1594,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
         {shownView === 'progress' && <ProgressView domain={activeDomain} product={product} tasks={tasks} journalVault={activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : undefined} currentDay={currentDay} heldEvents={heldEvents} onOpenNote={(path) => { setNoteStart({ path }); setView('notes') }} onProduct={setProduct} onGoals={() => setView('goals')} onReview={reviews.open} readMoney={activeDomain === 'personal' ? moneyReader(settings) : undefined} findsModel={activeDomain === 'personal' && settings.aiMode !== 'off' ? () => guessModel('personal', settings) : undefined} onStoreItems={insertStoreItems} onProject={openProject} />}
         {shownView === 'chat' && chat}
         {shownView === 'goals' && <GoalsView domain={activeDomain} product={product} tasks={tasks} currentDay={currentDay} heldEvents={heldEvents} canHold={activeDomain === 'personal' && connectionStatus === 'connected'} holdError={syncError} onProduct={setProduct} onEditGoal={(id, changes) => { updateGoal(id, changes) }} onHold={(id) => holdAction(() => holdGoal(id))} onRelease={(id) => holdAction(() => releaseGoal(id))} onProject={openProject} onProjectDone={finishProject} />}
-        {shownView === 'stores' && <StoresView activeStore={activeStore} tasks={tasks} onStore={setActiveStore} onToggle={toggleComplete} onAdd={addTask} />}
+        {shownView === 'stores' && <StoresView activeStore={activeStore} tasks={tasks} order={settings.storeOrder} onStore={setActiveStore} onToggle={toggleComplete} onAdd={addTask} onDelete={(id) => { removeTask(id) }}
+          onOrder={(store, names) => changeSettings((current) => ({ ...current, storeOrder: withStoreOrder(current.storeOrder, store, names) }))} />}
         {(shownView === 'notes' || shownView === 'journal') && <Suspense fallback={<header className="view-head"><h1>{shownView}</h1></header>}><NotesView key={activeDomain} domain={activeDomain} settings={settings} vault={activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : workJournal} projects={activeDomain === 'work' ? activeProjects : undefined} onSettings={() => setView('settings')} onChat={(attachment) => { setChatAttachment(attachment); setView('chat') }} start={noteStart} onStarted={noteStarted} /></Suspense>}
         {shownView === 'trips' && <TripsView vault={tripVault} currentDay={currentDay} onSettings={() => setView('settings')} />}
         {shownView === 'settings' && <SettingsView domain={activeDomain} accountName={accountName} connectionStatus={connectionStatus} settings={settings} syncing={syncing} syncedAt={syncedAt[activeDomain]} syncError={syncError} canInstall={install.canPrompt} onInstall={() => void install.install()} onConnect={connectPersonal} onDisconnect={disconnectPersonal} onSync={() => { void (activeDomain === 'work' ? syncWork() : syncPersonal(personalData, true)) }} onSettings={changeSettings} account={account} onAccount={markAccountChanged} />}
@@ -1596,7 +1603,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
           <header className="view-head"><button className="icon-button" type="button" aria-label="back" onClick={() => setView(taskFrom.current)}><Icon name="back" /></button><h1>new task</h1></header>
           <Empty>opening email</Empty>
         </>}
-        {shownView === 'task' && !(mailTaskOpen && !editingTaskId) && <TaskPage key={editingTaskId ?? (mailTask ? `mail ${mailTask.id}` : 'new')} domain={activeDomain} existingTask={tasks.find((task) => task.id === editingTaskId)} guess={editingTaskId ? guesses[editingTaskId] : undefined} draft={editingTaskId ? undefined : mailTask?.draft} problem={editingTaskId ? undefined : mailTask?.problem} projects={activeProjects} onAdd={addTask} onUpdate={updateTask} onDelete={deleteTask} onDone={finishTask} onNotMine={delegateTask} onChat={(attachment) => { setChatAttachment(attachment); if (!docked) setView('chat') }} onCancel={() => { setEditingTaskId(undefined); setView(taskFrom.current) }} blocks={editingTaskId ? blocksFor(product.timeBlocks, { taskId: editingTaskId }) : []} onBlock={canBlock ? blockTime : undefined} onUnblock={(id) => holdAction(() => unblockTime(id))} store={activeStore} onBuy={(item) => { insertTask(item); if (item.storeType) setActiveStore(item.storeType) }} onNote={(name) => { setNoteStart({ name }); setView('notes') }} onJournal={() => { setNoteStart('journal'); setView('notes') }} />}
+        {shownView === 'task' && !(mailTaskOpen && !editingTaskId) && <TaskPage key={editingTaskId ?? (mailTask ? `mail ${mailTask.id}` : 'new')} domain={activeDomain} existingTask={tasks.find((task) => task.id === editingTaskId)} guess={editingTaskId ? guesses[editingTaskId] : undefined} draft={editingTaskId ? undefined : mailTask?.draft} problem={editingTaskId ? undefined : mailTask?.problem} projects={activeProjects} onAdd={addTask} onUpdate={updateTask} onDelete={deleteTask} onDone={finishTask} onNotMine={delegateTask} onChat={(attachment) => { setChatAttachment(attachment); if (!docked) setView('chat') }} onCancel={() => { setEditingTaskId(undefined); setView(taskFrom.current) }} blocks={editingTaskId ? blocksFor(product.timeBlocks, { taskId: editingTaskId }) : []} onBlock={canBlock ? blockTime : undefined} onUnblock={(id) => holdAction(() => unblockTime(id))} store={activeStore} onBuy={(item) => { insertTask(item); if (item.storeType) setActiveStore(item.storeType) }} storeItems={tasks} onNeedAgain={toggleComplete} onNote={(name) => { setNoteStart({ name }); setView('notes') }} onJournal={() => { setNoteStart('journal'); setView('notes') }} />}
       </div>
 
       {quickAddOn(shownView) && <QuickAdd key={`${activeDomain}-${shownView}-${currentDay}`} className="is-pinned" domain={activeDomain} currentDay={currentDay} projects={activeProjects}

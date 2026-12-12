@@ -53,6 +53,8 @@ export type AppSettings = {
   workWifi: string
   /** The day back from being gone, 2026-12-03. Until then today holds no tasks but the ones due. */
   backOn: string
+  /** The order each store's list is kept in, the way the store is laid out: JSON of item names by store (`storeOrders` in domain/shopping). */
+  storeOrder: string
 }
 
 export const defaultSettings: AppSettings = {
@@ -73,10 +75,11 @@ export const defaultSettings: AppSettings = {
   homeWifi: '',
   workWifi: '',
   backOn: '',
+  storeOrder: '',
 }
 
 const settingsStorageKey = (domain: Domain) => `my-brain.${domain}.settings.v1`
-const companionFields = ['aiProvider', 'aiBaseUrl', 'aiModel', 'anthropicApiKey', 'jevApiKey', 'githubRepo', 'githubToken', 'vaultBranch', 'mailAppUrl', 'trackerToken', 'issueToken', 'homeWifi', 'workWifi', 'backOn'] as const
+const companionFields = ['aiProvider', 'aiBaseUrl', 'aiModel', 'anthropicApiKey', 'jevApiKey', 'githubRepo', 'githubToken', 'vaultBranch', 'mailAppUrl', 'trackerToken', 'issueToken', 'homeWifi', 'workWifi', 'backOn', 'storeOrder'] as const
 // Model and effort are per space: the work chat picks them for Claude Code, the personal one for the api.
 const chatFields = ['anthropicModel', 'chatEffort'] as const
 

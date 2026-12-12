@@ -1,6 +1,89 @@
 import { describe, expect, it } from 'vitest'
 import { task } from './fixtures'
-import { currentStore, itemStores, shopsFromHome, storeItem, storeOptions, visibleStoreItems } from './shopping'
+import { syncedFields } from '../settingsSync'
+import {
+  currentStore, duplicateItems, itemName, itemOnList, itemStores, movedOrder, sameItem, searchItems, shopsFromHome, storeItem, storeOptions, storeOrders,
+  visibleStoreItems, withStoreOrder,
+} from './shopping'
+
+const item = (title: string, extra: Parameters<typeof task>[0] = {}) => task({ id: title, title, storeType: 'grocery', ...extra })
+
+describe('one of each thing on a list (issue #33)', () => {
+  it('reads a name without its case, spaces, punctuation, accents or plural', () => {
+    expect(itemName('  Fresh   Berries! ')).toBe('fresh berry')
+    expect(itemName('Jalapeño')).toBe('jalapeno')
+    for (const [one, two] of [['eggs', 'Egg'], ['tomatoes', 'tomato'], ['boxes', 'box'], ['peaches', 'peach'], ['cookies', 'cookie'], ['cheeses', 'cheese'], ['glasses', 'glass']]) {
+      expect(itemName(one)).toBe(itemName(two))
+    }
+  })
+
+  it('takes a slip of spelling for the same thing, and keeps different things apart', () => {
+    for (const [one, two] of [['Milk', 'milk.'], ['green beans', 'Green  bean'], ['peanut butter', 'peanutbutter'], ['bananna', 'banana'], ['brocoli', 'broccoli'], ['yoghurt', 'yogurt'], ['lettuse', 'lettuce'], ['cheddar chese', 'cheddar cheeses'], ['worcestershire sauce', 'worchestershire sause']]) {
+      expect(sameItem(one, two), `${one} / ${two}`).toBe(true)
+    }
+    for (const [one, two] of [['butter', 'batter'], ['pears', 'peas'], ['rice', 'dice'], ['pasta', 'paste'], ['white rice', 'white wine'], ['white bread', 'wheat bread'], ['milk', 'oat milk'], ['coffee', 'toffee']]) {
+      expect(sameItem(one, two), `${one} / ${two}`).toBe(false)
+    }
+  })
+
+  it('finds the item already on the list under another way of writing it', () => {
+    const list = [item('Eggs'), item('Bananas')]
+    expect(itemOnList(list, 'egg ')?.id).toBe('Eggs')
+    expect(itemOnList(list, 'banana')?.id).toBe('Bananas')
+    expect(itemOnList(list, 'bread')).toBeUndefined()
+  })
+
+  it('merges copies into one, still needed if any copy was', () => {
+    const groups = duplicateItems([item('milk', { completed: true }), item('Milk.', { completed: false }), item('eggs'), item('bread'), item('bred ', { completed: true })])
+    expect(groups.map(({ keep, drop }) => [keep.id, drop.map((entry) => entry.id)])).toEqual([['Milk.', ['milk']]])
+    const both = duplicateItems([item('bananas', { completed: true }), item('banana', { completed: true })])
+    expect(both.map(({ keep, drop }) => [keep.id, keep.completed, drop.map((entry) => entry.id)])).toEqual([['bananas', true, ['banana']]])
+    // The copy on more stores is kept over one on fewer, so no list loses it.
+    const wider = duplicateItems([item('tape'), item('Tape', { stores: ['grocery', 'hardware'] })])
+    expect(wider[0].keep.id).toBe('Tape')
+    expect(duplicateItems([item('milk'), item('eggs')])).toEqual([])
+  })
+})
+
+describe('a store\'s list in the order of the store (issue #33)', () => {
+  const list = [item('milk'), item('apples'), item('bread', { completed: true }), item('eggs'), item('carrots', { completed: true })]
+
+  it('keeps what is still to buy first, each part in his order, with anything unplaced after in the order it came', () => {
+    const order = ['carrot', 'egg', 'bread', 'apple']
+    expect(visibleStoreItems(list, 'grocery', order).map((entry) => entry.id)).toEqual(['eggs', 'apples', 'milk', 'carrots', 'bread'])
+    expect(visibleStoreItems(list, 'grocery').map((entry) => entry.id)).toEqual(['milk', 'apples', 'eggs', 'bread', 'carrots'])
+  })
+
+  it('moves an item a place among the ones like it, keeping the places of things not on the list now', () => {
+    const shown = visibleStoreItems(list, 'grocery', ['flour'])
+    const once = movedOrder(['flour'], shown, 'eggs', -1)
+    expect(visibleStoreItems(list, 'grocery', once).map((entry) => entry.id)).toEqual(['milk', 'eggs', 'apples', 'bread', 'carrots'])
+    expect(once).toContain('flour')
+    const twice = movedOrder(once, visibleStoreItems(list, 'grocery', once), 'eggs', -1)
+    expect(visibleStoreItems(list, 'grocery', twice).map((entry) => entry.id)).toEqual(['eggs', 'milk', 'apples', 'bread', 'carrots'])
+    // A bought item moves among the bought; the top of a part goes no higher.
+    const bought = movedOrder(twice, visibleStoreItems(list, 'grocery', twice), 'carrots', -1)
+    expect(visibleStoreItems(list, 'grocery', bought).map((entry) => entry.id)).toEqual(['eggs', 'milk', 'apples', 'carrots', 'bread'])
+    expect(movedOrder(twice, visibleStoreItems(list, 'grocery', twice), 'eggs', -1)).toBe(twice)
+    // An item that comes back after being taken off returns to its place.
+    expect(visibleStoreItems([...list, item('Flour')], 'grocery', once).map((entry) => entry.id)[0]).toBe('Flour')
+  })
+
+  it('keeps each store\'s order in one setting that rides to every device', () => {
+    const kept = withStoreOrder(withStoreOrder('', 'grocery', ['egg', 'milk']), 'hardware', ['screw'])
+    expect(storeOrders(kept)).toEqual({ grocery: ['egg', 'milk'], hardware: ['screw'] })
+    expect(storeOrders('not json')).toEqual({})
+    expect(storeOrders('{"nowhere":["x"],"grocery":["a",3]}')).toEqual({ grocery: ['a'] })
+    expect(syncedFields).toContain('storeOrder')
+  })
+
+  it('searches by part of a name, however it was cased', () => {
+    expect(searchItems(list, 'APP').map((entry) => entry.id)).toEqual(['apples'])
+    expect(searchItems(list, ' ').map((entry) => entry.id)).toEqual(list.map((entry) => entry.id))
+    expect(searchItems(list, 'carrots').map((entry) => entry.id)).toEqual(['carrots'])
+    expect(searchItems(list, 'zzz')).toEqual([])
+  })
+})
 
 describe('shopping lists', () => {
   it('puts an item tagged with several stores on each of their lists, as one thing to buy', () => {
