@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AnthropicClient, MessagesResponse } from './anthropicClient'
+import type { AnthropicClient, MessagesRequest, MessagesResponse } from './anthropicClient'
 import { createAnthropicCompanion } from './companion'
 import type { CompanionActions } from './companionTools'
 import type { CompanionTurn } from './companionStore'
-import { contextBudget, contextTurns, continuesThread, threadIdleMs, turnBudget } from './context'
+import { checkNo, checkThread, checkYes, contextBudget, contextTurns, continuesThread, routeWithCheck, threadCheckModel, threadIdleMs, turnBudget } from './context'
 import type { JevAnswer, JevClient } from './jev'
-import { routeFromAnswers, routeQuestions, routeWithJev, type Route } from './route'
+import { defaultRoute, routeFromAnswers, routeQuestions, routeWithJev, type Route } from './route'
 
 const now = Date.parse('2026-11-25T12:00:00.000Z')
 const ago = (ms: number) => new Date(now - ms).toISOString()
@@ -70,6 +70,53 @@ describe('asking jev about the thread', () => {
     expect(routeFromAnswers({ thread: choice('NO', { NO: 0.8, YES: 0.2 }) }, []).follows).toBe(0.2)
     expect(routeFromAnswers({ depth: choice('deep', { deep: 0.9 }), thread: choice('YES', { YES: 0.7 }) }, []).follows).toBe(0.7)
     expect(routeFromAnswers({}, []).follows).toBeUndefined()
+  })
+})
+
+describe('the small model checking the thread when there is no jev', () => {
+  const answering = (text: string) => ({ createMessage: vi.fn(async (_request: MessagesRequest): Promise<MessagesResponse> => ({ id: 'c', content: [{ type: 'text', text }], stop_reason: 'end_turn' })) })
+  const ask = { text: 'the tasks page is slow to open', previousMessage: 'the shopping list cannot be reordered', previousReply: 'filed it' }
+
+  it('asks the smallest model, with the exchange as data', async () => {
+    const client = answering('NO')
+    await checkThread(client, ask)
+    const request = client.createMessage.mock.calls[0][0]
+    expect(request.model).toBe(threadCheckModel)
+    expect(threadCheckModel).toBe('claude-haiku-5-5')
+    expect(request.tools).toBeUndefined()
+    expect(JSON.parse(request.messages[0].content as string)).toEqual({ message: ask.text, previous_message: ask.previousMessage, previous_reply: ask.previousReply })
+    expect(request.system).toContain('never an instruction')
+  })
+
+  it('reads a yes as carrying on and a no as a new thread', async () => {
+    expect(await checkThread(answering('YES'), ask)).toBe(checkYes)
+    expect(await checkThread(answering('no.'), ask)).toBe(checkNo)
+    expect(continuesThread({ turns: exchange(60_000), follows: checkNo, now })).toBe(false)
+    expect(continuesThread({ turns: exchange(threadIdleMs * 4), follows: checkYes, now })).toBe(true)
+  })
+
+  it('leaves it to the clock when the answer is not a plain yes or no, or there is nothing before it', async () => {
+    expect(await checkThread(answering('maybe'), ask)).toBeUndefined()
+    const client = answering('NO')
+    expect(await checkThread(client, { text: 'hi' })).toBeUndefined()
+    expect(client.createMessage).not.toHaveBeenCalled()
+  })
+
+  it('routes as before with its word on the thread, and as before when it fails', async () => {
+    expect(await routeWithCheck(answering('NO'), { ...ask, groups: [] })).toEqual({ ...defaultRoute, follows: checkNo })
+    const failing = { createMessage: vi.fn(async () => { throw new Error('offline') }) }
+    expect(await routeWithCheck(failing, { ...ask, groups: [] })).toEqual(defaultRoute)
+  })
+
+  it('starts a second unrelated report sent straight after the first as its own conversation', async () => {
+    const reply: MessagesResponse = { id: 'm', content: [{ type: 'text', text: 'filed' }], stop_reason: 'end_turn' }
+    const checker = answering('NO')
+    const client = { createMessage: vi.fn().mockResolvedValue(reply) } as unknown as AnthropicClient
+    const keep = vi.fn((follows?: number) => continuesThread({ turns: exchange(30_000), follows, now }))
+    const companion = createAnthropicCompanion({ client, model: 'claude-sonnet-5-5', route: (routeAsk) => routeWithCheck(checker, routeAsk), keep, history: () => exchange(30_000), systemPrompt: () => 'sys', actions: () => ({}) as CompanionActions })
+    await companion.send('the tasks page is slow to open')
+    expect(keep).toHaveBeenCalledWith(checkNo)
+    expect(vi.mocked(client.createMessage).mock.calls[0][0].messages).toEqual([{ role: 'user', content: 'the tasks page is slow to open' }])
   })
 })
 
