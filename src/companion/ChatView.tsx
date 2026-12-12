@@ -143,6 +143,13 @@ export function AssistantMessage() {
   return <MessagePrimitive.Root className="turn assistant bubble"><MessagePrimitive.Content components={{ Text: MarkdownText, tools: { Fallback: ActionPart } }} /></MessagePrimitive.Root>
 }
 
+// The reply on its way (issue #77): three dots that hop one after another, the accent and the text color between them.
+export function ThinkingDots() {
+  return <div className="turn assistant bubble is-pending" role="status" aria-live="polite" aria-label="thinking">
+    <span className="thinking-dot" aria-hidden="true" /><span className="thinking-dot" aria-hidden="true" /><span className="thinking-dot" aria-hidden="true" />
+  </div>
+}
+
 function withAction(turns: CompanionTurn[], id: string, change: Partial<CompanionAction>): CompanionTurn[] {
   return turns.map((turn) => turn.actions?.some((action) => action.id === id)
     ? { ...turn, actions: turn.actions.map((action) => action.id === id ? { ...action, ...change } : action) }
@@ -1018,7 +1025,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
               : <ThreadPrimitive.Viewport className="thread-viewport">
                 {conversation.mail && <p className="chat-about"><Icon name="mail" size={16} /><span>{conversation.mail.subject}</span>{conversation.mail.from && <small>{conversation.mail.from}</small>}</p>}
                 <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
-                <ThreadPrimitive.If running><div className="turn assistant bubble is-pending" aria-live="polite">…</div></ThreadPrimitive.If>
+                <ThreadPrimitive.If running><ThinkingDots /></ThreadPrimitive.If>
                 {!sending && resendable(conversation.turns) && <div className="turn assistant"><button className="link" type="button" onClick={sendAgain}>send again</button></div>}
                 {Boolean(conversation.waiting?.length) && !pairing && <div className="turn assistant is-waiting" aria-live="polite">waiting for the work pc</div>}
                 {pairing && <div className="turn assistant is-waiting" aria-live="polite">approve on the work pc · {pairing}</div>}
