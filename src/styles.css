@@ -196,6 +196,11 @@ button.row-main { min-height: 3rem; }
 .inline-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; align-items: end; padding: 0.25rem 0 0.6rem; }
 .inline-form .primary { grid-column: 1 / -1; }
 .add-line { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; padding: 0.25rem 0 0.75rem; }
+/* a calendar rule's tasks: each its title, when, and how many days (issue #84) */
+.rule-tasks { display: flex; flex-direction: column; gap: 0.75rem; margin: 0; }
+.rule-task { display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.rule-task:first-child { padding-top: 0; border-top: 0; }
+.rule-task .add-line { padding: 0; }
 /* quick add: the field, then any open picker, then the chips, which sit on the keyboard */
 .quick-add { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem 0; }
 .quick-add.is-pinned { position: sticky; bottom: max(var(--tabbar), var(--keyboard)); z-index: 4; margin-top: 0.75rem; border-top: 1px solid var(--border); background: var(--bg); }

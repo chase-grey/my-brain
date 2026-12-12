@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import {
-  CHECK_AREAS, CONNECTION_PARTS, HAPPY, PLACES, THING_PLACES, areaReading, isConnectionPart, isPlace, partOf, placeArea, placeOf, challengeText, happyLabels, mindFacts, projectThingId, projectWork, thingsOf,
+  CHECK_AREAS, CONNECTION_PARTS, HAPPY, PLACES, THING_PLACES, areaReading, isConnectionPart, isPlace, logsOf, partOf, placeArea, placeOf, challengeText, happyLabels, mindFacts, projectThingId, projectWork, thingsOf,
   withBook, withBookFinished, withChallenge, withHappy, withLog, withReadDay, withTap, withThing, withThingIn, withoutBook, withoutChallenge, withoutLog, withoutThing,
   type AreaContext, type AreaReading, type AreaThing, type Challenge, type ChallengeCounts, type ChallengeStanding, type CheckArea, type ConnectionPart, type Happy, type Place,
 } from '../domain/areas'
 import { RING_DOMAINS, type RingArc } from '../domain/lifeRing'
 import { ratingOf } from '../domain/sliceRating'
+import { deviceTripLogs, isTripLog } from '../trips/tripProgress'
 import { projectLeftMin } from '../domain/allTasks'
 import type { Task } from '../domain/types'
 import { duration, newId, shortDate } from '../format'
@@ -21,7 +22,8 @@ type SetProduct = React.Dispatch<React.SetStateAction<ProductState>>
 const partOptions = CONNECTION_PARTS.map((value) => ({ value, label: value }))
 const happyOptions: { value: Happy | ''; label: string }[] = HAPPY.map((value) => ({ value, label: happyLabels[value] }))
 const day = (value: string) => shortDate(value).replace(/^[a-z]+, /, '')
-const contextOf = (product: ProductState, journalDays: string[]): AreaContext => ({ projects: product.projects, activities: product.activities, journalDays })
+// Trips that have begun count as logs in mind, and in connection when they were with people (issue #84).
+const contextOf = (product: ProductState, journalDays: string[], today: string): AreaContext => ({ projects: product.projects, activities: product.activities, journalDays, logs: deviceTripLogs(today) })
 
 function HappyPick({ thing, today, onProduct }: { thing: AreaThing; today: string; onProduct: SetProduct }) {
   return <Segmented label={`happy with how often · ${thing.title}`} options={happyOptions} value={thing.happy ?? ''} onChange={(value) => { if (value) onProduct((current) => withHappy(current, thing, value, today)) }} />
@@ -174,7 +176,7 @@ export function AreaLogSheet({ area: preset, product, today, journalDays = [], o
     onProduct((current) => withLog(current, {
       id: newId('log'), area, on: today,
       ...(picked ? { thingId: picked } : {}), ...(note.trim() ? { note: note.trim() } : {}), ...(spent > 0 ? { minutes: Math.round(spent) } : {}),
-    }, today, contextOf(current, journalDays)))
+    }, today, contextOf(current, journalDays, today)))
     onClose()
   }
 
@@ -221,7 +223,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
   const reading = arc.area!
   const area = reading.area
   const part = reading.part
-  const context = contextOf(product, journalDays)
+  const context = contextOf(product, journalDays, today)
   const [thing, setThing] = useState<AreaThing | 'new'>()
   const [challenge, setChallenge] = useState<Challenge | 'new'>()
   const [logging, setLogging] = useState(false)
@@ -230,7 +232,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
   const things = reading.things
   const happy = things.filter((item) => item.thing.happy === 'happy').length
   const answered = things.filter((item) => item.thing.happy).length
-  const logs = product.areaLogs.filter((log) => log.area === area && (!part || partOf(log) === part)).sort((a, b) => b.on.localeCompare(a.on)).slice(0, 5)
+  const logs = logsOf(product, context).filter((log) => log.area === area && (!part || partOf(log) === part)).sort((a, b) => b.on.localeCompare(a.on)).slice(0, 5)
   const titleOf = (id?: string) => things.find((item) => item.thing.id === id)?.thing.title
   const facts = area === 'mind' ? mindFacts(product, today, journalDays) : undefined
   const done = area === 'projects' ? product.projects.filter((project) => project.domain === 'personal' && project.status === 'done') : []
@@ -285,7 +287,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
     <Card className="slice-detail" title="log" aside={reading.logged28 > 0 ? <span className="count">{reading.logged28} in 28 days</span> : undefined}>
       {logs.length > 0 && <ul className="rows">{logs.map((log) => <li className="row" key={log.id}>
         <div className="row-main"><span className="row-title">{log.note ?? log.withPeople?.join(', ') ?? titleOf(log.thingId) ?? part ?? area}</span><small>{[day(log.on), log.note || log.withPeople ? titleOf(log.thingId) : undefined, log.minutes ? duration(log.minutes) : undefined].filter(Boolean).join(' · ')}</small></div>
-        <button className="row-remove" type="button" aria-label="remove" title="remove" onClick={() => onProduct((current) => withoutLog(current, log.id))}><Icon name="close" size={16} /></button>
+        {!isTripLog(log) && <button className="row-remove" type="button" aria-label="remove" title="remove" onClick={() => onProduct((current) => withoutLog(current, log.id))}><Icon name="close" size={16} /></button>}
       </li>)}</ul>}
       <div className="actions"><button className="secondary" type="button" onClick={() => setLogging(true)}>{area === 'connection' ? 'saw someone' : area === 'projects' ? 'worked on' : 'did something'}</button></div>
     </Card>
@@ -315,7 +317,7 @@ function RestRating({ product, today, onProduct }: { product: ProductState; toda
 
 /** What the month review asks again: every thing's answer, and the felt rating for rest. */
 export function AreaCheckIn({ product, today, onProduct }: { product: ProductState; today: string; onProduct: SetProduct }) {
-  const context = contextOf(product, [])
+  const context = contextOf(product, [], today)
   // Connection is asked a slice at a time.
   const readings: AreaReading[] = CHECK_AREAS.filter((area) => !product.ringOff.includes(area)).map((area) => areaReading(area, product, today, context)).flatMap((reading) => reading.parts ? CONNECTION_PARTS.map((part) => reading.parts![part]) : [reading]).filter((reading) => reading.things.length > 0)
   const rest = !product.ringOff.includes('rest')

@@ -77,7 +77,16 @@ export type AreaFields = { areaThings: AreaThing[]; areaChallenges: Challenge[];
 export const emptyAreaFields: AreaFields = { areaThings: [], areaChallenges: [], areaLogs: [], books: [] }
 
 /** What a reading needs from outside the area's own records. */
-export type AreaContext = { projects?: Project[]; activities?: Activity[]; journalDays?: string[] }
+export type AreaContext = {
+  projects?: Project[]
+  activities?: Activity[]
+  journalDays?: string[]
+  /** Records kept somewhere else that count as logs (trips, issue #84). Never stored with the area's own. */
+  logs?: AreaLog[]
+}
+
+/** The area's own logs and those the context brings. */
+export const logsOf = (state: Pick<AreaFields, 'areaLogs'>, context: AreaContext = {}): AreaLog[] => context.logs?.length ? [...state.areaLogs, ...context.logs] : state.areaLogs
 
 export type ChallengeStanding = {
   challenge: Challenge
@@ -130,7 +139,7 @@ export function challengeCount(challenge: Challenge, state: AreaFields, context:
   const within = (day: string | undefined): day is string => !!day && day >= challenge.startOn && (!challenge.by || day <= challenge.by)
   if (challenge.counts === 'journal') return (context.journalDays ?? []).filter(within).length
   if (challenge.counts === 'books') return state.books.filter((book) => within(book.finishedOn)).length
-  const logs = state.areaLogs.filter((log) => log.area === challenge.area && (challenge.area !== 'connection' || partOf(log) === partOf(challenge)) && (!challenge.thingId || log.thingId === challenge.thingId) && within(log.on))
+  const logs = logsOf(state, context).filter((log) => log.area === challenge.area && (challenge.area !== 'connection' || partOf(log) === partOf(challenge)) && (!challenge.thingId || log.thingId === challenge.thingId) && within(log.on))
   return challenge.taps + logs.length
 }
 
@@ -186,7 +195,7 @@ export function areaReading(area: CheckArea, state: AreaFields, today: string, c
     past: standings.filter((item) => item.past).sort((a, b) => (b.challenge.by ?? b.challenge.metOn ?? '').localeCompare(a.challenge.by ?? a.challenge.metOn ?? '')),
     due: things.some((item) => item.due),
     drifting: things.some((item) => item.thing.happy === 'not') || challenges.some((item) => item.state === 'behind'),
-    logged28: state.areaLogs.filter((log) => log.area === area && inPart(log, part) && log.on > from && log.on <= today).length,
+    logged28: logsOf(state, context).filter((log) => log.area === area && inPart(log, part) && log.on > from && log.on <= today).length,
   }
 }
 

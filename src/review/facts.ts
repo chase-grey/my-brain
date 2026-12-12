@@ -8,6 +8,7 @@ import { buildWeekReceipt } from '../domain/receipt'
 import { bedClock, restReading } from '../domain/rest'
 import { ratingOf } from '../domain/sliceRating'
 import { cachedJournalDays } from '../journal/days'
+import { deviceTripLogs } from '../trips/tripProgress'
 import type { Domain, Task } from '../domain/types'
 import type { ProductState } from '../productState'
 import type { Bump } from './bumpLog'
@@ -152,7 +153,9 @@ export function buildFacts({ domain, period, today, tasks, product, bumps }: Fac
     if (isCheckArea(area)) {
       // His own answers, his challenges, and what he chose to log. Nothing here is scored again.
       const journalDays = cachedJournalDays()
-      const reading = areaReading(area, product, lastDay, { projects: product.projects, activities: product.activities, journalDays })
+      // Trips that have begun count in mind, and in connection when they were with people (issue #84).
+      const tripped = deviceTripLogs(lastDay)
+      const reading = areaReading(area, product, lastDay, { projects: product.projects, activities: product.activities, journalDays, logs: tripped })
       // Connection is three slices; each thing and challenge is said with the one it is in.
       const where = (item: { part?: ConnectionPart }) => area === 'connection' ? `${partOf(item)}, ` : ''
       const said = [
@@ -162,6 +165,8 @@ export function buildFacts({ domain, period, today, tasks, product, bumps }: Fac
       ]
       const logs = product.areaLogs.filter((log) => log.area === area && inPeriod(period, log.on))
       if (logs.length) said.push(`logged ${logs.length} ${logs.length === 1 ? 'time' : 'times'}${logs.some((log) => log.note) ? `: ${logs.filter((log) => log.note).slice(-5).map((log) => `"${log.note}" ${shortDay(log.on)}`).join(', ')}` : ''}`)
+      const trips = tripped.filter((log) => log.area === area && inPeriod(period, log.on))
+      if (trips.length) said.push(`${plural(trips.length, 'trip')}: ${trips.slice(-5).map((log) => `${where(log)}"${log.note}"${log.withPeople?.length ? ` with ${log.withPeople.join(', ')}` : ''} ${shortDay(log.on)}`).join(', ')}`)
       if (area === 'mind') {
         const journaled = journalDays.filter((day) => inPeriod(period, day)).length
         const read = new Set(product.books.flatMap((book) => book.readOn).filter((day) => inPeriod(period, day))).size

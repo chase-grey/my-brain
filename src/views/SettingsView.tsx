@@ -10,6 +10,7 @@ import type { AiMode, AppSettings } from '../settings'
 import { loadGuide, restart, saveGuide } from '../tour'
 import { Card, Field, Segmented } from '../ui'
 import { AccentPicker } from './AccentPicker'
+import { CalendarRulesCard } from './CalendarRules'
 import { IssuesCard, WaitingIssues } from './IssuesCard'
 import { useIssues } from '../issues/useIssues'
 import { syncedLabel } from '../lastSync'
@@ -92,6 +93,8 @@ export function SettingsView({ domain, accountName, connectionStatus, settings, 
     </Card>}
 
     {domain === 'personal' && <WifiCard settings={settings} onSettings={onSettings} />}
+
+    {domain === 'personal' && <CalendarRulesCard settings={settings} onSettings={onSettings} />}
 
     {showsIssues && <IssuesCard settings={settings} onSettings={onSettings} state={issues} />}
 

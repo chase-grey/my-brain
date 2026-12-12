@@ -1,4 +1,5 @@
 import { GitHubError, type VaultStore } from '../companion/githubVault'
+import { isConnectionPart, type ConnectionPart } from '../domain/areas'
 import { combineLists, packingProgress, parsePacking, serializePacking } from './packing'
 
 // Vault layout (docs/trips.md):
@@ -10,8 +11,14 @@ export const alwaysList = 'always'
 export const defaultListHead = ['---', 'type: packing-default', '---', '']
 export const tripListHead = ['---', 'type: packing', '---', '']
 
-export type Trip = { folder: string; destination: string; start: string; end: string; types: string[] }
-export type TripInput = { destination: string; start: string; end: string; types?: string[] }
+/**
+ * Who a trip is with (issue #84). Any trip that has begun counts toward mind; one with people named or marked a
+ * group counts toward connection as well, in the slice `part` names (friends when it names none).
+ */
+export type TripCompany = { with?: string[]; group?: boolean; part?: ConnectionPart }
+/** `eventId` is the calendar event a trip was brought in from, so it is never brought in twice. */
+export type Trip = { folder: string; destination: string; start: string; end: string; types: string[]; eventId?: string } & TripCompany
+export type TripInput = { destination: string; start: string; end: string; types?: string[]; eventId?: string } & TripCompany
 export type TripOverview = {
   trips: (Trip & { packed: number; total: number })[]
   defaults: { name: string; total: number }[]
@@ -90,19 +97,67 @@ function frontmatter(markdown: string): Record<string, string | string[]> {
 export function parseTrip(folder: string, markdown: string): Trip {
   const fields = frontmatter(markdown)
   const text = (key: string) => typeof fields[key] === 'string' ? fields[key] as string : ''
-  const types = fields.types
+  const list = (key: string) => { const value = fields[key]; return Array.isArray(value) ? value : value ? [value] : [] }
+  const people = list('with').map(cleanPerson).filter(Boolean)
+  const part = text('part')
   return {
     folder,
     destination: text('destination') || folder.replace(/^\d{4}-\d{2}\s+/, ''),
     start: text('start'),
     end: text('end'),
-    types: Array.isArray(types) ? types : types ? [types] : [],
+    types: list('types'),
+    ...(text('calendar') ? { eventId: text('calendar') } : {}),
+    ...(people.length ? { with: people } : {}),
+    ...(text('group') === 'true' ? { group: true } : {}),
+    ...(isConnectionPart(part) ? { part } : {}),
   }
+}
+
+/** A name as a trip keeps it: nothing that would break the list it is written in. */
+export function cleanPerson(name: string): string {
+  return name.replace(/[,[\]"]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
 export function serializeTrip(trip: Omit<Trip, 'folder'>, body = ''): string {
   const quoted = JSON.stringify(trip.destination)
-  return ['---', 'type: trip', `destination: ${quoted}`, `start: ${trip.start}`, `end: ${trip.end}`, `types: [${trip.types.join(', ')}]`, '---', body].join('\n').replace(/\n*$/, '\n')
+  const extra = [
+    ...(trip.eventId ? [`calendar: ${JSON.stringify(trip.eventId)}`] : []),
+    ...(trip.with?.length ? [`with: [${trip.with.map((name) => JSON.stringify(cleanPerson(name))).join(', ')}]`] : []),
+    ...(trip.group ? ['group: true'] : []),
+    ...(trip.part ? [`part: ${trip.part}`] : []),
+  ]
+  return ['---', 'type: trip', `destination: ${quoted}`, `start: ${trip.start}`, `end: ${trip.end}`, `types: [${trip.types.join(', ')}]`, ...extra, '---', body].join('\n').replace(/\n*$/, '\n')
+}
+
+/** What follows a note's frontmatter, kept as it was when the frontmatter is written again. */
+export function tripBody(markdown: string): string {
+  const lines = markdown.split(/\r?\n/)
+  if (lines[0] !== '---') return markdown
+  const close = lines.indexOf('---', 1)
+  return close < 0 ? '' : lines.slice(close + 1).join('\n')
+}
+
+/** Who a trip is with, as the trip page sets it. Nothing named and no group leaves it a trip alone. */
+export function companyOf(input: TripCompany): TripCompany {
+  const people = [...new Set((input.with ?? []).map(cleanPerson).filter(Boolean))]
+  const shared = people.length > 0 || input.group === true
+  return {
+    ...(people.length ? { with: people } : {}),
+    ...(input.group ? { group: true } : {}),
+    ...(shared && input.part && isConnectionPart(input.part) ? { part: input.part } : {}),
+  }
+}
+
+/** Writes who a trip is with into its trip.md, leaving everything else in the note as it was. */
+export async function updateTripCompany(vault: VaultStore, folder: string, company: TripCompany): Promise<Trip> {
+  const path = tripPaths(folder).trip
+  const note = await readIfExists(vault, path)
+  if (note === undefined) throw new Error('trip not found')
+  const { folder: _folder, with: _with, group: _group, part: _part, ...kept } = parseTrip(folder, note)
+  const trip: Trip = { folder, ...kept, ...companyOf(company) }
+  const { folder: _same, ...fields } = trip
+  await vault.writeNote(path, serializeTrip(fields, tripBody(note)))
+  return trip
 }
 
 export function tripNights(trip: Pick<Trip, 'start' | 'end'>): number {
@@ -132,7 +187,8 @@ export function validateTripInput(input: TripInput): Omit<Trip, 'folder'> {
   if (!datePattern.test(input.end)) throw new Error('end must be YYYY-MM-DD')
   if (input.end < input.start) throw new Error('end is before start')
   const types = [...new Set((input.types ?? []).map((type) => cleanName(type)).filter((type) => type && type !== alwaysList))]
-  return { destination, start: input.start, end: input.end, types }
+  const eventId = input.eventId?.trim()
+  return { destination, start: input.start, end: input.end, types, ...(eventId ? { eventId } : {}), ...companyOf(input) }
 }
 
 /** Create the trip's folder: trip.md, and packing.md stacked from always plus each trip type's default list. */

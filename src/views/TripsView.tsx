@@ -4,8 +4,9 @@ import { shortDate } from '../format'
 import { Icon } from '../navIcons'
 import { addItem, addSection, packingItems, packingProgress, parsePacking, removeItem, serializePacking, setItemDone, type PackingList } from '../trips/packing'
 import { PackingSync, type StorageLike } from '../trips/packingSync'
-import { alwaysList, cleanName, createTrip, defaultListHead, defaultListPath, deleteTrip, loadOverview, parseTrip, tripListHead, tripNights, tripPaths, type Trip, type TripOverview } from '../trips/trip'
-import { Card, Chips, Empty, Field, Menu, Toggle } from '../ui'
+import { alwaysList, cleanName, companyOf, createTrip, defaultListHead, defaultListPath, deleteTrip, loadOverview, parseTrip, tripListHead, tripNights, tripPaths, updateTripCompany, type Trip, type TripOverview } from '../trips/trip'
+import { CONNECTION_PARTS, type ConnectionPart } from '../domain/areas'
+import { Card, Chips, Empty, Field, Menu, Segmented, Toggle } from '../ui'
 
 /** The vault the screens read. `invalidate` drops a cached file listing so changes made elsewhere show up. */
 export type TripVault = VaultStore & { invalidate?: () => void }
@@ -194,6 +195,53 @@ function NewTrip({ vault, sync, onCreated, onCancel }: { vault: TripVault; sync:
   </>
 }
 
+const partOptions = CONNECTION_PARTS.map((value) => ({ value, label: value }))
+const peopleOf = (text: string) => text.split(',').map((name) => name.trim()).filter(Boolean)
+
+/** Who the trip is with (issue #84): names, or a group, and which slice of connection it counts in. */
+function TripCompanyCard({ vault, sync, trip, onTrip }: { vault: TripVault; sync: PackingSync; trip: Trip; onTrip: (trip: Trip) => void }) {
+  const [people, setPeople] = useState((trip.with ?? []).join(', '))
+  const [group, setGroup] = useState(Boolean(trip.group))
+  const [part, setPart] = useState<ConnectionPart>(trip.part ?? 'friends')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+  const company = companyOf({ with: peopleOf(people), group, part })
+  const changed = JSON.stringify(company) !== JSON.stringify(companyOf(trip))
+
+  async function save(event: React.FormEvent): Promise<void> {
+    event.preventDefault()
+    setSaving(true)
+    setError(undefined)
+    try {
+      const saved = await updateTripCompany(vault, trip.folder, company)
+      vault.invalidate?.()
+      void sync.refresh(tripPaths(trip.folder).trip).catch(() => undefined)
+      // Progress reads the trips this device last saw, so the change counts there at once.
+      const overview = sync.overview()
+      if (overview) sync.setOverview({ ...overview, trips: overview.trips.map((item) => {
+        if (item.folder !== trip.folder) return item
+        const { with: _with, group: _group, part: _part, ...rest } = item
+        return { ...rest, ...companyOf(saved) }
+      }) })
+      onTrip(saved)
+    } catch (failure) {
+      setError(message(failure))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <Card title="traveling with">
+    <form className="stack" onSubmit={(event) => void save(event)}>
+      <Field label="who"><input value={people} placeholder="names" onChange={(event) => setPeople(event.target.value)} /></Field>
+      <Chips label="group" options={[{ value: 'group', label: 'group trip' }]} values={group ? ['group'] : []} onToggle={() => setGroup(!group)} />
+      {(company.with || company.group) && <Segmented label="in" options={partOptions} value={part} onChange={setPart} />}
+      {error && <p className="empty">{error}</p>}
+      {changed && <div className="actions"><button className="primary" type="submit" disabled={saving}>save</button></div>}
+    </form>
+  </Card>
+}
+
 function TripPage({ vault, sync, folder, onBack }: { vault: TripVault; sync: PackingSync; folder: string; onBack: () => void }) {
   const paths = tripPaths(folder)
   const [trip, setTrip] = useState<Trip>(() => sync.overview()?.trips.find((item) => item.folder === folder) ?? parseTrip(folder, sync.cached(paths.trip) ?? ''))
@@ -224,6 +272,7 @@ function TripPage({ vault, sync, folder, onBack }: { vault: TripVault; sync: Pac
     <header className="view-head"><button className="icon-button" type="button" aria-label="back to trips" onClick={onBack}><Icon name="back" /></button><h1>{trip.destination}</h1>{unsynced && <span className="row-meta">not synced</span>}<Menu items={[{ label: 'delete trip', onSelect: () => void remove() }]} /></header>
     {trip.start && <p className="row-meta">{[dateRange(trip), nights ? `${nights} ${nights === 1 ? 'night' : 'nights'}` : '', ...trip.types].filter(Boolean).join(' · ')}</p>}
     {error && <p className="empty">{error}</p>}
+    <TripCompanyCard key={`${folder} ${JSON.stringify(companyOf(trip))}`} vault={vault} sync={sync} trip={trip} onTrip={setTrip} />
     <PackingEditor key={paths.packing} sync={sync} path={paths.packing} checkable newHead={tripListHead} onProgress={setUnsynced} />
   </>
 }

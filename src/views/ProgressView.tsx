@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CalendarBlock } from '../data/calendarGraphProvider'
 import type { VaultStore } from '../companion/githubVault'
 import type { GuessModel } from '../companion/taskGuesses'
@@ -17,6 +17,7 @@ import { doneThisWeek, loadSliceWeek, nextSliceWeek, saveSliceWeek, sliceChanges
 import { localDay } from '../domain/doneToday'
 import { hours, shortDate, today, weekday } from '../format'
 import { useJournalDays } from '../journal/days'
+import { deviceTripLogs } from '../trips/tripProgress'
 import { withRestCheckIn, type ProductState } from '../productState'
 import { reviewKinds, type ReviewKind } from '../review/period'
 import { Icon } from '../navIcons'
@@ -96,6 +97,8 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   onNewEntry?: (slice: RatedSlice) => void
 }) {
   const journalDays = useJournalDays(domain === 'personal' ? journalVault : undefined)
+  // Trips that have begun count in mind, and in connection when they were with people (issue #84).
+  const tripLogs = useMemo(() => domain === 'personal' ? deviceTripLogs(currentDay) : [], [domain, currentDay])
   const notesVault = domain === 'personal' && journalVault?.readNote && journalVault.writeNote && journalVault.appendNote && journalVault.deleteNote ? journalVault as VaultStore : undefined
   const [log, setLog] = useState<LogKind>()
   const [slice, setSlice] = useState<RatedSlice | undefined>(sliceFromHash)
@@ -125,7 +128,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   const commitment = [...product.commitments].reverse().find((item) => item.domain === domain)
   const receipt = commitment ? buildWeekReceipt(commitment, product.activities.filter((item) => item.domain === domain), product.dayOverrides) : undefined
   const waiting = product.delegations.filter((item) => item.domain === domain && item.status !== 'delivered')
-  const ring = domain === 'personal' ? buildLifeRing(product.ringEvidence, product.ringCommitments, currentDay, product.ringOff, product.bodyTracker && bodyReading(product.bodyTracker, currentDay), { money: moneyReading(product.moneyGoals, product.moneySnapshots, currentDay), rest: restReading(product.restDays, product.restGoals, currentDay), areas: areaReadings(product, currentDay, { projects: product.projects, activities: product.activities, journalDays }), ratings: product.sliceRatings }) : []
+  const ring = domain === 'personal' ? buildLifeRing(product.ringEvidence, product.ringCommitments, currentDay, product.ringOff, product.bodyTracker && bodyReading(product.bodyTracker, currentDay), { money: moneyReading(product.moneyGoals, product.moneySnapshots, currentDay), rest: restReading(product.restDays, product.restGoals, currentDay), areas: areaReadings(product, currentDay, { projects: product.projects, activities: product.activities, journalDays, logs: tripLogs }), ratings: product.sliceRatings }) : []
   // Connection is one slice on the wheel until it is tapped; then its three show, and each opens on its own.
   const split = domain === 'personal' ? ring.find((arc) => arc.parts && arc.domain === slice) : undefined
   const open = domain === 'personal' && !split ? openSlices(ring).find((arc) => sliceName(arc) === slice) : undefined
