@@ -79,6 +79,8 @@ import { ProjectPicker, ProjectSheet } from './views/ProjectSheet'
 import { RetriageSheet } from './views/RetriageSheet'
 import { splitOverdue } from './domain/overdue'
 import { TripsView } from './views/TripsView'
+import { calendarRules, loadMadeRuleTasks, reconcileRuleTasks, rulesWindow, saveMadeRuleTasks, type RulePlan } from './domain/calendarRules'
+import { importCalendarTrips, loadSeenTripEvents, saveSeenTripEvents, tripsAheadDays } from './trips/calendarTrips'
 import { WorkScreens } from './views/WorkScreens'
 import { SessionsView } from './views/SessionsView'
 import { WelcomeView } from './views/WelcomeView'
@@ -390,6 +392,9 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const [calendarRead, setCalendarRead] = useState(false)
   const [, setMinute] = useState(0)
   const [heldEvents, setHeldEvents] = useState<Record<string, CalendarBlock>>({})
+  // Each personal calendar read starts a longer one, for the calendar rules and the trips (issue #84).
+  const [glances, setGlances] = useState(0)
+  const [ahead, setAhead] = useState<{ events: CalendarBlock[]; window: { start: string; end: string }; rules: string; day: string }>()
   const [inboxCounts, setInboxCounts] = useState<InboxCounts>()
   const authStarted = useRef(false)
   const tasksRef = useRef(tasks)
@@ -488,6 +493,44 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
       off()
     }
   }, [personalData, connectionStatus])
+
+  // The calendar rules and the trips read further than today's glance: back as far as a rule's task after its event,
+  // ahead as far as one before it, and three months ahead for trips (issue #84). Read after each glance and when the
+  // rules change, here rather than in the sync, so what is made goes to To Do with this render's connection.
+  useEffect(() => {
+    if (activeDomain !== 'personal' || !personalData || connectionStatus !== 'connected' || !glances) return
+    const kept = settings.calendarRules
+    const span = rulesWindow(calendarRules(kept), currentDay)
+    const tripsEnd = addDays(currentDay, tripsAheadDays)
+    const window = { start: span.start, end: span.end > tripsEnd ? span.end : tripsEnd }
+    let live = true
+    personalData.calendar.events(`${window.start}T00:00:00`, `${window.end}T00:00:00`).then(
+      (events) => { if (live) setAhead({ events, window, rules: kept, day: currentDay }) },
+      (error: unknown) => noteDevice('calendar', 'read ahead failed', { error: errorLine(error) }, true),
+    )
+    return () => { live = false }
+  }, [activeDomain, personalData, connectionStatus, glances, settings.calendarRules, currentDay])
+
+  // What the rules ask of the tasks, once the events read went by the rules as they stand.
+  useEffect(() => {
+    if (!ahead || activeDomain !== 'personal' || ahead.rules !== settings.calendarRules || !keptInToDo()) return
+    const plan = reconcileRuleTasks({
+      tasks: tasksRef.current, rules: calendarRules(ahead.rules), events: ahead.events, today: ahead.day, window: ahead.window,
+      made: loadMadeRuleTasks(), makeId: () => newId('task'), now: new Date().toISOString(),
+    })
+    saveMadeRuleTasks(plan.made)
+    applyRulePlan(plan)
+  }, [ahead])
+
+  // Upcoming trips in the calendar join trips, once each.
+  useEffect(() => {
+    if (!ahead || !tripVault || activeDomain !== 'personal') return
+    const seen = loadSeenTripEvents()
+    void importCalendarTrips(tripVault, ahead.events, ahead.day, seen).then(({ added, looked }) => {
+      if (looked.length) saveSeenTripEvents([...seen.filter((id) => !looked.includes(id)), ...looked])
+      if (added.length) noteDevice('trips', 'from calendar', { count: added.length })
+    }, (error: unknown) => noteDevice('trips', 'from calendar failed', { error: errorLine(error) }, true))
+  }, [ahead, tripVault])
 
   // Personal work in the background can go by the work pc's claude instead of the key (personalRelay.ts). Every
   // device may ask through the account's folder; one that has a bridge, the work pc, answers while it is open.
@@ -970,7 +1013,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     const start = `${currentDay}T00:00:00`
     const end = `${addDays(currentDay, 7)}T00:00:00`
     const [events, counts] = await Promise.allSettled([data.calendar.events(start, end), data.mail.inboxCounts()])
-    if (events.status === 'fulfilled') { setCalendarEvents(events.value); setCalendarRead(true) }
+    if (events.status === 'fulfilled') { setCalendarEvents(events.value); setCalendarRead(true); setGlances((count) => count + 1) }
     if (counts.status === 'fulfilled') setInboxCounts(counts.value)
     const failure = [events, counts].find((result): result is PromiseRejectedResult => result.status === 'rejected')
     if (failure) setSyncError((current) => current ?? errorMessage(failure.reason))
@@ -1237,6 +1280,30 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
       void remote.updateTask(previous, { completed: true }).catch((error: unknown) => reportSync(error))
     }
     return previous
+  }
+
+  /**
+   * Makes, moves and takes away the tasks the calendar rules ask for (issue #84), the way any personal task is: written
+   * down first and sent to To Do after. A task open on the screen is left alone until it is saved.
+   */
+  function applyRulePlan(plan: RulePlan): void {
+    const editing = view === 'task' ? editingTaskId : undefined
+    const remove = plan.remove.filter((id) => id !== editing)
+    const move = plan.move.filter((item) => item.id !== editing)
+    for (const id of remove) removeTask(id)
+    if (move.length) {
+      const before = tasksRef.current
+      const moves = new Map(move.map((item) => [item.id, item]))
+      const next = before.map((task) => { const item = moves.get(task.id); return item ? { ...task, title: item.title, dueDate: item.dueDate, fromEvent: item.fromEvent } : task })
+      commitTasks(next)
+      void persistPersonalMetadata(next)
+      oweToDo((writes, at) => before.reduce((all, previous) => {
+        const item = moves.get(previous.id)
+        return item && (item.title !== previous.title || item.dueDate !== previous.dueDate) ? withChange(all, previous, { title: item.title, dueDate: item.dueDate }, at) : all
+      }, writes))
+    }
+    for (const task of plan.create) insertTask(task)
+    if (plan.create.length || move.length || remove.length) noteDevice('calendar rules', 'tasks', { made: plan.create.length, moved: move.length, removed: remove.length })
   }
 
   function restoreTask(task: Task) {

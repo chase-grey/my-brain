@@ -11,6 +11,7 @@ export function taskMetadata(tasks: Task[]): TaskMeta[] {
     taskId: task.id,
     notes: task.notes,
     mail: task.mail,
+    ...(task.fromEvent ? { fromEvent: task.fromEvent } : {}),
     domain: task.domain,
     estimateMin: task.estimateMin,
     originalEstimateMin: task.originalEstimateMin,

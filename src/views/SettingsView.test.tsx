@@ -50,6 +50,20 @@ it('marks every settings card with an icon beside its title', () => {
   }
 })
 
+it('lists the calendar rules in personal, each with its tasks and when, and paused ones as paused', () => {
+  const calendarRules = JSON.stringify([
+    { id: 'r1', match: 'guests, visit', tasks: [{ id: 'a', title: 'grocery shopping', offsetDays: -7 }, { id: 'b', title: 'set out towels', offsetDays: 0 }] },
+    { id: 'r2', match: 'party', tasks: [{ id: 'c', title: 'trash out', offsetDays: 1 }], paused: true },
+  ])
+  const html = render('personal', { calendarRules })
+  expect(cardTitles(html)).toContain('calendar tasks')
+  expect(html).toContain('guests, visit')
+  expect(html).toContain('grocery shopping · a week before, set out towels · the day of')
+  expect(html).toContain('trash out · 1 day after · paused')
+  expect(html).toContain('add rule')
+  expect(cardTitles(render('work'))).not.toContain('calendar tasks')
+})
+
 it('says when each space last synced, beside sync now, and nothing before a first sync', () => {
   const at = new Date('2026-11-24T09:05:00').getTime()
   expect(render('personal', {}, at)).toMatch(/sync now.*synced nov 24, 9:05/)

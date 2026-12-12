@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fakeVault } from './fakeVault'
-import { createTrip, defaultListNames, deleteTrip, isPackingPath, loadOverview, packingListName, parseTrip, serializeTrip, sortTrips, tripFolderName, tripFolders, tripNights } from './trip'
+import { companyOf, createTrip, defaultListNames, updateTripCompany, deleteTrip, isPackingPath, loadOverview, packingListName, parseTrip, serializeTrip, sortTrips, tripFolderName, tripFolders, tripNights } from './trip'
 
 const defaults = {
   '30 Trips/packing/always.md': '## clothes\n- [ ] socks\n\n## documents\n- [ ] id\n',
@@ -42,6 +42,34 @@ describe('trip notes', () => {
     expect(tripNights({ start: '2027-02-12', end: '2027-02-19' })).toBe(7)
     const trips = [{ start: '2026-08-01', end: '2026-08-05' }, { start: '2027-05-01', end: '2027-05-03' }, { start: '2027-02-12', end: '2027-02-19' }, { start: '2026-03-01', end: '2026-03-02' }]
     expect(sortTrips(trips, '2026-11-09').map((trip) => trip.start)).toEqual(['2027-02-12', '2027-05-01', '2026-08-01', '2026-03-01'])
+  })
+})
+
+describe('who a trip is with', () => {
+  it('round-trips the people, a group, the slice and the calendar event in trip.md', () => {
+    const note = serializeTrip({ destination: 'Tahoe', start: '2027-01-10', end: '2027-01-13', types: [], eventId: 'AAMk=', with: ['Sam', 'Alex, Jr'], group: true, part: 'family' })
+    expect(parseTrip('2027-01 Tahoe', note)).toEqual({ folder: '2027-01 Tahoe', destination: 'Tahoe', start: '2027-01-10', end: '2027-01-13', types: [], eventId: 'AAMk=', with: ['Sam', 'Alex Jr'], group: true, part: 'family' })
+  })
+
+  it('keeps no slice for a trip alone, and drops blank names', () => {
+    expect(companyOf({ with: [' ', ''], part: 'family' })).toEqual({})
+    expect(companyOf({ with: ['Sam', 'Sam'], part: 'romantic' })).toEqual({ with: ['Sam'], part: 'romantic' })
+    expect(companyOf({ group: true })).toEqual({ group: true })
+  })
+
+  it('writes who it is with into trip.md and leaves the rest of the note and the packing list alone', async () => {
+    const vault = fakeVault({ ...defaults })
+    await createTrip(vault, { destination: 'Tulum', start: '2027-02-12', end: '2027-02-19', types: ['beach'] })
+    vault.notes['30 Trips/2027-02 Tulum/trip.md'] += '\nflights booked\n'
+    const packing = vault.notes['30 Trips/2027-02 Tulum/packing.md']
+    const saved = await updateTripCompany(vault, '2027-02 Tulum', { with: ['Sam'], part: 'romantic' })
+    expect(saved).toEqual({ folder: '2027-02 Tulum', destination: 'Tulum', start: '2027-02-12', end: '2027-02-19', types: ['beach'], with: ['Sam'], part: 'romantic' })
+    expect(vault.notes['30 Trips/2027-02 Tulum/trip.md']).toContain('flights booked')
+    expect(vault.notes['30 Trips/2027-02 Tulum/packing.md']).toBe(packing)
+    const cleared = await updateTripCompany(vault, '2027-02 Tulum', {})
+    expect(cleared).not.toHaveProperty('with')
+    expect(vault.notes['30 Trips/2027-02 Tulum/trip.md']).not.toContain('with:')
+    await expect(updateTripCompany(vault, '2027-09 Nowhere', {})).rejects.toThrow('trip not found')
   })
 })
 

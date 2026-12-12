@@ -27,8 +27,13 @@ export type ProviderTask = {
   createdAt?: string
 }
 
+/** The calendar rule, its task and the event a task was made for (issue #84), and the day the event was on. */
+export type FromEvent = { rule: string; task: string; event: string; on: string }
+
 export type TaskMeta = {
   notes?: string
+  /** Made by a calendar rule for one event: moved with it, and taken away when the event or the rule is. */
+  fromEvent?: FromEvent
   /** The email the task was made from: its words to read on the task, and the message to open the thread in my mail. */
   mail?: TaskMailNote
   taskId: string
