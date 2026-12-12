@@ -94,6 +94,11 @@ button.row-main { min-height: 3rem; }
 .row .link { padding: 0.5rem 0; }
 .row-remove { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; margin-right: -0.5rem; border-radius: 50%; color: var(--muted); }
 .row-remove:hover { background: var(--surface-2); color: var(--text); }
+.row-remove:has(+ .row-remove) { margin-right: 0; }
+.row-remove:disabled { opacity: 0.35; }
+/* a store's list: the item a duplicate pointed to wears the accent until the next thing is typed */
+.store-search { margin-bottom: 0.5rem; }
+.row.is-found { border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .row.is-past .row-title { color: var(--muted); }
 
 .toggle { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-left: -0.6rem; border-radius: 50%; color: var(--on-accent); }

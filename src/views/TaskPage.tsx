@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { shopsFromHome, storeItem, storeOptions, storesLine } from '../domain/shopping'
+import { itemOnList, shopsFromHome, storeItem, storeOptions, storesLine, visibleStoreItems } from '../domain/shopping'
 import type { Attachment } from '../companion/attachments'
 import { taskAttachment } from '../companion/attachments'
 import type { MailTaskDraft } from '../domain/mailTask'
@@ -28,15 +28,25 @@ const windowOptions: { value: TimeWindow; label: string }[] = [{ value: 'morning
 const storeChips = storeOptions.map((store) => ({ value: store.value, label: store.shortLabel.toLowerCase() }))
 
 /** Things to buy, one after another, each on the list of every store picked. */
-function BuyForm({ store, onBuy, onCancel }: { store: StoreType; onBuy: (item: Task) => void; onCancel: () => void }) {
+function BuyForm({ store, have = [], onBuy, onNeedAgain, onCancel }: { store: StoreType; have?: Task[]; onBuy: (item: Task) => void; onNeedAgain?: (id: string) => void; onCancel: () => void }) {
   const [title, setTitle] = useState('')
   const [stores, setStores] = useState<StoreType[]>([store])
   const [added, setAdded] = useState<Task[]>([])
+  const [already, setAlready] = useState(false)
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
     const cleanTitle = title.trim()
     if (!cleanTitle || !stores.length) return
+    // A thing already on one of the picked lists is not added twice; one that was bought is needed again.
+    const there = stores.map((value) => itemOnList(visibleStoreItems([...have, ...added], value), cleanTitle)).find(Boolean)
+    if (there) {
+      if (there.completed) onNeedAgain?.(there.id)
+      setAlready(true)
+      setTitle('')
+      return
+    }
+    setAlready(false)
     const item = storeItem(cleanTitle, stores, newId('item'))
     onBuy(item)
     setAdded((current) => [item, ...current])
@@ -44,7 +54,8 @@ function BuyForm({ store, onBuy, onCancel }: { store: StoreType; onBuy: (item: T
   }
 
   return <form className="stack task-form" onSubmit={submit}>
-    <Field label="item"><input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} enterKeyHint="done" required /></Field>
+    <Field label="item"><input autoFocus value={title} onChange={(event) => { setTitle(event.target.value); setAlready(false) }} enterKeyHint="done" required /></Field>
+    {already && <p className="note">already on the list</p>}
     <div className="field"><span>stores</span><Chips label="stores" options={storeChips} values={stores} onToggle={(value) => setStores((current) => toggleValue(current, value))} /></div>
     <div className="actions">
       <button className="primary" type="submit" disabled={!title.trim() || !stores.length}>add</button>
@@ -65,7 +76,11 @@ function NoteForm({ onNote, onCancel }: { onNote: (name: string) => void; onCanc
   </form>
 }
 
-export function TaskPage({ domain: initialDomain, existingTask, guess, draft, problem, projects, onAdd, onUpdate, onDelete, onDone, onNotMine, onChat, onCancel, blocks = [], onBlock, onUnblock, store = 'grocery', onBuy, onNote, onJournal }: {
+export function TaskPage({ domain: initialDomain, existingTask, guess, draft, problem, projects, onAdd, onUpdate, onDelete, onDone, onNotMine, onChat, onCancel, blocks = [], onBlock, onUnblock, store = 'grocery', onBuy, storeItems, onNeedAgain, onNote, onJournal }: {
+  /** What is on the stores' lists now, so a thing to buy is not added twice. */
+  storeItems?: Task[]
+  /** Puts a bought thing back on its lists, when it is typed again. */
+  onNeedAgain?: (id: string) => void
   /** The store a thing to buy starts on: the one last looked at. */
   store?: StoreType
   /** Puts a thing to buy on its stores' lists and stays here for the next one. With this, a new page can be switched from a task. */
@@ -187,7 +202,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
     </header>
 
     {switches && <div className="new-kinds"><Segmented label="new" options={domain === 'personal' ? newKinds : workKinds} value={kind} onChange={(value) => { if (value === 'journal') onJournal?.(); else setKind(value) }} /></div>}
-    {switches && kind === 'buy' && <BuyForm store={store} onBuy={onBuy!} onCancel={onCancel} />}
+    {switches && kind === 'buy' && <BuyForm store={store} have={storeItems} onBuy={onBuy!} onNeedAgain={onNeedAgain} onCancel={onCancel} />}
     {switches && kind === 'note' && <NoteForm onNote={onNote!} onCancel={onCancel} />}
 
     {problem && <p className="note is-error" role="alert">{problem}</p>}
