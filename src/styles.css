@@ -73,6 +73,8 @@ h2 { font-size: 1rem; font-weight: 600; }
 .menu-start .menu-list { left: 0; }
 .menu-list button { display: block; width: 100%; min-height: 2.6rem; padding: 0 0.75rem; border-radius: 7px; text-align: left; }
 .menu-list button:hover:not(:disabled) { background: var(--surface-2); }
+.menu-list.has-icons button { display: flex; align-items: center; gap: 0.65rem; }
+.menu-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; color: var(--muted); }
 
 /* cards and rows */
 .card { padding: 0.85rem 1rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
