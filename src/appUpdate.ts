@@ -42,11 +42,13 @@ type UpdateState = {
   byHand: boolean
   /** A check is in flight from the settings button. */
   checking: boolean
+  /** An update asked for by hand is under way: `updating…` shows until the page moves onto it or it fails. */
+  updating: boolean
   /** The one-line answer to show, keyed so the same text twice shows again. */
   toast: { id: number; text: string } | null
 }
 
-let state: UpdateState = { ready: false, byHand: false, checking: false, toast: null }
+let state: UpdateState = { ready: false, byHand: false, checking: false, updating: false, toast: null }
 const listeners = new Set<() => void>()
 function set(patch: Partial<UpdateState>): void {
   state = { ...state, ...patch }
@@ -188,12 +190,14 @@ export function afterReloadToast(from: string | null, now: string, foundNewer = 
 function reload(announce: boolean): void {
   if (state.byHand && source) {
     // An install is handed to the phone, which asks first. Nothing is reloaded here.
-    set({ checking: true })
+    set({ checking: true, updating: true })
     void source.move()
       .catch(() => showUpdateToast('couldn’t download — are you offline?'))
-      .finally(() => set({ checking: false }))
+      .finally(() => set({ checking: false, updating: false }))
     return
   }
+  // Asked for by hand, it says so until the page has gone or the move has failed.
+  if (announce) set({ checking: true, updating: true })
   try {
     if (announce) sessionStorage.setItem(fromKey, APP_COMMIT)
     if (published) sessionStorage.setItem(reloadedForKey, published)
@@ -202,10 +206,9 @@ function reload(announce: boolean): void {
     // Blocked storage costs only the toast and the place.
   }
   if (!source) return window.location.reload()
-  const failed = () => { set({ checking: false }); showUpdateToast('couldn’t update') }
+  const failed = () => { set({ checking: false, updating: false }); showUpdateToast('couldn’t update') }
   // The button always answers: a move that never comes back, or a reload that never happens, says so too.
   const stuck = announce ? setTimeout(failed, moveWaitMs) : undefined
-  if (announce) set({ checking: true })
   void source.move().then(() => window.location.reload(), () => { clearTimeout(stuck); failed() })
 }
 
@@ -229,7 +232,8 @@ function announceReload(): void {
  */
 export async function checkForUpdate(): Promise<void> {
   if (!running) return reload(true)
-  set({ checking: true })
+  // With a build already found this is the update itself, so it says so from the tap, not only once it moves.
+  set({ checking: true, updating: state.ready })
   if (state.ready) {
     // A shell moves onto the build it has downloaded, and more may have been published since. Asking again
     // first lands them all in one restart. A page on the web is fetched fresh by the reload itself.
@@ -238,7 +242,7 @@ export async function checkForUpdate(): Promise<void> {
   }
   const outcome = await look()
   if (outcome === 'new') return reload(true)
-  set({ checking: false })
+  set({ checking: false, updating: false })
   showUpdateToast(outcome === 'current' ? 'you’re on the latest version' : 'couldn’t check — are you offline?')
 }
 

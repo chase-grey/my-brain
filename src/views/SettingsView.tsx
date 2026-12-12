@@ -68,7 +68,7 @@ export function SettingsView({ domain, accountName, connectionStatus, settings, 
 
     <Card title="app" icon="refresh">
       <div className="actions row-actions">
-        <button className={update.ready ? 'primary' : 'secondary'} disabled={update.checking} type="button" onClick={() => void checkForUpdate()}>{update.checking ? 'checking…' : update.ready ? (update.byHand ? 'update ready · install' : 'update ready · restart') : 'check for updates'}</button>
+        <button className={update.ready ? 'primary' : 'secondary'} disabled={update.checking} type="button" onClick={() => void checkForUpdate()}>{update.updating ? 'updating…' : update.checking ? 'checking…' : update.ready ? (update.byHand ? 'update ready · install' : 'update ready · restart') : 'check for updates'}</button>
         {canInstall && <button className="primary" type="button" onClick={onInstall}>install on this device</button>}
         {domain === 'personal' && <button className="secondary" type="button" onClick={() => saveGuide(restart(loadGuide()))}>show me around</button>}
         <DeviceLog />

@@ -60,6 +60,8 @@ h2 { font-size: 1rem; font-weight: 600; }
 .toast { position: fixed; z-index: 30; left: 50%; bottom: calc(var(--tabbar) + 0.9rem); max-width: calc(100vw - 2rem); padding: 0.6rem 1.1rem; border-radius: 999px; background: var(--text); color: var(--bg); font-size: 0.92rem; white-space: nowrap; box-shadow: 0 8px 24px rgb(0 0 0 / 0.22); translate: -50% 0; pointer-events: none; animation: toast-in 180ms ease-out; }
 @keyframes toast-in { from { opacity: 0; translate: -50% 0.5rem; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+.toast.is-updating { display: inline-flex; align-items: center; gap: 0.55rem; }
+.spinner { flex: none; width: 0.95rem; height: 0.95rem; border: 2px solid color-mix(in srgb, var(--bg) 30%, transparent); border-top-color: var(--accent); border-radius: 50%; }
 .tabbar .menu summary, .rail .menu summary { width: 100%; }
 .tabbar .menu-list { bottom: calc(100% + 0.4rem); top: auto; right: 0.25rem; }
 
@@ -695,6 +697,7 @@ input, textarea, [contenteditable="true"] { caret-color: var(--accent); }
   .review { animation: rise-in 260ms cubic-bezier(0.2, 0.7, 0.2, 1); }
   .turn.user { animation: rise-in 240ms cubic-bezier(0.2, 0.7, 0.2, 1); }
   .turn.is-pending { animation: waiting 1.2s ease-in-out infinite; }
+  .spinner { animation: spin 0.9s linear infinite; }
 
   /* the tick: the check pops and draws itself, a ring and six sparks leave it */
   .toggle.is-ticked span { animation: tick-pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1); }
@@ -722,6 +725,7 @@ input, textarea, [contenteditable="true"] { caret-color: var(--accent); }
 }
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes fade-in { from { opacity: 0; } }
+@keyframes spin { to { rotate: 1turn; } }
 @keyframes waiting { 50% { opacity: 0.35; } }
 @keyframes tick-pop { 0% { scale: 0.7; } 55% { scale: 1.2; } 100% { scale: 1; } }
 @keyframes tick-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
