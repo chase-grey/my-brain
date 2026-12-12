@@ -26,7 +26,7 @@ import { BridgeCompanionClient } from './bridgeCompanion'
 import { BridgeModelClient, KeyFirstClient, borrowBridge, bridgeModelReady, bridgeReachedBefore, rememberBridge } from './bridgeModel'
 import { CompanionError, createAnthropicCompanion, createBridgeCompanion, type AssistantReply, type Companion, type PendingApprovals, type Undo } from './companion'
 import { buildSystemPrompt, buildWorkPrompt, pastePrompt } from './companionPrompt'
-import { continuesThread } from './context'
+import { continuesThread, routeWithCheck } from './context'
 import { newId } from '../format'
 import { configuredWorkSignIn, workMicrosoftAuth, WorkSignInNeeded, type WorkCode } from '../data/workMicrosoftAuth'
 import { fileText } from './attachments'
@@ -318,7 +318,9 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
         : bridgeReachedBefore() ? new KeyFirstClient(keyClient(), borrowBridge()) : keyClient(),
       model,
       effort: anthropic ? settings.chatEffort : undefined,
-      route: anthropic && jevKey ? (ask) => routeWithJev(new JevClient(jevKey), ask) : undefined,
+      // Whether a message starts its own thread: Jev when there is a key for it, otherwise the smallest model on the
+      // anthropic key, and the clock when there is neither.
+      route: anthropic && jevKey ? (ask) => routeWithJev(new JevClient(jevKey), ask) : keyReady && usesAnthropic(domain, settings) ? (ask) => routeWithCheck(new AnthropicClient(apiKey), ask) : undefined,
       history: () => historyRef.current,
       keep: (follows) => keepRef.current(follows),
       systemPrompt,
