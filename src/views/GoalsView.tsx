@@ -5,6 +5,7 @@ import { timeRange } from '../domain/calendar'
 import { RING_DOMAINS, type RingCommitment } from '../domain/lifeRing'
 import { projectLeftMin } from '../domain/allTasks'
 import { restReading } from '../domain/rest'
+import { isListedProject, isRestingProject, standingLabel, withProjectDone, withProjectReopened } from '../domain/standing'
 import type { Commitment, Domain, Goal, GoalShape, LifeDomain, Project, Task } from '../domain/types'
 import { duration, newId, shortDate } from '../format'
 import type { ProductState } from '../productState'
@@ -37,10 +38,12 @@ function GoalFields({ shape, title, hoursValue, date, onShape, onTitle, onHours,
   </>
 }
 
-export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canHold, holdError, onProduct, onEditGoal, onHold, onRelease, onProject, onProjectDone }: {
+export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canHold, holdError, onProduct, onEditGoal, onHold, onRelease, onProject, onProjectDone, onProjectReopen }: {
   /** Opens a project: its steps, working on it today, and blocking time for it. */
   onProject?: (id: string) => void
   onProjectDone?: (id: string) => void
+  /** Opens a standing project that was done again. */
+  onProjectReopen?: (id: string) => void
   domain: Domain
   product: ProductState
   tasks: Task[]
@@ -54,7 +57,8 @@ export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canH
   onRelease: (id: string) => void
 }) {
   const goals = product.goals.filter((goal) => goal.domain === domain && goal.status === 'active')
-  const projects = product.projects.filter((project) => project.domain === domain && project.status === 'active')
+  // A standing project that is done stays listed, saying so, to be reopened.
+  const projects = product.projects.filter((project) => project.domain === domain && isListedProject(project))
   const commitment = [...product.commitments].reverse().find((item) => item.domain === domain)
   const [targetHours, setTargetHours] = useState(commitment ? String(commitment.targetMin / 60) : '4')
   const [ceilingHours, setCeilingHours] = useState(commitment ? String(commitment.ceilingMin / 60) : '6')
@@ -66,6 +70,7 @@ export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canH
   const [projectTitle, setProjectTitle] = useState('')
   const [projectMode, setProjectMode] = useState('')
   const [projectGoal, setProjectGoal] = useState('')
+  const [projectStanding, setProjectStanding] = useState(false)
 
   function setWeek(event: React.FormEvent): void {
     event.preventDefault()
@@ -95,9 +100,9 @@ export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canH
     event.preventDefault()
     const title = projectTitle.trim()
     if (!title) return
-    const project: Project = { id: newId('project'), domain, title, status: 'active', rhythm: 'pace', drive: 'intrinsic', mode: projectMode.trim() || 'general', goalId: projectGoal || undefined }
+    const project: Project = { id: newId('project'), domain, title, status: 'active', rhythm: 'pace', drive: 'intrinsic', mode: projectMode.trim() || 'general', goalId: projectGoal || undefined, standing: projectStanding || undefined }
     onProduct((current) => ({ ...current, projects: [...current.projects, project] }))
-    setProjectTitle(''); setProjectMode(''); setProjectGoal('')
+    setProjectTitle(''); setProjectMode(''); setProjectGoal(''); setProjectStanding(false)
   }
 
   function setRing(ringDomain: LifeDomain, value: number): void {
@@ -145,12 +150,15 @@ export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canH
       {projects.length > 0 && <ul className="rows">{projects.map((project) => {
         const remaining = projectLeftMin(product, tasks, project.id, currentDay, project.domain)
         const goal = product.goals.find((item) => item.id === project.goalId)
+        const resting = isRestingProject(project)
         return <li className="row" key={project.id}>
-          <button className="row-main" type="button" onClick={() => onProject?.(project.id)}><span className="row-title">{project.title}</span><small>{[project.mode, goal?.title].filter(Boolean).join(' · ')}</small></button>
-          <span className="row-meta">{duration(remaining)}</span>
+          <button className="row-main" type="button" onClick={() => onProject?.(project.id)}><span className="row-title">{project.title}</span><small>{[standingLabel(project), project.mode, goal?.title].filter(Boolean).join(' · ')}</small></button>
+          <span className="row-meta">{resting ? 'done' : duration(remaining)}</span>
           <Menu label={`options for ${project.title}`} items={[
             { label: 'steps', onSelect: () => onProject?.(project.id) },
-            { label: 'mark done', onSelect: () => onProjectDone ? onProjectDone(project.id) : onProduct((current) => ({ ...current, projects: current.projects.map((item) => item.id === project.id ? { ...item, status: 'done' } : item) })) },
+            resting
+              ? { label: 'reopen', onSelect: () => onProjectReopen ? onProjectReopen(project.id) : onProduct((current) => withProjectReopened(current, project.id)) }
+              : { label: 'mark done', onSelect: () => onProjectDone ? onProjectDone(project.id) : onProduct((current) => withProjectDone(current, project.id)) },
           ]} />
         </li>
       })}</ul>}
@@ -160,6 +168,7 @@ export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canH
           <Field label="mode"><input value={projectMode} placeholder="code, calls, build" onChange={(event) => setProjectMode(event.target.value)} /></Field>
         </div>
         {goals.length > 0 && <Field label="goal"><select value={projectGoal} onChange={(event) => setProjectGoal(event.target.value)}><option value="">none</option>{goals.map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}</select></Field>}
+        <label className="check"><input type="checkbox" checked={projectStanding} onChange={(event) => setProjectStanding(event.target.checked)} /> standing</label>
         <button className="primary" type="submit" disabled={!projectTitle.trim()}>add project</button>
       </form>
     </Card>

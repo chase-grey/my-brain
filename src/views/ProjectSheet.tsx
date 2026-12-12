@@ -8,7 +8,8 @@ import { projectLeftMin, projectTasks, taskLine } from '../domain/allTasks'
 import type { Project, Task } from '../domain/types'
 import { duration, newId } from '../format'
 import type { ProductState } from '../productState'
-import { Sheet, TaskRow, Toggle } from '../ui'
+import { isRestingProject, standingLabel, withStanding } from '../domain/standing'
+import { Done, Sheet, TaskRow, Toggle } from '../ui'
 import { BlockList, BlockTimeSheet } from './BlockTimeSheet'
 import { TimeInput } from './TimeInput'
 import { QuickAdd } from './QuickAdd'
@@ -40,8 +41,10 @@ function StepEditor({ step, first, last, onProduct, onClose }: { step: ProjectSt
 /**
  * A project: its steps, kept in the order they would be done, and the two ways time is given to it. `today`
  * takes a length and offers the steps that fit it; `block time` sets a later day aside in the calendar.
+ * A standing project says whether it is open or done, and one that is done is reopened with one tap, or by
+ * adding a step or a task to it (issue #89).
  */
-export function ProjectSheet({ project, product, tasks = [], today, planning = false, canBlock, onProduct, onTask, onOpenTask, onAddTask, onBlock, onUnblock, onDone, onClose }: {
+export function ProjectSheet({ project, product, tasks = [], today, planning = false, canBlock, onProduct, onTask, onOpenTask, onAddTask, onBlock, onUnblock, onDone, onReopen, onClose }: {
   project: Project
   product: ProductState
   /** Every task of the space; the ones on this project are listed under its steps, with their times. */
@@ -60,8 +63,14 @@ export function ProjectSheet({ project, product, tasks = [], today, planning = f
   onBlock: (input: BlockInput) => Promise<unknown>
   onUnblock: (id: string) => void
   onDone: () => void
+  /** Opens a standing project that was done again. */
+  onReopen?: () => void
   onClose: () => void
 }) {
+  const resting = isRestingProject(project)
+  const status = standingLabel(project)
+  /** Adding work to a standing project that was done opens it again. */
+  const reopenFor = () => { if (resting) onReopen?.() }
   const steps = stepsOf(product, project.id)
   const open = openSteps(product, project.id)
   const done = steps.length - open.length
@@ -83,6 +92,7 @@ export function ProjectSheet({ project, product, tasks = [], today, planning = f
   function add(event: React.FormEvent): void {
     event.preventDefault()
     if (!title.trim()) return
+    reopenFor()
     onProduct((current) => withStep(current, newStep(project.id, title, minutes ?? defaultStepMin, newId('step'))))
     setTitle('')
     setMinutes(undefined)
@@ -96,6 +106,8 @@ export function ProjectSheet({ project, product, tasks = [], today, planning = f
 
   return <><Sheet title={project.title} onClose={onClose}>
     <div className="stack project-sheet">
+      {status && <p className={`project-status${resting ? '' : ' is-open'}`} aria-label="status">{status}</p>}
+      {resting && open.length === 0 && own.length === 0 && <Done label="nothing left" />}
       {open.length > 0 && <ul className="rows steps" aria-label="steps">{open.map((step, index) => editing === step.id
         ? <StepEditor key={step.id} step={step} first={index === 0} last={index === open.length - 1} onProduct={onProduct} onClose={() => setEditing(undefined)} />
         : <TaskRow key={step.id} task={stepTask(step, project)} done={false} hint={step.planDate === today ? 'today' : undefined} onOpen={() => setEditing(step.id)}
@@ -112,7 +124,7 @@ export function ProjectSheet({ project, product, tasks = [], today, planning = f
           onOpen={onOpenTask ? () => { onOpenTask(task.id); onClose() } : undefined}
           onToggle={() => onTask?.(task.id)} />)}</ul>
       </section>}
-      {onAddTask && <QuickAdd domain={project.domain} currentDay={today} projects={[project]} defaults={quickDefaults({ from: 'project', day: today, projectId: project.id })} onAdd={onAddTask} />}
+      {onAddTask && <QuickAdd domain={project.domain} currentDay={today} projects={[project]} defaults={quickDefaults({ from: 'project', day: today, projectId: project.id })} onAdd={(task) => { reopenFor(); onAddTask(task) }} />}
       {(left > 0 || done > 0) && <p className="fit">{[left > 0 && `${duration(left)} left`, done > 0 && `${done} done`].filter(Boolean).join(' · ')}</p>}
 
       {open.length > 0 && <section className="project-today" aria-label="today">
@@ -129,9 +141,11 @@ export function ProjectSheet({ project, product, tasks = [], today, planning = f
       </section>}
 
       <BlockList blocks={blocks} onUnblock={onUnblock} />
+      <label className="check"><input type="checkbox" checked={project.standing === true} onChange={(event) => { const on = event.target.checked; onProduct((current) => withStanding(current, project.id, on)) }} /> standing</label>
       <div className="actions">
+        {resting && <button className="primary" type="button" onClick={() => onReopen?.()}>reopen</button>}
         {canBlock && <button className="secondary" type="button" onClick={() => setBlocking(true)}>block time</button>}
-        <button className="plain" type="button" onClick={() => { onDone(); onClose() }}>mark done</button>
+        {!resting && <button className="plain" type="button" onClick={() => { onDone(); if (!project.standing) onClose() }}>mark done</button>}
         <button className="plain" type="button" onClick={onClose}>close</button>
       </div>
     </div>

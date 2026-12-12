@@ -142,6 +142,8 @@ export type Project = {
   dormantSeasons?: Season[]
   mode: Mode
   servesDomain?: LifeDomain
+  /** An ongoing area that keeps getting new work: marking it done keeps everything, and it can be reopened (`src/domain/standing.ts`). */
+  standing?: boolean
 }
 
 export type ActivityKind = 'task-progress' | 'task-completed' | 'strategic' | 'maintenance-block' | 'practice' | 'connection'
