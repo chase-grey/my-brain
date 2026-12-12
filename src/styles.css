@@ -692,6 +692,15 @@ input, textarea, [contenteditable="true"] { caret-color: var(--accent); }
 .note-body blockquote, .md blockquote { border-left-color: var(--accent); }
 .dash-card.is-attention { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 14px color-mix(in srgb, var(--accent) 22%, transparent); }
 
+/* goal dashboards (issue #44): widgets from the catalog in src/goals, stacked in their card */
+.goal-dashboard { display: grid; gap: 0.75rem; }
+.goal-chart { display: block; width: 100%; height: auto; }
+.goal-log { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.goal-interview .questions { display: grid; gap: 0.75rem; }
+.plan-steps .row { gap: 0.5rem; }
+.plan-steps input { min-width: 0; flex: 1; }
+.plan-steps input.step-time { flex: 0 0 5rem; }
+
 /* motion (AGENTS.md, "motion"). What is pressed answers, what arrives fades up, and a ticked task is seen done before it leaves.
    Anything that arrives only fades and moves up or down, never sideways or scaled as a whole card: the card screens are measured mid-flight (fitColumns). */
 .primary, .secondary, .plain, .pill, .link, .chips button, .segmented button, .switch button, .tabbar button, .rail button, .menu-list button, .linkcard, .icon-button, .row-remove, .history-main, .composer-send, .composer-mic { transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, scale 120ms ease; }

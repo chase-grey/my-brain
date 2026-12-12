@@ -10,6 +10,9 @@ import type { Commitment, Domain, Goal, GoalShape, LifeDomain, Project, Task } f
 import { duration, newId, shortDate } from '../format'
 import type { ProductState } from '../productState'
 import { Card, Chips, Field, Menu, Segmented, Sheet } from '../ui'
+import type { GuessModel } from '../companion/taskGuesses'
+import { isPlannedGoal, withGoalDone } from '../goals/goalData'
+import { GoalInterview } from '../goals/GoalInterview'
 
 export type GoalEdit = Partial<Pick<Goal, 'title' | 'status' | 'targetDate' | 'hoursCommitted' | 'shape' | 'scheduledOn' | 'calendarEventId'>>
 
@@ -38,7 +41,11 @@ function GoalFields({ shape, title, hoursValue, date, onShape, onTitle, onHours,
   </>
 }
 
-export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canHold, holdError, onProduct, onEditGoal, onHold, onRelease, onProject, onProjectDone, onProjectReopen }: {
+export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canHold, holdError, onProduct, onEditGoal, onHold, onRelease, onProject, onProjectDone, onProjectReopen, planModel, calendar }: {
+  /** The cheapest model, for the goal interview (issue #44); left out with ai off. */
+  planModel?: () => Promise<GuessModel | undefined>
+  /** The calendar ahead, for a day a one-sitting goal fits. */
+  calendar?: CalendarBlock[]
   /** Opens a project: its steps, working on it today, and blocking time for it. */
   onProject?: (id: string) => void
   onProjectDone?: (id: string) => void
@@ -119,6 +126,8 @@ export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canH
   return <>
     <header className="view-head"><h1>goals</h1></header>
 
+    {domain === 'personal' && <GoalInterview model={planModel} today={currentDay} calendar={calendar} onProduct={onProduct} />}
+
     <Card title="this week" aside={commitment && <span className="count">{duration(commitment.targetMin)} of {duration(commitment.ceilingMin)}</span>}>
       <form className="inline-form" onSubmit={setWeek}>
         <Field label="target hours"><input inputMode="decimal" min="0" step="0.5" type="number" value={targetHours} onChange={(event) => setTargetHours(event.target.value)} /></Field>
@@ -129,13 +138,13 @@ export function GoalsView({ domain, product, tasks, currentDay, heldEvents, canH
 
     <Card title="goals">
       {goals.length > 0 && <ul className="rows">{goals.map((goal) => <li className="row" key={goal.id}>
-        <button className="row-main" type="button" onClick={() => setEditing(goal)}><span className="row-title">{goal.title}</span><small>{describeGoal(goal, heldEvents[goal.id])}</small></button>
+        <button className="row-main" type="button" onClick={() => setEditing(goal)}><span className="row-title">{goal.title}</span><small>{[goal.area, describeGoal(goal, heldEvents[goal.id])].filter(Boolean).join(' · ')}</small></button>
         <Menu label={`options for ${goal.title}`} items={[
           { label: 'edit', onSelect: () => setEditing(goal) },
           ...(goal.shape === 'block' && canHold && goal.scheduledOn && !goal.calendarEventId ? [{ label: 'hold in calendar', onSelect: () => onHold(goal.id) }] : []),
           ...(goal.calendarEventId && heldEvents[goal.id]?.webLink ? [{ label: 'open in calendar', onSelect: () => window.open(heldEvents[goal.id].webLink, '_blank', 'noreferrer') }] : []),
           ...(goal.calendarEventId ? [{ label: 'release the hold', onSelect: () => onRelease(goal.id) }] : []),
-          { label: 'mark done', onSelect: () => onEditGoal(goal.id, { status: 'met' }) },
+          { label: 'mark done', onSelect: () => isPlannedGoal(goal) ? onProduct((current) => withGoalDone(current, goal.id, currentDay)) : onEditGoal(goal.id, { status: 'met' }) },
           { label: 'drop', onSelect: () => onEditGoal(goal.id, { status: 'abandoned' }) },
         ]} />
       </li>)}</ul>}

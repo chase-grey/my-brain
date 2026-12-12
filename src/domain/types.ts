@@ -1,4 +1,5 @@
 import type { TaskMailNote } from './mailNote'
+import type { DashboardConfig } from '../goals/catalog'
 
 export type Domain = 'personal' | 'work'
 export type Priority = 1 | 2 | 3 | 4
@@ -127,6 +128,18 @@ export type Goal = {
   scheduledOn?: string
   calendarEventId?: string
   revisions: Revision[]
+  /** Issue #44, a goal planned from his own words (`src/goals/`): what he wrote, as he wrote it. */
+  ask?: string
+  /** The slice its dashboard sits under. */
+  area?: LifeDomain
+  /** The project its steps and logged hours are kept on. */
+  projectId?: string
+  /** Where its work is done: a goal done at home is offered only there. */
+  where?: Place
+  /** Its dashboard, from the widget catalog. */
+  dashboard?: DashboardConfig
+  /** The day it was finished. */
+  metOn?: string
 }
 
 export type Project = {
