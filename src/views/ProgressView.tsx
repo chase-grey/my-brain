@@ -13,7 +13,9 @@ import { buildWeekReceipt } from '../domain/receipt'
 import { restReading } from '../domain/rest'
 import type { MoneyRead } from '../companion/moneyRead'
 import type { Domain, Goal, LifeDomain, Task } from '../domain/types'
-import { hours, shortDate, today } from '../format'
+import { doneThisWeek, loadSliceWeek, nextSliceWeek, saveSliceWeek, sliceChanges, type DoneGroup, type SliceChange } from '../domain/doneThisWeek'
+import { localDay } from '../domain/doneToday'
+import { hours, shortDate, today, weekday } from '../format'
 import { useJournalDays } from '../journal/days'
 import { withRestCheckIn, type ProductState } from '../productState'
 import { reviewKinds, type ReviewKind } from '../review/period'
@@ -130,6 +132,20 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   const openName = open && sliceName(open)
   const inside = open ?? split
 
+  // What was ticked off this week by group, and how each slice has moved since the week began (issue #87).
+  const done = doneThisWeek(tasks ?? [], product.activities, product.projects, product.projectSteps, currentDay, domain)
+  const [doneOpen, setDoneOpen] = useState<string>()
+  const doneGroup = done.find((group) => group.label === doneOpen)
+  const fills = Object.fromEntries(ring.flatMap((arc) => arc.fill === undefined ? [] : [[arc.domain, Math.round(arc.fill * 100)]])) as Record<string, number>
+  const [sliceWeek, setSliceWeek] = useState(loadSliceWeek)
+  const week = domain === 'personal' ? nextSliceWeek(sliceWeek, currentDay, fills) : undefined
+  useEffect(() => {
+    if (!week || week === sliceWeek) return
+    saveSliceWeek(week)
+    setSliceWeek(week)
+  }, [week, sliceWeek])
+  const changes = week ? sliceChanges(week, fills, ring.map((arc) => arc.domain)) : []
+
   return <>
     <header className={`view-head${domain === 'personal' ? ' wheel-head' : ''}${inside ? ' is-open' : ''}${split ? ' is-split' : ''}`} style={inside ? { '--hue': wheelHue[inside.domain] } as React.CSSProperties : undefined}>
       {inside
@@ -166,7 +182,13 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
       {receipt
         ? <><Bar fraction={receipt.plannedMin ? receipt.clearedMin / receipt.plannedMin : 0} marker={weekElapsed()} /><p className="fit">{hours(receipt.clearedMin)} of {hours(receipt.plannedMin)} cleared</p></>
         : <Empty>no weekly target · <button className="link" type="button" onClick={onGoals}>set one</button></Empty>}
+      <WeekDone groups={done} onOpen={setDoneOpen} />
+      {changes.length > 0 && <ul className="slice-facts week-slices">
+        <li className="week-head"><span>since monday</span></li>
+        {changes.map((change) => <li key={change.slice}><span>{change.slice}</span><small>{changeLine(change)}</small></li>)}
+      </ul>}
     </Card>}
+    {doneGroup && <DoneSheet group={doneGroup} onClose={() => setDoneOpen(undefined)} />}
 
     {!inside && <Card title="goals">
       {goals.length
@@ -184,6 +206,31 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
     {log === 'rest' && <RestSheet onClose={() => setLog(undefined)} onProduct={onProduct} />}
     {log === 'notes' && findsModel && journalVault?.readNote && <NoteFindsSheet product={product} tasks={tasks ?? []} onItems={(items) => onStoreItems?.(items)} today={currentDay} vault={{ listNotes: () => journalVault.listNotes(), readNote: (path) => journalVault.readNote!(path) }} model={findsModel} onProduct={onProduct} onClose={() => setLog(undefined)} />}
   </>
+}
+
+/** A slice's percent when the week began and now, and the change when there is one. */
+export function changeLine({ from, to }: SliceChange): string {
+  const moved = to - from
+  return `${from}% → ${to}%${moved ? ` · ${moved > 0 ? '+' : '−'}${Math.abs(moved)}` : ''}`
+}
+
+function WeekDone({ groups, onOpen }: { groups: DoneGroup[]; onOpen: (label: string) => void }) {
+  const total = groups.reduce((sum, group) => sum + group.items.length, 0)
+  return <ul className="slice-facts week-done">
+    <li className="week-head"><span>done</span><small>{total}</small></li>
+    {groups.map((group) => <li key={group.label}><button className="slice-fact-button" type="button" onClick={() => onOpen(group.label)}><span>{group.label}</span><small>{group.items.length}</small></button></li>)}
+  </ul>
+}
+
+/** Everything in one group ticked off this week, newest first, with the day each was done. */
+export function DoneSheet({ group, onClose }: { group: DoneGroup; onClose: () => void }) {
+  return <Sheet title={group.label} onClose={onClose}>
+    <ul className="rows">{group.items.map((item) => <li className="row" key={item.id}>
+      <div className="row-main"><span className="row-title">{item.title}</span></div>
+      <span className="row-meta">{weekday(item.at.length > 10 ? localDay(item.at) : item.at)}</span>
+    </li>)}</ul>
+    <div className="actions"><button className="plain" type="button" onClick={onClose}>close</button></div>
+  </Sheet>
 }
 
 function stateLabel(state: RingArc['state']): string {

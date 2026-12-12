@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { emptyProductState } from '../productState'
-import { ProgressView } from './ProgressView'
+import { DoneSheet, ProgressView } from './ProgressView'
+import type { Task } from '../domain/types'
 
 const product = { ...emptyProductState, ringCommitments: [{ domain: 'body' as const, commitment28: 8 }], ringEvidence: [{ domain: 'body' as const, on: '2026-11-01', value: 6 }] }
 const render = (domain: 'personal' | 'work') => renderToStaticMarkup(<ProgressView domain={domain} product={product} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />)
@@ -121,6 +122,36 @@ it('shows connection as one slice of the three averaged until it is tapped, then
   expect(connection.match(/<span class="row-title">(romantic|friends|family)<\/span><small>[^<]*<\/small>/g)).toEqual([
     '<span class="row-title">romantic</span><small>0%</small>', '<span class="row-title">friends</span><small></small>', '<span class="row-title">family</span><small>100%</small>',
   ])
+})
+
+it('shows on this week how many tasks were done since monday, by group, each opening its list', () => {
+  vi.stubGlobal('location', { hash: '#progress' })
+  const task = (id: string, extra: Partial<Task> = {}): Task => ({ id, domain: 'personal', title: id, completed: true, taskId: id, estimateMin: 30, originalEstimateMin: 30, priority: 3, energy: 'shallow', pinned: false, carries: 0, ...extra })
+  const tasks = [task('long run', { projectId: 'run' }), task('stretch', { projectId: 'run' }), task('milk', { storeType: 'grocery' })]
+  const state = {
+    ...product,
+    projects: [{ id: 'run', domain: 'personal' as const, title: 'run', status: 'active' as const, rhythm: 'pace' as const, drive: 'intrinsic' as const, mode: 'personal', servesDomain: 'body' as const }],
+    activities: tasks.map((item) => ({ id: item.id, domain: 'personal' as const, kind: 'task-completed' as const, taskId: item.id, occurredAt: new Date('2026-11-03T15:00:00').toISOString() })),
+  }
+  const html = renderToStaticMarkup(<ProgressView domain="personal" product={state} tasks={tasks} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />)
+  expect(html).toContain('<li class="week-head"><span>done</span><small>3</small></li>')
+  expect(html).toContain('<button class="slice-fact-button" type="button"><span>body</span><small>2</small></button>')
+  expect(html).toContain('<button class="slice-fact-button" type="button"><span>to buy</span><small>1</small></button>')
+  expect(renderToStaticMarkup(<ProgressView domain="work" product={emptyProductState} tasks={[]} currentDay="2026-11-04" heldEvents={{}} onProduct={() => {}} onGoals={() => {}} />)).toContain('<span>done</span><small>0</small>')
+
+  const sheet = renderToStaticMarkup(<DoneSheet group={{ label: 'body', items: [{ id: 'a', title: 'long run', at: new Date('2026-11-03T15:00:00').toISOString() }, { id: 'b', title: 'vitamins', at: '2026-11-02' }] }} onClose={() => {}} />)
+  expect(sheet).toContain('aria-label="body"')
+  expect(sheet).toContain('<span class="row-title">long run</span>')
+  expect(sheet).toContain('<span class="row-title">vitamins</span>')
+})
+
+it('shows how each slice has moved since the week began', () => {
+  vi.stubGlobal('location', { hash: '#progress' })
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ weekStart: '2026-11-02', start: { body: 50 }, last: { body: 50 } }), setItem: () => {} })
+  const html = render('personal')
+  expect(html).toContain('<span>since monday</span>')
+  expect(html).toContain('<span>body</span><small>50% → 75% · +25</small>')
+  expect(render('work')).not.toContain('since monday')
 })
 
 it('opens connection a slice at a time, each with its own things, and never as a whole', () => {
