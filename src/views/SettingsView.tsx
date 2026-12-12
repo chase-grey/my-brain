@@ -51,10 +51,25 @@ export function SettingsView({ domain, accountName, connectionStatus, settings, 
   // A model belongs to its provider, so a new pick starts on that provider's default.
   const pickProvider = (event: React.ChangeEvent<HTMLSelectElement>) => onSettings((current) => ({ ...current, aiProvider: providerOf(event.target.value).id, aiModel: '' }))
 
+  // Cards run from what changes most often to what is set once (issue #48): color and updates first, keys last.
   return <>
     <header className="view-head"><h1>settings</h1></header>
 
-    {domain === 'personal' && <Card title="microsoft account">
+    <Card title="color" icon="palette">
+      <AccentPicker />
+    </Card>
+
+    <Card title="app" icon="refresh">
+      <div className="actions row-actions">
+        <button className={update.ready ? 'primary' : 'secondary'} disabled={update.checking} type="button" onClick={() => void checkForUpdate()}>{update.checking ? 'checking…' : update.ready ? (update.byHand ? 'update ready · install' : 'update ready · restart') : 'check for updates'}</button>
+        {canInstall && <button className="primary" type="button" onClick={onInstall}>install on this device</button>}
+        {domain === 'personal' && <button className="secondary" type="button" onClick={() => saveGuide(restart(loadGuide()))}>show me around</button>}
+        <DeviceLog />
+      </div>
+      <p className="build-note">build {APP_COMMIT} · {new Date(APP_BUILD_TIME).toLocaleString()}</p>
+    </Card>
+
+    {domain === 'personal' && <Card title="microsoft account" icon="cloud">
       {connectionStatus === 'connected'
         ? <><p className="note">{accountName}</p><div className="actions row-actions"><button className="primary" disabled={syncing} type="button" onClick={onSync}>{syncing ? 'syncing' : 'sync now'}</button><button className="plain" disabled={syncing} type="button" onClick={() => void onDisconnect()}>disconnect</button></div>{syncedAt && <p className="note">{syncedLabel(syncedAt)}</p>}</>
         : <div className="actions"><button className="primary" disabled={syncing || connectionStatus === 'unconfigured'} type="button" onClick={() => void onConnect()}>{syncing ? 'connecting' : connectionStatus === 'unconfigured' ? 'no microsoft app id' : 'connect microsoft'}</button></div>}
@@ -63,18 +78,32 @@ export function SettingsView({ domain, accountName, connectionStatus, settings, 
       {(account.owner || settings.mailAppUrl) && <Field label="mail app"><input autoComplete="off" inputMode="url" value={settings.mailAppUrl} onChange={set('mailAppUrl')} placeholder="https://" /></Field>}
     </Card>}
 
-    {domain === 'personal' && <Card title="workout tracker">
-      <TrackerLink settings={settings} onSettings={onSettings} />
-    </Card>}
-
-    {domain === 'work' && <Card title="work tasks">
+    {domain === 'work' && <Card title="work tasks" icon="tasks">
       <p className="note">{connectionStatus === 'connected' ? accountName : 'work bridge not reachable'}</p>
       <div className="actions"><button className="primary" disabled={syncing} type="button" onClick={onSync}>{syncing ? 'syncing' : 'sync now'}</button></div>
       {syncedAt && <p className="note">{syncedLabel(syncedAt)}</p>}
       {syncError && <p className="note is-error" role="alert">{syncError}</p>}
     </Card>}
 
-    <Card title="chat">
+    {domain === 'personal' && <WifiCard settings={settings} onSettings={onSettings} />}
+
+    {domain === 'personal' && (account.owner || settings.issueToken) && <IssuesCard settings={settings} onSettings={onSettings} />}
+
+    {domain === 'personal' && <Card title="notes" icon="journal">
+      <NotesExport settings={settings} />
+    </Card>}
+
+    {domain === 'personal' && <ShareCard account={account} settings={settings} />}
+
+    {domain === 'personal' && <Card title="workout tracker" icon="dumbbell">
+      <TrackerLink settings={settings} onSettings={onSettings} />
+    </Card>}
+
+    {!account.owner && <Card title="work space" icon="briefcase">
+      <Segmented label="work space" value={account.workSpace ? 'on' : 'off'} onChange={(value) => onAccount({ ...account, workSpace: value === 'on' })} options={[{ value: 'off', label: 'off' }, { value: 'on', label: 'on' }]} />
+    </Card>}
+
+    <Card title="chat" icon="key">
       {domain === 'personal' ? <div className="stack">
         <Segmented<AiMode> label="ai" value={settings.aiMode} onChange={(aiMode) => onSettings((current) => ({ ...current, aiMode }))} options={[{ value: 'key', label: 'api key' }, { value: 'paste', label: 'copy & paste' }, { value: 'off', label: 'off' }]} />
         {settings.aiMode === 'key' && <>
@@ -99,34 +128,6 @@ export function SettingsView({ domain, accountName, connectionStatus, settings, 
         <p className="note">claude code on this pc, through the work bridge</p>
         <div className="links"><a href={usageLinks.claudeCode} target="_blank" rel="noreferrer">claude code usage</a></div>
       </>}
-    </Card>
-
-    {domain === 'personal' && <WifiCard settings={settings} onSettings={onSettings} />}
-
-    {domain === 'personal' && <Card title="notes">
-      <NotesExport settings={settings} />
-    </Card>}
-
-    {domain === 'personal' && (account.owner || settings.issueToken) && <IssuesCard settings={settings} onSettings={onSettings} />}
-
-    {domain === 'personal' && <ShareCard account={account} settings={settings} />}
-
-    {!account.owner && <Card title="work space">
-      <Segmented label="work space" value={account.workSpace ? 'on' : 'off'} onChange={(value) => onAccount({ ...account, workSpace: value === 'on' })} options={[{ value: 'off', label: 'off' }, { value: 'on', label: 'on' }]} />
-    </Card>}
-
-    <Card title="color">
-      <AccentPicker />
-    </Card>
-
-    <Card title="app">
-      <p className="note">build {APP_COMMIT} · {new Date(APP_BUILD_TIME).toLocaleString()}</p>
-      <div className="actions row-actions">
-        <button className={update.ready ? 'primary' : 'secondary'} disabled={update.checking} type="button" onClick={() => void checkForUpdate()}>{update.checking ? 'checking…' : update.ready ? (update.byHand ? 'update ready · install' : 'update ready · restart') : 'check for updates'}</button>
-        {canInstall && <button className="primary" type="button" onClick={onInstall}>install on this device</button>}
-        {domain === 'personal' && <button className="secondary" type="button" onClick={() => saveGuide(restart(loadGuide()))}>show me around</button>}
-        <DeviceLog />
-      </div>
     </Card>
   </>
 }

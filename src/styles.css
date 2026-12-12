@@ -78,6 +78,11 @@ h2 { font-size: 1rem; font-weight: 600; }
 .card { padding: 0.85rem 1rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.25rem; margin-bottom: 0.35rem; }
 .card-head h2 { flex: 1; }
+.card-icon { display: inline-grid; place-items: center; flex: none; width: 2rem; height: 2rem; margin-right: -0.25rem; border-radius: 9px; background: var(--surface-2); color: var(--muted); }
+.view-settings .card { padding-bottom: 0.75rem; }
+.view-settings .card-head { margin-bottom: 0.6rem; }
+.view-settings .card > .note + .actions, .view-settings .card > .actions + .note { padding-top: 0.15rem; }
+.build-note { color: var(--muted); font-size: 0.8rem; }
 .count { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .rows { display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; border-top: 1px solid var(--border); }

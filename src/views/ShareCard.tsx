@@ -45,7 +45,7 @@ export function ShareCard({ account, settings }: { account: DeviceAccount; setti
     navigator.share(audience === 'me' ? { title: 'my brain', url: link } : { title: 'my brain', text: 'try my brain', url: link }).catch(() => {})
   }
 
-  return <Card title="share">
+  return <Card title="share" icon="share">
     <Segmented label="share with" value={audience} onChange={setAudience} options={[{ value: 'me', label: 'my other devices' }, { value: 'new', label: 'someone new' }]} />
     <div className="share-qr">
       <div className="qr" role="img" aria-label={audience === 'me' ? 'setup qr code' : 'app qr code'} dangerouslySetInnerHTML={{ __html: svg?.for === link ? svg.svg : '' }} />

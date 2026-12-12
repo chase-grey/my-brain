@@ -24,6 +24,32 @@ it('leaves the key links out when chat does not run on an anthropic key', () => 
   expect(render('personal', { aiMode: 'off' })).not.toContain('platform.claude.com')
 })
 
+const cardTitles = (html: string) => [...html.matchAll(/<h2>([^<]+)<\/h2>/g)].map((match) => match[1])
+
+it('runs from what changes often to what is set once: color and updates first, the ai key last', () => {
+  const personal = cardTitles(render('personal'))
+  expect(personal.slice(0, 2)).toEqual(['color', 'app'])
+  expect(personal.at(-1)).toBe('chat')
+  expect(personal.indexOf('microsoft account')).toBeLessThan(personal.indexOf('workout tracker'))
+  const work = cardTitles(render('work'))
+  expect(work).toEqual(['color', 'app', 'work tasks', 'chat'])
+})
+
+it('puts check for updates above the api key', () => {
+  const html = render('personal', { aiMode: 'key' })
+  expect(html.indexOf('check for updates')).toBeGreaterThan(-1)
+  expect(html.indexOf('check for updates')).toBeLessThan(html.indexOf('api key'))
+})
+
+it('marks every settings card with an icon beside its title', () => {
+  for (const domain of ['personal', 'work'] as const) {
+    const html = render(domain)
+    const heads = [...html.matchAll(/<header class="card-head">(.*?)<\/header>/g)].map((match) => match[1])
+    expect(heads.length).toBeGreaterThan(0)
+    for (const head of heads) expect(head).toMatch(/^<span class="card-icon"><svg/)
+  }
+})
+
 it('says when each space last synced, beside sync now, and nothing before a first sync', () => {
   const at = new Date('2026-11-24T09:05:00').getTime()
   expect(render('personal', {}, at)).toMatch(/sync now.*synced nov 24, 9:05/)
