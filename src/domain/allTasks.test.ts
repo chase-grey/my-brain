@@ -40,6 +40,27 @@ describe('all tasks', () => {
     expect(groupOf(task('fresh', { metadataComplete: false, dueDate: '2026-11-20' }), today, 'personal')).toBe('sort')
   })
 
+  it('hides no scheduled task: a due date, a day placed on, hidden until later or a reminder, each is there', () => {
+    const tasks = [
+      task('late', { dueDate: '2026-11-20', planDate: '2026-11-18' }), task('placed today', { planDate: today }),
+      task('placed earlier', { planDate: '2026-11-10' }), task('placed friday', { planDate: '2026-11-27' }),
+      task('placed next month', { planDate: '2026-12-15' }), task('due beats placed', { dueDate: '2026-12-01', planDate: '2026-11-26' }),
+      task('hidden', { dueDate: '2026-11-28', hiddenUntil: '2026-11-27' }), task('reminded', { remindAt: `${today}T09:00` }),
+    ]
+    const shown = taskGroups(tasks, today, 'personal').flatMap((group) => group.tasks.map((item) => item.id))
+    expect([...shown].sort()).toEqual(tasks.map((item) => item.id).sort())
+    expect(shape(tasks)).toEqual([
+      ['overdue', ['late']], ['today', ['reminded']], ['this week', ['placed friday', 'hidden']],
+      ['later', ['due beats placed', 'placed next month']], ['no date', ['placed earlier', 'placed today']],
+    ])
+  })
+
+  it('says the day a task was placed on, the way it says a due date', () => {
+    expect(taskLine(task('a', { planDate: '2026-11-27' }), 'week', today, [])).toBe('fri')
+    expect(taskLine(task('a', { planDate: '2026-12-20' }), 'later', today, [])).toBe('sun, dec 20')
+    expect(taskLine(task('a', { planDate: today }), 'undated', today, [])).toBeUndefined()
+  })
+
   it('keeps the two spaces apart', () => {
     const tasks = [task('review', { domain: 'work' }), task('bins')]
     expect(shape(tasks, '', 'work')).toEqual([['no date', ['review']]])
