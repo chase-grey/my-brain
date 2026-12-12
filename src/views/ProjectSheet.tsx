@@ -14,6 +14,8 @@ import { BlockList, BlockTimeSheet } from './BlockTimeSheet'
 import { TimeInput } from './TimeInput'
 import { QuickAdd } from './QuickAdd'
 import { quickDefaults } from '../domain/quickAdd'
+import { suggestSplit } from '../domain/projectPlan'
+import { ProjectGoals, SubProjects, progressLabel } from './ProjectPlan'
 
 type SetProduct = React.Dispatch<React.SetStateAction<ProductState>>
 
@@ -44,7 +46,7 @@ function StepEditor({ step, first, last, onProduct, onClose }: { step: ProjectSt
  * A standing project says whether it is open or done, and one that is done is reopened with one tap, or by
  * adding a step or a task to it (issue #89).
  */
-export function ProjectSheet({ project, product, tasks = [], today, planning = false, canBlock, onProduct, onTask, onOpenTask, onAddTask, onBlock, onUnblock, onDone, onReopen, onClose }: {
+export function ProjectSheet({ project, product, tasks = [], today, planning = false, canBlock, onProduct, onTask, onOpenTask, onAddTask, onBlock, onUnblock, onDone, onReopen, onProject, onClose }: {
   project: Project
   product: ProductState
   /** Every task of the space; the ones on this project are listed under its steps, with their times. */
@@ -65,6 +67,8 @@ export function ProjectSheet({ project, product, tasks = [], today, planning = f
   onDone: () => void
   /** Opens a standing project that was done again. */
   onReopen?: () => void
+  /** Opens another project: a sub-project, or the one this was split off from (issue #88). */
+  onProject?: (id: string) => void
   onClose: () => void
 }) {
   const resting = isRestingProject(project)
@@ -88,6 +92,8 @@ export function ProjectSheet({ project, product, tasks = [], today, planning = f
   const own = projectTasks(tasks, project.id, today, project.domain)
   const left = projectLeftMin(product, tasks, project.id, today, project.domain)
   const blocks = blocksFor(product.timeBlocks, { projectId: project.id })
+  const progress = progressLabel(project, product)
+  const parent = project.parentId ? product.projects.find((item) => item.id === project.parentId) : undefined
 
   function add(event: React.FormEvent): void {
     event.preventDefault()
@@ -125,7 +131,10 @@ export function ProjectSheet({ project, product, tasks = [], today, planning = f
           onToggle={() => onTask?.(task.id)} />)}</ul>
       </section>}
       {onAddTask && <QuickAdd domain={project.domain} currentDay={today} projects={[project]} defaults={quickDefaults({ from: 'project', day: today, projectId: project.id })} onAdd={(task) => { reopenFor(); onAddTask(task) }} />}
-      {(left > 0 || done > 0) && <p className="fit">{[left > 0 && `${duration(left)} left`, done > 0 && `${done} done`].filter(Boolean).join(' · ')}</p>}
+      {(left > 0 || done > 0 || progress) && <p className="fit">{[left > 0 && `${duration(left)} left`, done > 0 && `${done} done`, progress].filter(Boolean).join(' · ')}</p>}
+      {parent && <p className="fit">in {onProject ? <button className="link" type="button" onClick={() => onProject(parent.id)}>{parent.title}</button> : parent.title}</p>}
+      <SubProjects project={project} product={product} suggest={suggestSplit(open)} onProduct={onProduct} onOpen={onProject} />
+      <ProjectGoals project={project} product={product} today={today} onProduct={onProduct} />
 
       {open.length > 0 && <section className="project-today" aria-label="today">
         <label className="field"><span>time today</span><TimeInput label="time today" autoFocus={planning} minutes={length} onMinutes={(value) => { setLength(value); setPicked(undefined) }} optional /></label>

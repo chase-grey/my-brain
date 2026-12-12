@@ -21,6 +21,7 @@ import type { SliceRating } from './domain/sliceRating'
 import type { LifeDomain } from './domain/types'
 import { defaultPersonalHabits, retiredHabitIds } from './domain/habits'
 import { settleSteps, type ProjectStep } from './domain/projectSteps'
+import type { ProjectGoal } from './domain/projectPlan'
 import { settleBlocks, type TimeBlock } from './domain/timeBlock'
 
 export type ProductState = AreaFields & {
@@ -30,6 +31,8 @@ export type ProductState = AreaFields & {
   projects: Project[]
   /** The pieces of each project still to do, in order. On today only when pulled there. */
   projectSteps: ProjectStep[]
+  /** What each project is for, ticked when reached; with its steps and sub-projects it fills the projects slice. */
+  projectGoals?: ProjectGoal[]
   /** Time blocked in this space's calendar for a task or a project, until it is over. */
   timeBlocks: TimeBlock[]
   activities: Activity[]
@@ -129,6 +132,7 @@ export function scopeProductState(state: ProductState, domain: Domain): ProductS
   }
   scoped.habitEntries = state.habitEntries.filter((entry) => scoped.habits.some((habit) => habit.id === entry.habitId))
   scoped.projectSteps = state.projectSteps.filter((step) => scoped.projects.some((project) => project.id === step.projectId))
+  if (state.projectGoals) scoped.projectGoals = state.projectGoals.filter((goal) => scoped.projects.some((project) => project.id === goal.projectId))
   if (domain === 'work') {
     scoped.ringEvidence = []
     scoped.ringCommitments = []

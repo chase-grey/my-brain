@@ -1750,7 +1750,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     </div>
 
     {docked && <aside className="dock">{chat}</aside>}
-    {projectOpen && shownProject && <ProjectSheet key={shownProject.id} project={shownProject} product={product} tasks={tasks} today={currentDay} planning={projectOpen.planning} canBlock={canBlock} onProduct={setProduct} onTask={toggleComplete} onOpenTask={editTask} onAddTask={insertTask} onBlock={blockTime} onUnblock={(id) => holdAction(() => unblockTime(id))} onDone={() => finishProject(shownProject.id)} onReopen={() => reopenProject(shownProject.id)} onClose={() => setProjectOpen(undefined)} />}
+    {projectOpen && shownProject && <ProjectSheet key={shownProject.id} project={shownProject} product={product} tasks={tasks} today={currentDay} planning={projectOpen.planning} canBlock={canBlock} onProduct={setProduct} onTask={toggleComplete} onOpenTask={editTask} onAddTask={insertTask} onBlock={blockTime} onUnblock={(id) => holdAction(() => unblockTime(id))} onDone={() => finishProject(shownProject.id)} onReopen={() => reopenProject(shownProject.id)} onProject={openProject} onClose={() => setProjectOpen(undefined)} />}
     {projectOpen && !shownProject && projectOpen.planning && planProjects.length > 0 && <ProjectPicker projects={planProjects} product={product} onPick={(id) => setProjectOpen({ id, planning: true })} onClose={() => setProjectOpen(undefined)} />}
     {retriaging && toRetriage.length > 0 && shownView === 'today' && <RetriageSheet key={activeDomain} tasks={toRetriage} currentDay={currentDay} onUpdate={updateTasks}
       onChat={(attachment) => { setChatAttachment(attachment); setRetriaging(false); if (!docked) setView('chat') }} onClose={() => setRetriaging(false)} />}

@@ -17,6 +17,7 @@ import { Card, Field, Menu, Segmented, Sheet, Toggle } from '../ui'
 import { wheelHue } from './LifeWheel'
 import { Bar } from './ProgressView'
 import { RatingSlider } from './SliceRating'
+import { ProjectDumpSheet, progressLabel } from './ProjectPlan'
 
 type SetProduct = React.Dispatch<React.SetStateAction<ProductState>>
 
@@ -24,7 +25,7 @@ const partOptions = CONNECTION_PARTS.map((value) => ({ value, label: value }))
 const happyOptions: { value: Happy | ''; label: string }[] = HAPPY.map((value) => ({ value, label: happyLabels[value] }))
 const day = (value: string) => shortDate(value).replace(/^[a-z]+, /, '')
 // Trips that have begun count as logs in mind, and in connection when they were with people (issue #84).
-const contextOf = (product: ProductState, journalDays: string[], today: string): AreaContext => ({ projects: product.projects, activities: product.activities, journalDays, logs: deviceTripLogs(today) })
+const contextOf = (product: ProductState, journalDays: string[], today: string): AreaContext => ({ projects: product.projects, projectSteps: product.projectSteps, projectGoals: product.projectGoals, activities: product.activities, journalDays, logs: deviceTripLogs(today) })
 
 function HappyPick({ thing, today, onProduct }: { thing: AreaThing; today: string; onProduct: SetProduct }) {
   return <Segmented label={`happy with how often · ${thing.title}`} options={happyOptions} value={thing.happy ?? ''} onChange={(value) => { if (value) onProduct((current) => withHappy(current, thing, value, today)) }} />
@@ -229,6 +230,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
   const [challenge, setChallenge] = useState<Challenge | 'new'>()
   const [logging, setLogging] = useState(false)
   const [past, setPast] = useState(false)
+  const [dumping, setDumping] = useState(false)
   const hue = { '--hue': wheelHue[area] } as React.CSSProperties
   const things = reading.things
   const happy = things.filter((item) => item.thing.happy === 'happy').length
@@ -237,7 +239,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
   const titleOf = (id?: string) => things.find((item) => item.thing.id === id)?.thing.title
   const facts = area === 'mind' ? mindFacts(product, today, journalDays) : undefined
   // A standing project that is done is still one of the things above, saying so, not one of the finished.
-  const done = area === 'projects' ? product.projects.filter((project) => project.domain === 'personal' && project.status === 'done' && !project.standing) : []
+  const done = area === 'projects' ? product.projects.filter((project) => project.domain === 'personal' && project.status === 'done' && !project.standing && !project.parentId) : []
 
   function meta(item: AreaThing): string {
     const parts: string[] = []
@@ -251,6 +253,8 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
         if (work.minutes) parts.push(duration(work.minutes))
         const left = projectLeftMin(product, tasks, project.id, today, project.domain)
         if (left) parts.push(`${duration(left)} left`)
+        const progress = progressLabel(project, product)
+        if (progress) parts.push(progress)
       }
     }
     if (item.streak !== undefined) parts.push(`streak ${item.streak}${item.streakOn ? ` · ${day(item.streakOn)}` : ''}`)
@@ -266,7 +270,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
         <HappyPick thing={item} today={today} onProduct={onProduct} />
       </li>)}</ul>}
       <div className="actions">{area === 'projects'
-        ? <button className="secondary" type="button" onClick={onGoals}>add project</button>
+        ? <><button className="secondary" type="button" onClick={() => setDumping(true)}>brain dump</button><button className="secondary" type="button" onClick={onGoals}>add project</button></>
         : <button className="secondary" type="button" onClick={() => setThing('new')}>add</button>}</div>
     </Card>
 
@@ -300,6 +304,7 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
       <ul className="slice-facts">{done.map((project) => <li key={project.id}><span>{project.title}</span></li>)}</ul>
     </Card>}
 
+    {dumping && <ProjectDumpSheet product={product} today={today} onProduct={onProduct} onClose={() => setDumping(false)} />}
     {thing && <ThingSheet area={area} part={part} thing={thing === 'new' ? undefined : thing} off={product.ringOff} today={today} context={context} onClose={() => setThing(undefined)} onProduct={onProduct} />}
     {challenge && <ChallengeSheet area={area} part={part} challenge={challenge === 'new' ? undefined : challenge} product={product} today={today} context={context} onClose={() => setChallenge(undefined)} onProduct={onProduct} />}
     {logging && (area === 'connection'
