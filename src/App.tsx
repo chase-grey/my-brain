@@ -17,7 +17,7 @@ import { besideThisApp, openingSpace } from './site'
 import { splitRail, useRailSlots } from './rail'
 import { buildNowPlan, isDoneToday, thisWeekCommitments, todayCommitments } from './domain/personalNow'
 import { doneToday } from './domain/doneToday'
-import { currentStore, duplicateItems, visibleStoreItems, withOrderState, withStoreOrder, type OrderState } from './domain/shopping'
+import { currentStore, duplicateItems, visibleStoreItems, withOrderState, withStoreOrder, withStoreToggled, type OrderState } from './domain/shopping'
 import { projectTasks } from './domain/taskProjection'
 import { buildWeekReceipt } from './domain/receipt'
 import { careRoutines, mergeRoutines, routineEntries, routineHere, routineRecords, withTick, type Gone } from './domain/routine'
@@ -1555,6 +1555,17 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     if (previous.completed !== wanted.completed) toggleComplete(id)
   }
 
+  /** Puts a store item on another store's list or takes it off (issue #74). Kept in the account's record like ordered, so every device sees it. */
+  function toggleItemStore(id: string, store: StoreType) {
+    const previous = tasksRef.current.find((task) => task.id === id)
+    if (!previous) return
+    const updated = withStoreToggled(previous, store)
+    if (updated === previous) return
+    const next = tasksRef.current.map((task) => task.id === id ? updated : task)
+    commitTasks(next)
+    void persistPersonalMetadata(next)
+  }
+
   function toggleComplete(id: string) {
     const stepId = stepIdOf(id)
     if (stepId) return toggleStep(stepId)
@@ -1700,7 +1711,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
         {shownView === 'progress' && <ProgressView domain={activeDomain} product={product} tasks={tasks} journalVault={activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : undefined} currentDay={currentDay} heldEvents={heldEvents} onOpenNote={(path) => { setNoteStart({ path }); setView('notes') }} onNewEntry={(slice) => { setNoteStart({ journal: slice }); setView('notes') }} onProduct={setProduct} onGoals={() => setView('goals')} onReview={reviews.open} readMoney={activeDomain === 'personal' ? moneyReader(settings) : undefined} findsModel={activeDomain === 'personal' && settings.aiMode !== 'off' ? () => guessModel('personal', settings) : undefined} onStoreItems={insertStoreItems} onProject={openProject} />}
         {shownView === 'chat' && chat}
         {shownView === 'goals' && <GoalsView domain={activeDomain} product={product} tasks={tasks} currentDay={currentDay} heldEvents={heldEvents} canHold={activeDomain === 'personal' && connectionStatus === 'connected'} holdError={syncError} onProduct={setProduct} onEditGoal={(id, changes) => { updateGoal(id, changes) }} onHold={(id) => holdAction(() => holdGoal(id))} onRelease={(id) => holdAction(() => releaseGoal(id))} onProject={openProject} onProjectDone={finishProject} />}
-        {shownView === 'stores' && <StoresView activeStore={activeStore} tasks={tasks} order={settings.storeOrder} onStore={setActiveStore} onToggle={toggleComplete} onOrderState={setOrderState} onAdd={addTask} onDelete={(id) => { removeTask(id) }}
+        {shownView === 'stores' && <StoresView activeStore={activeStore} tasks={tasks} order={settings.storeOrder} onStore={setActiveStore} onToggle={toggleComplete} onOrderState={setOrderState} onStoreToggle={toggleItemStore} onAdd={addTask} onDelete={(id) => { removeTask(id) }}
           onOrder={(store, names) => changeSettings((current) => ({ ...current, storeOrder: withStoreOrder(current.storeOrder, store, names) }))} />}
         {(shownView === 'notes' || shownView === 'journal') && <Suspense fallback={<header className="view-head"><h1>{shownView}</h1></header>}><NotesView key={activeDomain} domain={activeDomain} settings={settings} vault={activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : workJournal} projects={activeDomain === 'work' ? activeProjects : undefined} onSettings={() => setView('settings')} onChat={(attachment) => { setChatAttachment(attachment); setView('chat') }} start={noteStart} onStarted={noteStarted} /></Suspense>}
         {shownView === 'trips' && <TripsView vault={tripVault} currentDay={currentDay} onSettings={() => setView('settings')} />}

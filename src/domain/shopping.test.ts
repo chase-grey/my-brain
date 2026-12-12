@@ -3,7 +3,7 @@ import { task } from './fixtures'
 import { syncedFields } from '../settingsSync'
 import {
   currentStore, duplicateItems, itemName, itemOnList, itemStores, movedOrder, nextOrderState, orderState, sameItem, searchItems, shopsFromHome, storeItem, storeOptions, storeOrders,
-  tracksOrders, visibleStoreItems, withOrderState, withStoreOrder,
+  tracksOrders, visibleStoreItems, withOrderState, withStoreOrder, withStoreToggled,
 } from './shopping'
 import { taskMetadata } from '../data/personalTaskSync'
 
@@ -149,6 +149,24 @@ describe('shopping lists', () => {
     expect(milk.stores).toBeUndefined()
     expect(itemStores(milk)).toEqual(['grocery'])
     expect(itemStores(task({ id: 'x' }))).toEqual([])
+  })
+
+  it('puts an item on another store\'s list and takes it off again, as one item (issue #74)', () => {
+    const milk = storeItem('milk', 'grocery', 'm')
+    const both = withStoreToggled(milk, 'online')
+    expect(itemStores(both)).toEqual(['grocery', 'online'])
+    expect(visibleStoreItems([both], 'online')).toEqual([both])
+    expect(visibleStoreItems([both], 'grocery')).toEqual([both])
+    // Taken off its first store, the next one becomes its store.
+    const online = withStoreToggled(both, 'grocery')
+    expect(online.storeType).toBe('online')
+    expect(online.stores).toBeUndefined()
+    expect(visibleStoreItems([online], 'grocery')).toEqual([])
+    // The last list it is on stays.
+    expect(withStoreToggled(online, 'online')).toBe(online)
+    // It rides in the account record, so every device sees the change.
+    const [meta] = taskMetadata([withStoreToggled(online, 'hardware')])
+    expect(meta).toMatchObject({ storeType: 'online', stores: ['online', 'hardware'] })
   })
 
   it('keeps checked grocery staples visible so they can be unchecked later', () => {

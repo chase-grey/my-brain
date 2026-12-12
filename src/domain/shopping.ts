@@ -31,6 +31,17 @@ export function itemStores(task: Pick<Task, 'storeType' | 'stores'>): StoreType[
   return [task.storeType, ...(task.stores ?? []).filter((store) => store !== task.storeType)]
 }
 
+/**
+ * The item put on that store's list, or taken off it (issue #74). It stays one item: the first store left is its
+ * `storeType`. The last list it is on is not taken away here, so it never drops off every list by a tap; remove does that.
+ */
+export function withStoreToggled<T extends Pick<Task, 'storeType' | 'stores'>>(task: T, store: StoreType): T {
+  const current = itemStores(task)
+  const next = current.includes(store) ? current.filter((value) => value !== store) : [...current, store]
+  if (!next.length) return task
+  return { ...task, storeType: next[0], stores: next.length > 1 ? next : undefined }
+}
+
 /** The stores an item is tagged with, as a row says them. */
 export function storesLine(item: Pick<Task, 'storeType' | 'stores'>, except?: StoreType): string {
   return itemStores(item).filter((value) => value !== except).map((value) => storeLabel(value).toLowerCase()).join(' · ')
