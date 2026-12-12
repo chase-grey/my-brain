@@ -217,6 +217,43 @@ export function movedOrder(order: string[], shown: Task[], id: string, by: -1 | 
   return rest
 }
 
+/**
+ * The store's order with one item carried to a place among the items like it on the list (still to buy, or bought), as a
+ * drag leaves it (issue #72). `to` is its place in that group, counted as the list is drawn now. Names he had placed that
+ * are not on the list keep where they were, and every item on the list is placed, so nothing re-sorts it afterwards.
+ */
+export function draggedOrder(order: string[], shown: Task[], id: string, to: number): string[] {
+  const item = shown.find((entry) => entry.id === id)
+  if (!item) return order
+  const group = shown.filter((entry) => entry.completed === item.completed)
+  const from = group.indexOf(item)
+  const target = Math.max(0, Math.min(group.length - 1, Math.round(to)))
+  if (target === from) return order
+  const name = itemName(item.title)
+  const otherName = itemName(group[target].title)
+  if (name === otherName) return order
+  const names = [...order]
+  for (const entry of shown) {
+    const entryName = itemName(entry.title)
+    if (!names.includes(entryName)) names.push(entryName)
+  }
+  const rest = names.filter((entry) => entry !== name)
+  rest.splice(rest.indexOf(otherName) + (target > from ? 1 : 0), 0, name)
+  return rest
+}
+
+/**
+ * The store's order turned over once (issue #72): the top of what is still to buy goes to the bottom of it and so on, and
+ * the same for what was bought. `items` is the whole list as drawn. Names not on the list keep their places after it.
+ */
+export function flippedOrder(order: string[], items: Task[]): string[] {
+  const names = (list: Task[]) => [...new Set(list.map((entry) => itemName(entry.title)).filter(Boolean))]
+  const open = names(items.filter((entry) => !entry.completed)).reverse()
+  const bought = names(items.filter((entry) => entry.completed)).filter((name) => !open.includes(name)).reverse()
+  const onList = new Set([...open, ...bought])
+  return [...open, ...bought, ...order.filter((name) => !onList.has(name))]
+}
+
 /** The store's order with a newly added item put first, so it is at the top of what is still to buy (issue #73). */
 export function addedFirst(order: string[], title: string): string[] {
   const name = itemName(title)

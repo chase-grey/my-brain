@@ -26,6 +26,8 @@ const paths = {
   waveform: 'M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4',
   history: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
   close: 'M6 6l12 12M18 6L6 18',
+  // Six dots to hold a row by and carry it (issue #72).
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
   star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z',

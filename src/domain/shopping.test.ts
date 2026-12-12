@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { task } from './fixtures'
 import { syncedFields } from '../settingsSync'
 import {
-  currentStore, duplicateItems, itemName, itemOnList, itemStores, movedOrder, nextOrderState, orderState, sameItem, searchItems, shopsFromHome, storeItem, storeOptions, storeOrders,
+  addedFirst, currentStore, draggedOrder, duplicateItems, flippedOrder, itemName, itemOnList, itemStores, movedOrder, nextOrderState, orderState, sameItem, searchItems, shopsFromHome, storeItem, storeOptions, storeOrders,
   tracksOrders, visibleStoreItems, withOrderState, withStoreOrder, withStoreToggled,
 } from './shopping'
 import { taskMetadata } from '../data/personalTaskSync'
@@ -108,6 +108,35 @@ describe('a store\'s list in the order of the store (issue #33)', () => {
     expect(movedOrder(twice, visibleStoreItems(list, 'grocery', twice), 'eggs', -1)).toBe(twice)
     // An item that comes back after being taken off returns to its place.
     expect(visibleStoreItems([...list, item('Flour')], 'grocery', once).map((entry) => entry.id)[0]).toBe('Flour')
+  })
+
+  it('carries an item to any place among the ones like it, as a drag leaves it (issue #72)', () => {
+    const order = ['flour']
+    const shown = visibleStoreItems(list, 'grocery', order)
+    // milk, apples, eggs: eggs dragged to the top, then milk dragged to the bottom.
+    const top = draggedOrder(order, shown, 'eggs', 0)
+    expect(visibleStoreItems(list, 'grocery', top).map((entry) => entry.id)).toEqual(['eggs', 'milk', 'apples', 'bread', 'carrots'])
+    expect(top).toContain('flour')
+    const bottom = draggedOrder(top, visibleStoreItems(list, 'grocery', top), 'milk', 2)
+    expect(visibleStoreItems(list, 'grocery', bottom).map((entry) => entry.id)).toEqual(['eggs', 'apples', 'milk', 'bread', 'carrots'])
+    // A place past either end stops there, and dropping it where it was changes nothing.
+    expect(draggedOrder(bottom, visibleStoreItems(list, 'grocery', bottom), 'milk', 9)).toBe(bottom)
+    expect(draggedOrder(bottom, visibleStoreItems(list, 'grocery', bottom), 'nothing', 0)).toBe(bottom)
+  })
+
+  it('flips the list once, top to bottom, and it stays as flipped (issue #72)', () => {
+    const order = ['egg', 'apple', 'milk', 'flour', 'bread', 'carrot']
+    const flipped = flippedOrder(order, visibleStoreItems(list, 'grocery', order))
+    expect(visibleStoreItems(list, 'grocery', flipped).map((entry) => entry.id)).toEqual(['milk', 'apples', 'eggs', 'carrots', 'bread'])
+    expect(flipped).toContain('flour')
+    // Flipped twice it is as it was.
+    const back = flippedOrder(flipped, visibleStoreItems(list, 'grocery', flipped))
+    expect(visibleStoreItems(list, 'grocery', back).map((entry) => entry.id)).toEqual(['eggs', 'apples', 'milk', 'bread', 'carrots'])
+    // Nothing re-sorts it afterwards: a tick and its untick put the item back in the flipped place, and a new item still goes on top.
+    const ticked = list.map((entry) => entry.id === 'apples' ? { ...entry, completed: true } : entry)
+    expect(visibleStoreItems(ticked, 'grocery', flipped).map((entry) => entry.id)).toEqual(['milk', 'eggs', 'apples', 'carrots', 'bread'])
+    expect(visibleStoreItems(list, 'grocery', flipped).map((entry) => entry.id)).toEqual(['milk', 'apples', 'eggs', 'carrots', 'bread'])
+    expect(visibleStoreItems([...list, item('Butter')], 'grocery', addedFirst(flipped, 'Butter')).map((entry) => entry.id)).toEqual(['Butter', 'milk', 'apples', 'eggs', 'carrots', 'bread'])
   })
 
   it('keeps each store\'s order in one setting that rides to every device', () => {
