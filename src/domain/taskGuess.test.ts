@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { guessPrompt, guessRequest, nextToSort, parseGuesses, sortedTask } from './taskGuess'
+import { guessesTaken, guessPrompt, guessRequest, nextToSort, parseGuesses, sortedTask } from './taskGuess'
 import type { Task } from './types'
 
 function unsorted(id: string, title: string, extra: Partial<Task> = {}): Task {
@@ -67,7 +67,18 @@ describe('guessing what a task is', () => {
     expect(nextToSort(list, 'sorted already')).toBeUndefined()
   })
 
-  it('writes nothing to a task until the guess is confirmed', () => {
+  it('takes a guess for a task made on another device with no confirm step, except the one open in the form', () => {
+    const list = [unsorted('a', 'call the dentist'), unsorted('b', 'stain the deck'), unsorted('c', 'no guess yet')]
+    const guesses = { a: { estimateMin: 5, priority: 2 as const, energy: 'shallow' as const }, b: { estimateMin: 120, priority: 3 as const, energy: 'deep' as const } }
+    const taken = guessesTaken(list, guesses, '2026-11-25')
+    expect(taken.map((task) => task.id)).toEqual(['a', 'b'])
+    expect(taken[0]).toEqual(sortedTask(list[0], guesses.a, '2026-11-25'))
+    expect(taken.every((task) => task.metadataComplete === true)).toBe(true)
+    expect(guessesTaken(list, guesses, '2026-11-25', 'a').map((task) => task.id)).toEqual(['b'])
+    expect(guessesTaken(list, {}, '2026-11-25')).toEqual([])
+  })
+
+  it('leaves the task it was given as it was', () => {
     const task = unsorted('a', 'call the dentist')
     const before = structuredClone(task)
     const sorted = sortedTask(task, { estimateMin: 5, priority: 2, energy: 'shallow', place: ['home'] }, '2026-11-25')

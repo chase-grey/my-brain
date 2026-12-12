@@ -3,8 +3,9 @@ import { shopsFromHome } from './shopping'
 import type { Domain, Energy, Place, Priority, Project, StoreType, Task } from './types'
 
 /**
- * What a task new to sort probably is, guessed from its words by the cheapest model. A guess is only ever an
- * offer: it fills the sort form and the line under the task, and nothing is saved until it is confirmed.
+ * What a task new to sort probably is, guessed from its words by the cheapest model. A task he made himself on
+ * another device is taken as guessed the moment the guess comes, with no confirm step (issue #67); the one open in
+ * the sort form is left to the form, where the guess fills the fields and saving is what takes it.
  */
 export type TaskGuess = {
   estimateMin: number
@@ -145,4 +146,12 @@ export function sortedTask(task: Task, guess: TaskGuess, today: string, now = lo
     remindAt: task.remindAt ?? (takesReminder(task) ? upcoming(guess.remindAt, now) : undefined),
     metadataComplete: true,
   }
+}
+
+/**
+ * The tasks new to sort that arrive sorted, each with its guess taken as it stands (issue #67): every one that has a
+ * guess, except the one open in the sort form. A task with no guess (ai off, or a failed request) stays to sort by hand.
+ */
+export function guessesTaken(unsorted: Task[], guesses: Record<string, TaskGuess>, today: string, open?: string, now = localMoment()): Task[] {
+  return unsorted.filter((task) => task.id !== open && guesses[task.id]).map((task) => sortedTask(task, guesses[task.id], today, now))
 }

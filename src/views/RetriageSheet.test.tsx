@@ -13,7 +13,7 @@ const task = (id: string, extra: Partial<Task> = {}): Task => ({
 const today = (commitments: Task[], domain: 'personal' | 'work' = 'personal') => renderToStaticMarkup(<TodayView domain={domain} currentDay="2026-12-09" place="home"
   onPlaceOverride={() => {}} onGone={() => {}} commitments={commitments} weeklyCommitments={[]}
   plan={plan} energy="shallow" onMinutes={() => {}} onEnergy={() => {}} weekPaid={false} floorToday={false}
-  strategicTodayMin={0} onFloorNight={() => {}} onStrategic={() => {}} untriaged={[]} guesses={{}} projects={[]} onConfirm={() => {}}
+  strategicTodayMin={0} onFloorNight={() => {}} onStrategic={() => {}} untriaged={[]} guesses={{}} projects={[]}
   openCount={0} openMin={0} onToggle={() => {}} onOpen={() => {}} doneTasks={[]} calendar={[]} mailAppUrl="" />)
 
 for (const domain of ['personal', 'work'] as const) {

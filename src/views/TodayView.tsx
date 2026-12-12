@@ -87,7 +87,7 @@ export function CalendarCard({ events }: { events: CalendarBlock[] }) {
   </Card>
 }
 
-export function TodayView({ domain, currentDay, place, here = {}, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onConfirm, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], projectChoices = [], onAddSteps, onProject, onProjectOff }: {
+export function TodayView({ domain, currentDay, place, here = {}, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], projectChoices = [], onAddSteps, onProject, onProjectOff }: {
   /** Opens the retriage step for the overdue tasks that are not starred. */
   onRetriage?: () => void
   /** The projects pulled into today, each with the steps picked for it. */
@@ -123,7 +123,6 @@ export function TodayView({ domain, currentDay, place, here = {}, placeOverride,
   untriaged: Task[]
   guesses: Record<string, TaskGuess>
   projects: Pick<Project, 'id' | 'title'>[]
-  onConfirm: (id: string) => void
   /** Opens the tasks screen, where everything still to do is. */
   onTasks?: () => void
   openCount: number
@@ -190,7 +189,6 @@ export function TodayView({ domain, currentDay, place, here = {}, placeOverride,
       <summary>{untriaged.length} new to sort</summary>
       <ul className="rows">{untriaged.map((task) => <li className="row" key={task.id}>
         <button className="row-main" type="button" onClick={() => onOpen(task.id)}><span className="row-title">{task.title}</span>{guesses[task.id] && <small>{guessLine(guesses[task.id], domain, projects)}</small>}</button>
-        {guesses[task.id] && <button className="link" type="button" aria-label={`confirm ${task.title}`} onClick={() => onConfirm(task.id)}>confirm</button>}
       </li>)}</ul>
     </details>}
 
