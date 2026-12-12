@@ -36,7 +36,7 @@ export function slicesOn(product: ProductState, day: string): Partial<Record<Lif
   const ring = buildLifeRing(product.ringEvidence, product.ringCommitments, day, product.ringOff, tracker, {
     money: snapshots.length ? moneyReading(product.moneyGoals, snapshots, day) : undefined,
     rest: restReading(product.restDays, product.restGoals, day),
-    areas: areaReadings(product, day, { projects: product.projects, activities: product.activities, journalDays: cachedJournalDays().filter((item) => item <= day), logs: deviceTripLogs(day) }),
+    areas: areaReadings(product, day, { projects: product.projects, projectSteps: product.projectSteps, projectGoals: product.projectGoals, activities: product.activities, journalDays: cachedJournalDays().filter((item) => item <= day), logs: deviceTripLogs(day) }),
     ratings: product.sliceRatings.filter((item) => item.on <= day),
   })
   return Object.fromEntries(ring.flatMap((arc) => arc.fill === undefined ? [] : [[arc.domain, Math.round(arc.fill * 100)]]))
@@ -185,7 +185,7 @@ export function buildFacts({ domain, period, today, tasks, product, bumps }: Fac
       const journalDays = cachedJournalDays()
       // Trips that have begun count in mind, and in connection when they were with people (issue #84).
       const tripped = deviceTripLogs(lastDay)
-      const reading = areaReading(area, product, lastDay, { projects: product.projects, activities: product.activities, journalDays, logs: tripped })
+      const reading = areaReading(area, product, lastDay, { projects: product.projects, projectSteps: product.projectSteps, projectGoals: product.projectGoals, activities: product.activities, journalDays, logs: tripped })
       // Connection is three slices; each thing and challenge is said with the one it is in.
       const where = (item: { part?: ConnectionPart }) => area === 'connection' ? `${partOf(item)}, ` : ''
       const said = [

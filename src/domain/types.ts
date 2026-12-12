@@ -144,6 +144,8 @@ export type Project = {
   servesDomain?: LifeDomain
   /** An ongoing area that keeps getting new work: marking it done keeps everything, and it can be reopened (`src/domain/standing.ts`). */
   standing?: boolean
+  /** The project this one was split off from (`src/domain/projectPlan.ts`). */
+  parentId?: string
 }
 
 export type ActivityKind = 'task-progress' | 'task-completed' | 'strategic' | 'maintenance-block' | 'practice' | 'connection'

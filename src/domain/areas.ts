@@ -3,7 +3,8 @@
 // a month. A thing can carry a streak he types in. A challenge is a count toward a target, with or without a date.
 // Logging is optional: a log is a record, and it moves any open challenge on the same thing.
 
-import { isListedProject } from './standing'
+import { isSliceProject, projectsWork, type ProjectGoal } from './projectPlan'
+import type { ProjectStep } from './projectSteps'
 import type { Activity, LifeDomain, Project } from './types'
 
 export const CHECK_AREAS = ['purpose', 'connection', 'mind', 'creativity', 'projects'] as const
@@ -80,6 +81,9 @@ export const emptyAreaFields: AreaFields = { areaThings: [], areaChallenges: [],
 /** What a reading needs from outside the area's own records. */
 export type AreaContext = {
   projects?: Project[]
+  /** The projects' steps and goals: how far along they are fills part of the projects slice (issue #88). */
+  projectSteps?: ProjectStep[]
+  projectGoals?: ProjectGoal[]
   activities?: Activity[]
   journalDays?: string[]
   /** Records kept somewhere else that count as logs (trips, issue #84). Never stored with the area's own. */
@@ -113,6 +117,8 @@ export type AreaReading = {
   things: ThingStanding[]
   challenges: ChallengeStanding[]
   past: ChallengeStanding[]
+  /** Projects only: how far along the projects' steps, sub-projects and goals are, 0 to 1, when any have some. */
+  work?: number
   /** An answer is missing or older than CHECK_STALE_DAYS. */
   due: boolean
   /** A thing is "not happy" or a challenge is behind. */
@@ -130,12 +136,12 @@ export const projectThingId = (projectId: string) => `project:${projectId}`
 
 /**
  * The things in an area. In projects they are the personal projects still open, and the standing ones whether
- * open or done (issue #89), each with the answer kept for it.
+ * open or done (issue #89), each with the answer kept for it. A sub-project is part of its parent, not one of them.
  */
 export function thingsOf(area: CheckArea, state: AreaFields, projects: Project[] = [], part?: ConnectionPart): AreaThing[] {
   if (area !== 'projects') return state.areaThings.filter((item) => item.area === area && inPart(item, part))
   return projects
-    .filter((project) => project.domain === 'personal' && isListedProject(project) && (!project.servesDomain || project.servesDomain === 'projects'))
+    .filter((project) => isSliceProject(project, projects))
     .map((project) => ({ ...state.areaThings.find((item) => item.id === projectThingId(project.id)), id: projectThingId(project.id), area, title: project.title }))
 }
 
@@ -175,6 +181,7 @@ export function challengeText(standing: ChallengeStanding): string {
 /**
  * How an area reads today. The fill is the average of the answers (happy 1, could be more a half, not happy nothing);
  * with challenges open, the answers are half and the challenges the other half, the split the body slice uses.
+ * Projects adds a third part as soon as a project has steps, sub-projects or goals: how far along they are.
  * Connection is read a slice at a time: with `part` this is that slice, and without it the fill is the average of
  * the three, each weighing the same however many things it holds.
  */
@@ -185,7 +192,9 @@ export function areaReading(area: CheckArea, state: AreaFields, today: string, c
   const challenges = standings.filter((item) => !item.past)
   const answers = things.flatMap((item) => item.thing.happy ? [happyScore[item.thing.happy]] : [])
   const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
-  const parts = [answers.length ? average(answers) : undefined, challenges.length ? average(challenges.map((item) => item.score)) : undefined].filter((value): value is number => value !== undefined)
+  // Projects also fills from how far along its projects' steps, sub-projects and goals are (issue #88).
+  const work = area === 'projects' && context.projects ? projectsWork({ projects: context.projects, projectSteps: context.projectSteps ?? [], projectGoals: context.projectGoals }) : undefined
+  const parts = [answers.length ? average(answers) : undefined, challenges.length ? average(challenges.map((item) => item.score)) : undefined, work].filter((value): value is number => value !== undefined)
   const from = daysAgo(today, 28)
   const slices = area === 'connection' && !part ? Object.fromEntries(CONNECTION_PARTS.map((item) => [item, areaReading(area, state, today, context, item)])) as Record<ConnectionPart, AreaReading> : undefined
   const fills = slices ? Object.values(slices).flatMap((item) => item.fill ?? []) : parts
@@ -197,6 +206,7 @@ export function areaReading(area: CheckArea, state: AreaFields, today: string, c
     things,
     challenges,
     past: standings.filter((item) => item.past).sort((a, b) => (b.challenge.by ?? b.challenge.metOn ?? '').localeCompare(a.challenge.by ?? a.challenge.metOn ?? '')),
+    ...(work !== undefined ? { work } : {}),
     due: things.some((item) => item.due),
     drifting: things.some((item) => item.thing.happy === 'not') || challenges.some((item) => item.state === 'behind'),
     logged28: logsOf(state, context).filter((log) => log.area === area && inPart(log, part) && log.on > from && log.on <= today).length,

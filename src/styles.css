@@ -607,6 +607,9 @@ label.check input { accent-color: var(--accent); }
 .things input[type="range"] { width: 100%; min-height: 2.75rem; accent-color: var(--accent); }
 /* a project's steps, and what was found in the notes */
 .step-add { grid-template-columns: minmax(0, 1fr) 5.25rem auto; }
+.goal-add { grid-template-columns: minmax(0, 1fr) 9.5rem auto; }
+.project-plan { display: flex; flex-direction: column; gap: 0.35rem; padding-top: 0.85rem; border-top: 1px solid var(--border); }
+.project-plan h3 { margin: 0; font-size: 0.95rem; }
 .step-edit { padding-top: 0.5rem; border-top: 1px solid var(--border); }
 .steps > .step-edit:first-child { border-top: 0; }
 .step-edit .add-line { padding-bottom: 0.25rem; }
