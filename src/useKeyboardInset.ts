@@ -57,6 +57,25 @@ export function fullHeights() {
   }
 }
 
+/** The part of a style declaration the insets are written to. */
+export interface InsetStyle { setProperty(name: string, value: string): void }
+
+/**
+ * Writes the insets only when one has changed (issue #39). The visual viewport fires on every frame of a scroll, and
+ * a write to the root's style restyles the whole page, the tab bar with it, which lifted the bar for a frame on a fast
+ * scroll. A scroll changes neither inset, so it writes nothing and the bar is never touched.
+ */
+export function insetWriter(style: InsetStyle) {
+  let last: KeyboardInsets | undefined
+  return (insets: KeyboardInsets): boolean => {
+    if (last && last.keyboard === insets.keyboard && last.shrunk === insets.shrunk) return false
+    if (!last || last.keyboard !== insets.keyboard) style.setProperty('--keyboard', `${insets.keyboard}px`)
+    if (!last || last.shrunk !== insets.shrunk) style.setProperty('--keyboard-shrunk', `${insets.shrunk}px`)
+    last = insets
+    return true
+  }
+}
+
 /** Whether this element brings up the on-screen keyboard. */
 export function bringsKeyboard(element: Element | null): boolean {
   if (!element) return false
@@ -75,17 +94,16 @@ export function useKeyboardInset() {
     if (!viewport) return
     const root = document.documentElement
     const full = fullHeights()
+    const write = insetWriter(root.style)
     const update = () => {
       const typing = bringsKeyboard(document.activeElement)
-      const { keyboard, shrunk } = keyboardInsets({
+      write(keyboardInsets({
         innerHeight: window.innerHeight,
         fullHeight: full(window.innerWidth, window.innerHeight, typing),
         visualHeight: viewport.height,
         offsetTop: viewport.offsetTop,
         typing,
-      })
-      root.style.setProperty('--keyboard', `${keyboard}px`)
-      root.style.setProperty('--keyboard-shrunk', `${shrunk}px`)
+      }))
     }
     // focus moves before the keyboard opens and after it closes; the resize that follows is read too
     const later = () => { setTimeout(update, 0) }
