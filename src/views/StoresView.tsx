@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  itemOnList, itemStores, movedOrder, nextOrderState, orderState, searchItems, storeItem, storeLabel, storeOptions, storeOrders, storesLine, tracksOrders, visibleStoreItems,
+  addedFirst, itemOnList, itemStores, movedOrder, nextOrderState, orderState, searchItems, storeItem, storeLabel, storeOptions, storeOrders, storesLine, tracksOrders, visibleStoreItems,
   type OrderState,
 } from '../domain/shopping'
 import type { StoreType, Task } from '../domain/types'
@@ -73,8 +73,8 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
   onDelete?: (id: string) => void
   onOrder?: (store: StoreType, names: string[]) => void
 }) {
+  /** What is typed in the one field: it filters the list as it is typed, and is added on enter or `add` (issue #73). */
   const [title, setTitle] = useState('')
-  const [query, setQuery] = useState('')
   const [arranging, setArranging] = useState(false)
   /** The item a duplicate pointed to, lit until the next thing is typed. */
   const [found, setFound] = useState<string>()
@@ -82,7 +82,7 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
   const [added, setAdded] = useState<string>()
   const names = storeOrders(order)[activeStore] ?? []
   const items = visibleStoreItems(tasks, activeStore, names)
-  const shown = searchItems(items, query)
+  const shown = searchItems(items, title)
   const label = storeLabel(activeStore).toLowerCase()
   const twoStep = Boolean(onOrderState) && tracksOrders(activeStore)
   /** The press being held on a row, and whether the last one was long, so its release is not also a tap. */
@@ -135,16 +135,15 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
     const there = itemOnList(items, cleanTitle)
     if (there) {
       if (there.completed) onToggle(there.id)
-      setQuery('')
       setAdded(undefined)
       setFound(there.id)
       return
     }
     setFound(undefined)
     const item = storeItem(cleanTitle, activeStore, newId('item'))
-    // A search that would hide it is cleared, so the new item is there to be seen.
-    if (searchItems([item], query).length === 0) setQuery('')
     setAdded(item.id)
+    // A new item goes at the top of the list.
+    onOrder?.(activeStore, addedFirst(names, cleanTitle))
     onAdd(item)
   }
 
@@ -166,9 +165,8 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
       return <button role="tab" aria-selected={activeStore === store.value} className={activeStore === store.value ? 'selected' : ''} key={store.value} onClick={() => onStore(store.value)} type="button">{store.shortLabel.toLowerCase()}{count > 0 && <small>{count}</small>}</button>
     })}</div>
     <Card title={label} aside={aside}>
-      <form className="add-line" onSubmit={submit}><input aria-label={`add to ${label}`} value={title} onChange={(event) => { setTitle(event.target.value); setFound(undefined); setAdded(undefined) }} placeholder="add an item" /><button className="primary" type="submit" disabled={!title.trim()}>add</button></form>
+      <form className="add-line" onSubmit={submit}><input type="search" enterKeyHint="enter" aria-label={`search or add to ${label}`} value={title} onChange={(event) => { setTitle(event.target.value); setFound(undefined); setAdded(undefined) }} placeholder="search or add" /><button className="primary" type="submit" disabled={!title.trim()}>add</button></form>
       {found && <p className="note">already on the list</p>}
-      {items.length > 0 && <input className="notes-search store-search" type="search" aria-label={`search ${label}`} placeholder="search" value={query} onChange={(event) => setQuery(event.target.value)} />}
       {shown.length
         ? <ul className="rows store-rows">{shown.map((item) => {
           const peers = group(item)

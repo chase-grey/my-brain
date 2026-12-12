@@ -217,6 +217,13 @@ export function movedOrder(order: string[], shown: Task[], id: string, by: -1 | 
   return rest
 }
 
+/** The store's order with a newly added item put first, so it is at the top of what is still to buy (issue #73). */
+export function addedFirst(order: string[], title: string): string[] {
+  const name = itemName(title)
+  if (!name) return order
+  return [name, ...order.filter((entry) => entry !== name)]
+}
+
 /** An item for a store's list, or for several. It is an errand unless every store it could come from is looked through from home. */
 export function storeItem(title: string, store: StoreType | StoreType[], id: string): Task {
   const stores = storeOptions.map((option) => option.value).filter((value) => (Array.isArray(store) ? store : [store]).includes(value))
