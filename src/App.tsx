@@ -67,6 +67,7 @@ import { useReviews } from './review/useReviews'
 import { GoalsView, type GoalEdit } from './views/GoalsView'
 import type { NoteStart } from './notes/NotesView'
 import { StoresView } from './views/StoresView'
+import { useScreenPlace } from './scrollPlace'
 import { TasksView } from './views/TasksView'
 import { QuickAdd } from './views/QuickAdd'
 import { quickAddOn, quickDefaults } from './domain/quickAdd'
@@ -1556,6 +1557,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const railSlots = useRailSlots()
   const contentRef = useRef<HTMLDivElement>(null)
   useFitColumns(contentRef, `${activeDomain} ${shownView}`)
+  // Each screen keeps its place: a new one starts at the top, back finds the list where it was, and a task page always opens at its top (issue #40).
+  useScreenPlace(`${activeDomain} ${shownView}${shownView === 'task' ? ` ${editingTaskId ?? 'new'}` : ''}`, shownView === 'task')
   const moreViews = moreViewsFor(activeDomain)
   const menuFor = (shown: typeof moreViews) => [
     ...(issuesWaiting ? [{ label: issuesWaiting === 1 ? 'issue waiting' : `${issuesWaiting} issues waiting`, onSelect: () => setView('settings') }] : []),
