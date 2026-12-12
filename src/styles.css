@@ -466,8 +466,9 @@ label.check input { accent-color: var(--accent); }
 .slice-track { fill: var(--surface-2); transition: opacity 240ms ease; }
 .slice-fill { transition: opacity 240ms ease, fill 240ms ease; }
 .slice-hit { fill: transparent; cursor: pointer; outline: none; }
-.slice-hit:focus-visible + .slice-label, .slice:hover .slice-label { fill: var(--text); }
-.slice-label { fill: var(--muted); font-size: 11px; text-transform: lowercase; pointer-events: none; transition: opacity 160ms ease; }
+.slice-hit:focus-visible ~ .slice-label, .slice:hover .slice-label { fill: var(--text); }
+.slice-label { fill: light-dark(var(--muted), var(--text)); font-size: 14px; font-weight: 500; text-transform: lowercase; pointer-events: none; transition: opacity 160ms ease; } /* dark, the names wear the text color, the theme's white, to stand out on the ground */
+.slice-label-path { fill: none; }
 .slice.is-dormant .slice-track { fill: none; stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 3; }
 .slice.is-dim .slice-track, .slice.is-dim .slice-fill { opacity: 0.3; }
 .slice.is-stale .slice-fill { opacity: 0.45; }
