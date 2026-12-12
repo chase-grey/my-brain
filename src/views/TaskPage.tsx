@@ -3,7 +3,7 @@ import { itemOnList, shopsFromHome, storeItem, storeOptions, storesLine, visible
 import type { Attachment } from '../companion/attachments'
 import { taskAttachment } from '../companion/attachments'
 import type { MailTaskDraft } from '../domain/mailTask'
-import { localMoment, takesReminder, upcoming } from '../domain/remind'
+import { localMoment, notifyStart, takesReminder, upcoming, validClock } from '../domain/remind'
 import { placeOptions, priorityLabels, type TaskGuess } from '../domain/taskGuess'
 import type { BlockInput, TimeBlock } from '../domain/timeBlock'
 import { repeatChoice, repeatOptions, ruleFor, weekdayOptions, withRule } from '../domain/routine'
@@ -26,7 +26,8 @@ const newKinds: { value: NewKind | 'journal'; label: string }[] = [{ value: 'tas
 /** Work has a task and a note: a new entry in the work journal, about a project or none. */
 const workKinds: typeof newKinds = [{ value: 'task', label: 'task' }, { value: 'journal', label: 'note' }]
 const windowOptions: { value: TimeWindow; label: string }[] = [{ value: 'morning', label: 'morning' }, { value: 'day', label: 'day' }, { value: 'evening', label: 'evening' }, { value: 'anytime', label: 'anytime' }]
-const storeChips = storeOptions.map((store) => ({ value: store.value, label: store.shortLabel.toLowerCase() }))
+const notifyOptions: { value: 'off' | 'on'; label: string }[] = [{ value: 'off', label: 'off' }, { value: 'on', label: 'on' }]
+const storeChips =storeOptions.map((store) => ({ value: store.value, label: store.shortLabel.toLowerCase() }))
 
 /** Things to buy, one after another, each on the list of every store picked. */
 function BuyForm({ store, have = [], onBuy, onNeedAgain, onCancel }: { store: StoreType; have?: Task[]; onBuy: (item: Task) => void; onNeedAgain?: (id: string) => void; onCancel: () => void }) {
@@ -137,9 +138,13 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
   const [repeat, setRepeat] = useState(() => repeatChoice(existingTask).choice)
   const [repeatOn, setRepeatOn] = useState(() => repeatChoice(existingTask).on)
   const [timeWindow, setTimeWindow] = useState<TimeWindow>(existingTask?.timeWindow ?? 'anytime')
+  // A repeating task can notify on its due days, at a time of day of its own and only at its places.
+  const [notify, setNotify] = useState(() => Boolean(validClock(existingTask?.notifyAt)))
+  const [notifyAt, setNotifyAt] = useState(() => validClock(existingTask?.notifyAt) ?? notifyStart)
   const rule = canRepeat ? ruleFor(repeat, repeatOn) : {}
   const repeats = Boolean(rule.recurrence)
   const reminds = takesReminder({ domain, recurrence: rule.recurrence })
+  const notifiable = repeats && domain === 'personal'
   const [showDetails, setShowDetails] = useState(Boolean(existingTask ?? draft))
   const [blocking, setBlocking] = useState(false)
   const [kind, setKind] = useState<NewKind>('task')
@@ -189,7 +194,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
       metadataComplete: existingTask ? true : showDetails || repeats,
     }
     // A repeating task keeps its days and streak through any change, and says when it was changed for the other devices.
-    const task: Task = repeats ? { ...withRule(base, rule, today()), timeWindow, changedAt: new Date().toISOString() } : base
+    const task: Task = repeats ? { ...withRule(base, rule, today()), timeWindow, notifyAt: notifiable && notify ? validClock(notifyAt) ?? notifyStart : undefined, changedAt: new Date().toISOString() } : base
     if (existingTask) onUpdate(task)
     else onAdd(task)
   }
@@ -219,6 +224,8 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
         {canRepeat && <Field label="repeats"><select value={repeat} onChange={(event) => setRepeat(event.target.value)}>{repeatOptions.filter((option) => option.value !== 'no' || !existingTask).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field>}
         {canRepeat && repeat === 'days' && <div className="field"><span>days</span><Chips label="days" options={weekdayOptions} values={repeatOn.map(String)} onToggle={(value) => setRepeatOn((current) => toggleValue(current, Number(value)))} /></div>}
         {repeats && <div className="field"><span>when</span><Segmented label="when" options={windowOptions} value={timeWindow} onChange={setTimeWindow} /></div>}
+        {notifiable && <div className="field"><span>notify</span><Segmented label="notify" options={notifyOptions} value={notify ? 'on' : 'off'} onChange={(value) => setNotify(value === 'on')} /></div>}
+        {notifiable && notify && <Field label="notify at"><input type="time" value={notifyAt} onChange={(event) => setNotifyAt(event.target.value)} /></Field>}
         {!repeats && <div className="grid-2">
           <Field label="due"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
           <Field label="hide until"><input type="date" value={hiddenUntil} onChange={(event) => setHiddenUntil(event.target.value)} /></Field>

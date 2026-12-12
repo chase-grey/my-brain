@@ -45,6 +45,8 @@ export type TaskMeta = {
   hiddenUntil?: string
   /** A moment to be reminded, on the phone's clock: 2026-11-30T07:00. Not a due date. */
   remindAt?: string
+  /** A repeating task's notification: the time of day it comes on each due day, 07:00. None is off. */
+  notifyAt?: string
   energy: Energy
   place?: Place[]
   storeType?: StoreType

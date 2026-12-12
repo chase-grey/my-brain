@@ -1,4 +1,5 @@
 import type { Reminder } from '../domain/remind'
+import { errorLine, noteDevice } from '../deviceLog'
 import { isNativeApp } from './platform'
 
 /** The part of the notifications plugin the reminders use, so a test can stand in for the phone. */
@@ -41,7 +42,9 @@ export function pushReminders(reminders: Reminder[]): Promise<void> {
   queue = queue.then(async () => {
     try {
       await setReminders(await phone(), reminders)
-    } catch {
+      noteDevice('reminders', 'set', reminders.length)
+    } catch (error) {
+      noteDevice('reminders', 'set failed', errorLine(error), true)
       // Tried again the next time the tasks change or the app opens.
       if (lastSent === encoded) lastSent = undefined
     }
