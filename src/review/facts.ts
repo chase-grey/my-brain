@@ -1,26 +1,56 @@
-import { CONNECTION_PARTS, areaReading, challengeText, happyLabels, isCheckArea, isConnectionPart, partOf, type ConnectionPart } from '../domain/areas'
+import { CONNECTION_PARTS, areaReading, areaReadings, challengeText, happyLabels, isCheckArea, isConnectionPart, partOf, type ConnectionPart } from '../domain/areas'
+import { bodyReading } from '../domain/bodyTracker'
 import { goalProgress } from '../domain/goals'
 import { dueParts, habitDone } from '../domain/habits'
 import { doneOn, dueOn, streakOf } from '../domain/routine'
-import { RING_DOMAINS } from '../domain/lifeRing'
+import { buildLifeRing, RING_DOMAINS } from '../domain/lifeRing'
 import { moneyReading, savingRate, snapshotDay, standingText } from '../domain/money'
 import { buildWeekReceipt } from '../domain/receipt'
 import { bedClock, restReading } from '../domain/rest'
 import { ratingOf } from '../domain/sliceRating'
 import { cachedJournalDays } from '../journal/days'
 import { deviceTripLogs } from '../trips/tripProgress'
-import type { Domain, Task } from '../domain/types'
+import type { Domain, LifeDomain, Task } from '../domain/types'
 import type { ProductState } from '../productState'
 import type { Bump } from './bumpLog'
-import { addDays, inPeriod, keyOf, nextPeriod, type Period } from './period'
+import { addDays, inPeriod, keyOf, nextPeriod, previousPeriod, type Period } from './period'
 
 export type Stat = { label: string; value: string }
 
+/** One slice of the wheel as it stood at the end of a period (`percent`) and at the end of the one before (`before`). */
+export type SliceShare = { slice: LifeDomain; percent?: number; before?: number }
+
 /**
  * What the app can count about a period without a model. `lines` is the evidence a review may cite;
- * `next` is what the coming period already holds.
+ * `next` is what the coming period already holds; `slices` is the personal wheel then and the period before (issue #64).
  */
-export type Facts = { stats: Stat[]; lines: string[]; next: string[] }
+export type Facts = { stats: Stat[]; lines: string[]; next: string[]; slices?: SliceShare[] }
+
+/**
+ * Each slice's percent on the wheel as of `day`, worked out the way progress works it out, from what was known by then:
+ * a rating, money numbers or workout weeks from after it are left out.
+ */
+export function slicesOn(product: ProductState, day: string): Partial<Record<LifeDomain, number>> {
+  const tracker = product.bodyTracker && product.bodyTracker.weeks.some((item) => item.week <= day) ? bodyReading(product.bodyTracker, day) : undefined
+  const snapshots = product.moneySnapshots.filter((item) => snapshotDay(item) <= day)
+  const ring = buildLifeRing(product.ringEvidence, product.ringCommitments, day, product.ringOff, tracker, {
+    money: snapshots.length ? moneyReading(product.moneyGoals, snapshots, day) : undefined,
+    rest: restReading(product.restDays, product.restGoals, day),
+    areas: areaReadings(product, day, { projects: product.projects, activities: product.activities, journalDays: cachedJournalDays().filter((item) => item <= day), logs: deviceTripLogs(day) }),
+    ratings: product.sliceRatings.filter((item) => item.on <= day),
+  })
+  return Object.fromEntries(ring.flatMap((arc) => arc.fill === undefined ? [] : [[arc.domain, Math.round(arc.fill * 100)]]))
+}
+
+/** The wheel at the end of a period beside the end of the one before, in the wheel's order. A slice with neither is left out. */
+export function sliceShares(product: ProductState, period: Period, today: string): SliceShare[] {
+  const lastDay = addDays(period.end, -1) < today ? addDays(period.end, -1) : today
+  const now = slicesOn(product, lastDay)
+  const then = slicesOn(product, addDays(previousPeriod(period).end, -1))
+  return RING_DOMAINS.filter((area) => !product.ringOff.includes(area)).flatMap((slice) => now[slice] === undefined && then[slice] === undefined ? [] : [{
+    slice, ...(now[slice] !== undefined ? { percent: now[slice] } : {}), ...(then[slice] !== undefined ? { before: then[slice] } : {}),
+  }])
+}
 
 export type FactsInput = { domain: Domain; period: Period; today: string; tasks: Task[]; product: ProductState; bumps: Bump[] }
 
@@ -186,6 +216,11 @@ export function buildFacts({ domain, period, today, tasks, product, bumps }: Fac
     lines.push(`life area ${area} (importance ${index + 1} of ${areas.length}): ${round1(logged)} logged against ${round1(promised * days / 28)} promised`)
   })
 
+  // The wheel as it stood when the period ended, beside the period before (issue #64). Personal only: work has no wheel.
+  const slices = domain === 'personal' ? sliceShares(product, period, today) : []
+  const percent = (value?: number) => value === undefined ? 'no reading' : `${value}%`
+  if (slices.length) lines.push(`life wheel at the end of the ${unit}: ${slices.map((item) => `${item.slice} ${percent(item.percent)} (the ${unit} before: ${percent(item.before)})`).join(', ')}`)
+
   // Habits.
   let dueDays = 0
   let keptDays = 0
@@ -238,5 +273,5 @@ export function buildFacts({ domain, period, today, tasks, product, bumps }: Fac
   for (const task of due.slice(0, 5)) next.push(`${task.title} · due ${shortDay(task.dueDate!)}`)
   for (const task of repeats.slice(0, 3)) if (!due.includes(task)) next.push(`${task.title} · bumped ${allPushes.get(task.id)} times`)
 
-  return { stats, lines, next: next.slice(0, 8) }
+  return { stats, lines, next: next.slice(0, 8), ...(slices.length ? { slices } : {}) }
 }
