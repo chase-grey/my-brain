@@ -250,6 +250,9 @@ label.check input { accent-color: var(--accent); }
 .turn { max-width: 100%; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .turn.user { align-self: flex-end; max-width: 85%; padding: 0.6rem 0.9rem; border-radius: 14px 14px 4px 14px; background: var(--surface-2); }
 .turn.assistant { align-self: flex-start; padding: 0.25rem 0; white-space: normal; }
+/* a reply sits in a bubble of its own (issue #81): neutral, on the left, while what i said wears the accent on the right */
+.turn.assistant.bubble { max-width: 85%; padding: 0.6rem 0.9rem; border-radius: 14px 14px 14px 4px; background: var(--surface-2); }
+.turn.assistant.bubble .action-receipt, .turn.assistant.bubble .md pre { background: var(--surface); }
 .md > * + * { margin-top: 0.5rem; }
 .md ul, .md ol { padding-left: 1.25rem; list-style: disc; }
 .md ol { list-style: decimal; }
