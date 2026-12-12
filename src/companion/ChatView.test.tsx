@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime } from '@assistant-ui/react'
 import { ReviewList, toReview } from './ActionParts'
-import { AssistantMessage, ChatHead, HistoryList, MessageBox, UserMessage, composerButton, toMessage } from './ChatView'
+import { AssistantMessage, ChatHead, HistoryList, MessageBox, UserMessage, composerButton, composerPlaceholder, toMessage } from './ChatView'
 import type { CompanionTurn } from './companionStore'
 
 function Thread({ turns }: { turns: CompanionTurn[] }) {
@@ -91,7 +91,7 @@ it('leaves the message box to the browser to size, so it grows only when the wor
   function Box() {
     const runtime = useExternalStoreRuntime({ messages: [] as CompanionTurn[], convertMessage: toMessage, isRunning: false, onNew: async () => {} })
     return <AssistantRuntimeProvider runtime={runtime}>
-      <ThreadPrimitive.Root><ComposerPrimitive.Root><MessageBox placeholder="message" /></ComposerPrimitive.Root></ThreadPrimitive.Root>
+      <ThreadPrimitive.Root><ComposerPrimitive.Root><MessageBox placeholder={composerPlaceholder({ checkingWork: false, openingMail: false, voice: 'idle' })} /></ComposerPrimitive.Root></ThreadPrimitive.Root>
     </AssistantRuntimeProvider>
   }
   const html = renderToStaticMarkup(<Box />)
@@ -101,6 +101,17 @@ it('leaves the message box to the browser to size, so it grows only when the wor
   expect(box).toContain('rows="1"')
   // no height worked out from a hidden copy of the box
   expect(box).not.toContain('height')
+  // blank at rest: no ghost text in the box
+  expect(box).not.toContain('placeholder')
+})
+
+it('leaves the message box blank at rest and says only what is happening', () => {
+  const rest = { checkingWork: false, openingMail: false, voice: 'idle' }
+  expect(composerPlaceholder(rest)).toBeUndefined()
+  expect(composerPlaceholder({ ...rest, voice: 'listening' })).toBe('listening')
+  expect(composerPlaceholder({ ...rest, voice: 'recording' })).toBe('recording')
+  expect(composerPlaceholder({ ...rest, openingMail: true })).toBe('opening email')
+  expect(composerPlaceholder({ ...rest, checkingWork: true })).toBe('checking work pc')
 })
 
 it('never draws a picture from an address in a reply', () => {
