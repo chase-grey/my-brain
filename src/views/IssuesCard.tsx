@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { issueAppNames, issueProgress, shownIssues, type IssueStore, type TrackedIssue } from '../issues/issues'
+import { issueAppNames, issueProgress, quickReplies, shownIssues, type IssueStore, type TrackedIssue } from '../issues/issues'
 import { useIssues } from '../issues/useIssues'
 import type { AppSettings } from '../settings'
 import { Card, Field } from '../ui'
@@ -61,9 +61,18 @@ function IssueQuestion({ issue, store, busy, onAnswer }: { issue: TrackedIssue; 
     return () => { stopped = true }
   }, [store, issue.app, issue.number])
 
+  return <QuestionForm question={question} answer={answer} onAnswerText={setAnswer} busy={busy} onAnswer={onAnswer} />
+}
+
+/** The fixer's question, an answer a tap away for each choice it gave, and a box for anything else. Either sends the issue back to the fixer. */
+export function QuestionForm({ question, answer, onAnswerText, busy, onAnswer }: { question?: string; answer: string; onAnswerText: (text: string) => void; busy: boolean; onAnswer: (text: string) => Promise<void> }) {
+  const replies = question === undefined ? [] : quickReplies(question)
   return <form className="stack" onSubmit={(event) => { event.preventDefault(); void onAnswer(answer) }}>
     {question && <p className="issue-question">{question}</p>}
-    <Field label="answer"><textarea value={answer} onChange={(event) => setAnswer(event.target.value)} /></Field>
+    {replies.length > 0 && <div className="chips issue-replies">
+      {replies.map((reply) => <button key={reply.label} type="button" disabled={busy} onClick={() => void onAnswer(reply.answer)}>{reply.label}</button>)}
+    </div>}
+    <Field label="answer"><textarea value={answer} onChange={(event) => onAnswerText(event.target.value)} /></Field>
     <div className="actions"><button className="primary" disabled={busy || !answer.trim()} type="submit">send</button></div>
   </form>
 }

@@ -628,6 +628,7 @@ input, textarea, [contenteditable="true"] { caret-color: var(--accent); }
 .toggle.is-arrived span { border-color: var(--accent); background: var(--accent); }
 .row.is-ordered { -webkit-touch-callout: none; user-select: none; }
 .secondary { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); color: var(--accent); }
+.issue-replies button { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); color: var(--accent); }
 .composer-mic { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); }
 .turn.user { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
 .history-list li.is-current { background: color-mix(in srgb, var(--accent) 14%, transparent); }
