@@ -28,6 +28,7 @@ import { LifeWheel, wheelHue } from './LifeWheel'
 import { hasPhoneRest, MoneyDetail, MoneySheet, RestDetail } from './MoneyRest'
 import { SliceJournal } from './SliceJournal'
 import { SliceHead } from './SliceRating'
+import { GoalDashboards } from '../goals/GoalDashboard'
 
 type LogKind = 'connection' | 'did' | 'money' | 'rest' | 'notes'
 
@@ -128,7 +129,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
   const commitment = [...product.commitments].reverse().find((item) => item.domain === domain)
   const receipt = commitment ? buildWeekReceipt(commitment, product.activities.filter((item) => item.domain === domain), product.dayOverrides) : undefined
   const waiting = product.delegations.filter((item) => item.domain === domain && item.status !== 'delivered')
-  const ring = domain === 'personal' ? buildLifeRing(product.ringEvidence, product.ringCommitments, currentDay, product.ringOff, product.bodyTracker && bodyReading(product.bodyTracker, currentDay), { money: moneyReading(product.moneyGoals, product.moneySnapshots, currentDay), rest: restReading(product.restDays, product.restGoals, currentDay), areas: areaReadings(product, currentDay, { projects: product.projects, projectSteps: product.projectSteps, projectGoals: product.projectGoals, activities: product.activities, journalDays, logs: tripLogs }), ratings: product.sliceRatings }) : []
+  const ring = domain === 'personal' ? buildLifeRing(product.ringEvidence, product.ringCommitments, currentDay, product.ringOff, product.bodyTracker && bodyReading(product.bodyTracker, currentDay), { money: moneyReading(product.moneyGoals, product.moneySnapshots, currentDay), rest: restReading(product.restDays, product.restGoals, currentDay), areas: areaReadings(product, currentDay, { projects: product.projects, projectSteps: product.projectSteps, projectGoals: product.projectGoals, activities: product.activities, journalDays, logs: tripLogs, goals: product.goals }), ratings: product.sliceRatings }) : []
   // Connection is one slice on the wheel until it is tapped; then its three show, and each opens on its own.
   const split = domain === 'personal' ? ring.find((arc) => arc.parts && arc.domain === slice) : undefined
   const open = domain === 'personal' && !split ? openSlices(ring).find((arc) => sliceName(arc) === slice) : undefined
@@ -173,6 +174,7 @@ export function ProgressView({ domain, product, tasks, currentDay, heldEvents, o
     {open?.domain === 'rest' && hasPhoneRest(product) && <RestDetail arc={open} product={product} day={currentDay} onProduct={onProduct} onCheckIn={() => setLog('rest')} />}
     {open?.area && <AreaDetail key={openName} arc={open} product={product} tasks={tasks} today={currentDay} journalDays={journalDays} onProduct={onProduct} onGoals={onGoals} onProject={onProject} />}
     {open && !open.money && !open.rest && !open.area && <SliceDetail key={open.domain} arc={open} onGoals={onGoals} />}
+    {open && openName && !isConnectionPart(openName) && <GoalDashboards area={open.domain} product={product} today={currentDay} onProduct={onProduct} />}
     {split && <Card className="slice-detail">
       <ul className="goals" style={{ '--hue': wheelHue[split.domain] } as React.CSSProperties}>{split.parts!.map((part) => <li className={`goal${part.focus ? ' is-loud' : ''}`} key={part.part}>
         <button type="button" onClick={() => openSlice(part.part!)}><span className="row-title">{part.part}</span><small>{part.fill === undefined ? '' : `${Math.round(part.fill * 100)}%`}{part.stale ? `${part.fill === undefined ? '' : ' · '}check-in due` : ''}</small></button>

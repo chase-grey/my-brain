@@ -5,7 +5,8 @@
 
 import { isSliceProject, projectsWork, type ProjectGoal } from './projectPlan'
 import type { ProjectStep } from './projectSteps'
-import type { Activity, LifeDomain, Project } from './types'
+import type { Activity, Goal, LifeDomain, Project } from './types'
+import { finishedGoalsLift } from '../goals/goalData'
 
 export const CHECK_AREAS = ['purpose', 'connection', 'mind', 'creativity', 'projects'] as const
 export type CheckArea = typeof CHECK_AREAS[number]
@@ -88,6 +89,8 @@ export type AreaContext = {
   journalDays?: string[]
   /** Records kept somewhere else that count as logs (trips, issue #84). Never stored with the area's own. */
   logs?: AreaLog[]
+  /** Goals planned from his words (issue #44): one finished lately raises its slice. */
+  goals?: Goal[]
 }
 
 /** The area's own logs and those the context brings. */
@@ -194,7 +197,9 @@ export function areaReading(area: CheckArea, state: AreaFields, today: string, c
   const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
   // Projects also fills from how far along its projects' steps, sub-projects and goals are (issue #88).
   const work = area === 'projects' && context.projects ? projectsWork({ projects: context.projects, projectSteps: context.projectSteps ?? [], projectGoals: context.projectGoals }) : undefined
-  const parts = [answers.length ? average(answers) : undefined, challenges.length ? average(challenges.map((item) => item.score)) : undefined, work].filter((value): value is number => value !== undefined)
+  // A goal planned under this slice and finished lately raises it (issue #44).
+  const lift = !part && context.goals ? finishedGoalsLift(context.goals, area, today) : undefined
+  const parts = [answers.length ? average(answers) : undefined, challenges.length ? average(challenges.map((item) => item.score)) : undefined, work, lift].filter((value): value is number => value !== undefined)
   const from = daysAgo(today, 28)
   const slices = area === 'connection' && !part ? Object.fromEntries(CONNECTION_PARTS.map((item) => [item, areaReading(area, state, today, context, item)])) as Record<ConnectionPart, AreaReading> : undefined
   const fills = slices ? Object.values(slices).flatMap((item) => item.fill ?? []) : parts

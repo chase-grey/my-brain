@@ -16,6 +16,7 @@ import { ExtraTimeCard, type ProjectChoice } from './ExtraTime'
 import { elsewhereHint } from '../domain/whereabouts'
 import { isHere, spotNames, type Spot } from '../domain/places'
 import { GoneCard, WherePicker } from './Whereabouts'
+import type { GoalDue } from '../goals/goalData'
 
 export const energyOptions: { value: Energy; label: string }[] = [
   { value: 'shallow', label: 'light' },
@@ -87,7 +88,9 @@ export function CalendarCard({ events }: { events: CalendarBlock[] }) {
   </Card>
 }
 
-export function TodayView({ domain, currentDay, place, here = {}, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], projectChoices = [], onAddSteps, onProject, onProjectOff }: {
+export function TodayView({ domain, currentDay, place, here = {}, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], projectChoices = [], onAddSteps, onProject, onProjectOff, goalsDue = [] }: {
+  /** Goals in their last week, while he is where their work is done (issue #44). */
+  goalsDue?: GoalDue[]
   /** Opens the retriage step for the overdue tasks that are not starred. */
   onRetriage?: () => void
   /** The projects pulled into today, each with the steps picked for it. */
@@ -159,8 +162,11 @@ export function TodayView({ domain, currentDay, place, here = {}, placeOverride,
     <GoneCard gone={gone} asking={askingGone} currentDay={currentDay} onGone={onGone} onCancel={() => setAskingGone(false)} />
 
     <Card title="today" aside={listed > 0 && <span className="count" key={done}>{done}/{listed}</span>}>
-      {open.length || ownRow.length || toRetriage.length
+      {open.length || ownRow.length || toRetriage.length || goalsDue.length
         ? <ul className="rows">
+          {goalsDue.map((due) => <li className="row goal-due" key={due.goal.id}>
+            <button className="row-main" type="button" onClick={() => onProject?.(due.project.id)}><span className="row-title">{due.goal.title}</span><small>{`${duration(due.leftMin)} left · by ${weekday(due.day)}`}</small></button>
+          </li>)}
           {ownRow.map((task) => <TaskRow key={task.id} task={task} done={false} hint={commitmentHint(task, currentDay, place, here)} onToggle={() => onToggle(task.id)} onOpen={() => onOpen(task.id)} />)}
           {toRetriage.length > 0 && <li className="row retriage-row">
             <button className="row-main" type="button" onClick={onRetriage}><span className="row-title">{retriageLabel(toRetriage.length)}</span></button>
