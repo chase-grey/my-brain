@@ -14,6 +14,7 @@ import { errorLine, noteDevice } from '../deviceLog'
 import { useVoice } from '../voice/useVoice'
 import { useRecordings } from '../voice/useRecordings'
 import { RecordingChips } from '../voice/RecordingChips'
+import { Waveform } from '../voice/Waveform'
 import { journalAttachment, journalDays, journalPath, type JournalStore } from '../journal/journal'
 import { JournalDays } from '../journal/JournalDays'
 import { WorkJournal } from '../journal/workJournal'
@@ -1044,7 +1045,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
             <ComposerPrimitive.Root className="composer">
               <MessageBox placeholder={composerPlaceholder({ checkingWork: lookingForWork || borrow === 'checking', openingMail, voice: voice.state })} />
               {button === 'voice'
-                ? <button className={`composer-mic${voice.state !== 'idle' ? ` is-${voice.state}` : ''}`} type="button" aria-pressed={voice.on} aria-label={voice.on ? 'stop' : 'talk'} disabled={sending && !voice.on} onClick={voice.toggle}><Icon name="waveform" size={20} /></button>
+                ? <button className={`composer-mic${voice.state !== 'idle' ? ` is-${voice.state}` : ''}`} type="button" aria-pressed={voice.on} aria-label={voice.on ? 'stop' : 'talk'} disabled={sending && !voice.on} onClick={voice.toggle}><Waveform live={voice.state === 'listening' || voice.state === 'recording'} /></button>
                 : attached.length
                   ? <button className="composer-send" type="button" aria-label="send" disabled={sending || reading} onClick={sendAttached}><Icon name="send" size={18} /></button>
                   : <ComposerPrimitive.Send className="composer-send" aria-label="send"><Icon name="send" size={18} /></ComposerPrimitive.Send>}
