@@ -8,6 +8,7 @@ import { RING_DOMAINS, type RingArc } from '../domain/lifeRing'
 import { ratingOf } from '../domain/sliceRating'
 import { deviceTripLogs, isTripLog } from '../trips/tripProgress'
 import { projectLeftMin } from '../domain/allTasks'
+import { standingLabel } from '../domain/standing'
 import type { Task } from '../domain/types'
 import { duration, newId, shortDate } from '../format'
 import { Icon } from '../navIcons'
@@ -235,13 +236,16 @@ export function AreaDetail({ arc, product, tasks = [], today, journalDays, onPro
   const logs = logsOf(product, context).filter((log) => log.area === area && (!part || partOf(log) === part)).sort((a, b) => b.on.localeCompare(a.on)).slice(0, 5)
   const titleOf = (id?: string) => things.find((item) => item.thing.id === id)?.thing.title
   const facts = area === 'mind' ? mindFacts(product, today, journalDays) : undefined
-  const done = area === 'projects' ? product.projects.filter((project) => project.domain === 'personal' && project.status === 'done') : []
+  // A standing project that is done is still one of the things above, saying so, not one of the finished.
+  const done = area === 'projects' ? product.projects.filter((project) => project.domain === 'personal' && project.status === 'done' && !project.standing) : []
 
   function meta(item: AreaThing): string {
     const parts: string[] = []
     if (area === 'projects') {
       const project = product.projects.find((entry) => projectThingId(entry.id) === item.id)
       if (project) {
+        const status = standingLabel(project)
+        if (status) parts.push(status)
         const work = projectWork(project, product, product.activities, today)
         if (work.tasks) parts.push(`${work.tasks} ${work.tasks === 1 ? 'task' : 'tasks'}`)
         if (work.minutes) parts.push(duration(work.minutes))

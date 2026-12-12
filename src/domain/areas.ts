@@ -3,6 +3,7 @@
 // a month. A thing can carry a streak he types in. A challenge is a count toward a target, with or without a date.
 // Logging is optional: a log is a record, and it moves any open challenge on the same thing.
 
+import { isListedProject } from './standing'
 import type { Activity, LifeDomain, Project } from './types'
 
 export const CHECK_AREAS = ['purpose', 'connection', 'mind', 'creativity', 'projects'] as const
@@ -127,11 +128,14 @@ export const daysAgo = (today: string, days: number) => iso(ms(today) - days * d
 
 export const projectThingId = (projectId: string) => `project:${projectId}`
 
-/** The things in an area. In projects they are the personal projects still open, each with the answer kept for it. */
+/**
+ * The things in an area. In projects they are the personal projects still open, and the standing ones whether
+ * open or done (issue #89), each with the answer kept for it.
+ */
 export function thingsOf(area: CheckArea, state: AreaFields, projects: Project[] = [], part?: ConnectionPart): AreaThing[] {
   if (area !== 'projects') return state.areaThings.filter((item) => item.area === area && inPart(item, part))
   return projects
-    .filter((project) => project.domain === 'personal' && project.status === 'active' && (!project.servesDomain || project.servesDomain === 'projects'))
+    .filter((project) => project.domain === 'personal' && isListedProject(project) && (!project.servesDomain || project.servesDomain === 'projects'))
     .map((project) => ({ ...state.areaThings.find((item) => item.id === projectThingId(project.id)), id: projectThingId(project.id), area, title: project.title }))
 }
 

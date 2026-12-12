@@ -40,7 +40,8 @@ import type { Attachment } from './companion/attachments'
 import { WorkJournal } from './journal/workJournal'
 import { withChallengeIn, withThingIn } from './domain/areas'
 import { buildPlanSummary, companionGoal, companionTask, progressItems, summarizeBlock, summarizeGoal, summarizeProject, summarizeStep, summarizeTask, type CompanionActions, type GoalChanges } from './companion/companionTools'
-import { openSteps, sessionsOn, stepIdOf, stepsDoneOn, stepsOf, withOpenSteps, withSession, withStepToggled, withoutOpenSteps, withoutSession } from './domain/projectSteps'
+import { openSteps, sessionsOn, stepIdOf, stepsDoneOn, stepsOf, withOpenSteps, withSession, withStepToggled, withoutSession } from './domain/projectSteps'
+import { isListedProject, withProjectDone, withProjectReopened } from './domain/standing'
 import { blockProblem, blockSpan, blocksFor, reconcileBlock, withBlockChange, type BlockCalendar, type BlockInput, type TimeBlock } from './domain/timeBlock'
 import { Icon, type IconName } from './navIcons'
 import { newId, today } from './format'
@@ -1139,10 +1140,17 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     applyProduct((current) => withStepToggled(current, stepId, new Date().toISOString(), () => newId('activity')))
   }
 
-  /** A finished project leaves the lists, drops the steps it never got to, and gives its blocked time back. */
+  /**
+   * A finished project gives its blocked time back. A one-off leaves the lists and drops the steps it never got
+   * to; a standing one stays, reads done and keeps all its work until it is reopened (`withProjectDone`).
+   */
   function finishProject(id: string): void {
     releaseBlocks({ projectId: id })
-    applyProduct((current) => withoutOpenSteps({ ...current, projects: current.projects.map((item) => item.id === id ? { ...item, status: 'done' } : item) }, id))
+    applyProduct((current) => withProjectDone(current, id))
+  }
+
+  function reopenProject(id: string): void {
+    applyProduct((current) => withProjectReopened(current, id))
   }
 
   const ownProject = (id: string) => productRef.current.projects.some((project) => project.id === id && project.domain === activeDomain)
@@ -1636,7 +1644,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   // The projects that could be worked on today: ones with steps left.
   const planProjects = activeProjects.filter((project) => openSteps(product, project.id).length > 0)
   const sessions = sessionsOn(product, currentDay, activeDomain)
-  const shownProject = projectOpen && (activeProjects.find((project) => project.id === projectOpen.id) ?? (projectOpen.planning && planProjects.length === 1 ? planProjects[0] : undefined))
+  // A standing project that is done still opens, to be reopened or added to.
+  const shownProject = projectOpen && (product.projects.find((project) => project.id === projectOpen.id && project.domain === activeDomain && isListedProject(project)) ??(projectOpen.planning && planProjects.length === 1 ? planProjects[0] : undefined))
   const canBlock = Boolean(blockCalendar())
   const openProject = (id: string) => setProjectOpen({ id })
   // A task he made on another device arrives sorted as soon as its guess comes, with no confirm step (issue #67).
@@ -1717,7 +1726,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
         {shownView === 'sessions' && <SessionsView />}
         {shownView === 'progress' && <ProgressView domain={activeDomain} product={product} tasks={tasks} journalVault={activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : undefined} currentDay={currentDay} heldEvents={heldEvents} onOpenNote={(path) => { setNoteStart({ path }); setView('notes') }} onNewEntry={(slice) => { setNoteStart({ journal: slice }); setView('notes') }} onProduct={setProduct} onGoals={() => setView('goals')} onReview={reviews.open} readMoney={activeDomain === 'personal' ? moneyReader(settings) : undefined} findsModel={activeDomain === 'personal' && settings.aiMode !== 'off' ? () => guessModel('personal', settings) : undefined} onStoreItems={insertStoreItems} onProject={openProject} />}
         {shownView === 'chat' && chat}
-        {shownView === 'goals' && <GoalsView domain={activeDomain} product={product} tasks={tasks} currentDay={currentDay} heldEvents={heldEvents} canHold={activeDomain === 'personal' && connectionStatus === 'connected'} holdError={syncError} onProduct={setProduct} onEditGoal={(id, changes) => { updateGoal(id, changes) }} onHold={(id) => holdAction(() => holdGoal(id))} onRelease={(id) => holdAction(() => releaseGoal(id))} onProject={openProject} onProjectDone={finishProject} />}
+        {shownView === 'goals' && <GoalsView domain={activeDomain} product={product} tasks={tasks} currentDay={currentDay} heldEvents={heldEvents} canHold={activeDomain === 'personal' && connectionStatus === 'connected'} holdError={syncError} onProduct={setProduct} onEditGoal={(id, changes) => { updateGoal(id, changes) }} onHold={(id) => holdAction(() => holdGoal(id))} onRelease={(id) => holdAction(() => releaseGoal(id))} onProject={openProject} onProjectDone={finishProject} onProjectReopen={reopenProject} />}
         {shownView === 'stores' && <StoresView activeStore={activeStore} tasks={tasks} order={settings.storeOrder} onStore={setActiveStore} onToggle={toggleComplete} onOrderState={setOrderState} onStoreToggle={toggleItemStore} onAdd={addTask} onDelete={(id) => { removeTask(id) }}
           onOrder={(store, names) => changeSettings((current) => ({ ...current, storeOrder: withStoreOrder(current.storeOrder, store, names) }))} />}
         {(shownView === 'notes' || shownView === 'journal') && <Suspense fallback={<header className="view-head"><h1>{shownView}</h1></header>}><NotesView key={activeDomain} domain={activeDomain} settings={settings} vault={activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : workJournal} projects={activeDomain === 'work' ? activeProjects : undefined} onSettings={() => setView('settings')} onChat={(attachment) => { setChatAttachment(attachment); setView('chat') }} start={noteStart} onStarted={noteStarted} /></Suspense>}
@@ -1741,7 +1750,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     </div>
 
     {docked && <aside className="dock">{chat}</aside>}
-    {projectOpen && shownProject && <ProjectSheet key={shownProject.id} project={shownProject} product={product} tasks={tasks} today={currentDay} planning={projectOpen.planning} canBlock={canBlock} onProduct={setProduct} onTask={toggleComplete} onOpenTask={editTask} onAddTask={insertTask} onBlock={blockTime} onUnblock={(id) => holdAction(() => unblockTime(id))} onDone={() => finishProject(shownProject.id)} onClose={() => setProjectOpen(undefined)} />}
+    {projectOpen && shownProject && <ProjectSheet key={shownProject.id} project={shownProject} product={product} tasks={tasks} today={currentDay} planning={projectOpen.planning} canBlock={canBlock} onProduct={setProduct} onTask={toggleComplete} onOpenTask={editTask} onAddTask={insertTask} onBlock={blockTime} onUnblock={(id) => holdAction(() => unblockTime(id))} onDone={() => finishProject(shownProject.id)} onReopen={() => reopenProject(shownProject.id)} onClose={() => setProjectOpen(undefined)} />}
     {projectOpen && !shownProject && projectOpen.planning && planProjects.length > 0 && <ProjectPicker projects={planProjects} product={product} onPick={(id) => setProjectOpen({ id, planning: true })} onClose={() => setProjectOpen(undefined)} />}
     {retriaging && toRetriage.length > 0 && shownView === 'today' && <RetriageSheet key={activeDomain} tasks={toRetriage} currentDay={currentDay} onUpdate={updateTasks}
       onChat={(attachment) => { setChatAttachment(attachment); setRetriaging(false); if (!docked) setView('chat') }} onClose={() => setRetriaging(false)} />}

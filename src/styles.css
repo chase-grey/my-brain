@@ -122,6 +122,11 @@ button.row-main { min-height: 3rem; }
 .note.is-error { color: var(--text); }
 .note.is-good { color: var(--text); font-size: 1rem; text-align: center; }
 .fit { padding: 0.5rem 0 0.4rem; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+/* A standing project's open or done: done reads as earned and wears the accent; open is plain text. */
+.project-status { align-self: flex-start; margin: 0; color: var(--accent); font-size: 0.85rem; font-weight: 600; }
+.project-status.is-open { color: var(--text); }
+label.check { display: flex; gap: 0.5rem; align-items: center; color: var(--text); font-size: 0.9rem; }
+label.check input { accent-color: var(--accent); }
 /* A repeating task's streak: the count, and the last five weeks a day at a time. Done wears the accent, a freeze its ring, a miss an empty ring, a day off a dot. */
 .streak-count { padding: 0.1rem 0 0.6rem; color: var(--muted); }
 .streak-count strong { margin-right: 0.15rem; color: var(--text); font-size: 2rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
