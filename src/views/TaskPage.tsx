@@ -159,7 +159,6 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
   const repeats = Boolean(rule.recurrence)
   const reminds = takesReminder({ domain, recurrence: rule.recurrence })
   const notifiable = repeats && domain === 'personal'
-  const [showDetails, setShowDetails] = useState(Boolean(existingTask ?? draft))
   const [blocking, setBlocking] = useState(false)
   const [kind, setKind] = useState<NewKind>('task')
   // The email a task was made from stays with it, to read here and open in my mail.
@@ -198,7 +197,8 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
       ...existingTask, id, taskId: existingTask?.taskId ?? id, domain, title: cleanTitle, notes: notes || undefined, mail,
       dueDate: repeats ? undefined : dueDate || undefined, hiddenUntil: repeats ? undefined : hiddenUntil || undefined, remindAt: reminds && remindAt ? remindAt : undefined, completed: existingTask?.completed ?? false,
       estimateMin, originalEstimateMin: existingTask?.originalEstimateMin ?? estimateMin, priority, energy,
-      planDate: existingTask?.planDate ?? (showDetails ? today() : undefined),
+      // The details are always open (issue #68), so a new task is saved as one filled in on them.
+      planDate: existingTask?.planDate ?? today(),
       place: domain === 'personal' ? (places.length ? places : undefined) : ['office'],
       spots: domain === 'personal' ? keptSpots(spots, savedPlaces) : undefined,
       storeType: domain === 'personal' && storeType && !repeats ? storeType : undefined,
@@ -206,7 +206,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
       stores: domain === 'personal' && storeType && storeType === existingTask?.storeType ? existingTask.stores : undefined,
       projectId: projectId || undefined,
       pinned: existingTask?.pinned ?? false, carries: existingTask?.carries ?? 0,
-      metadataComplete: existingTask ? true : showDetails || repeats,
+      metadataComplete: true,
     }
     // A repeating task keeps its days and streak through any change, and says when it was changed for the other devices.
     const task: Task = repeats ? { ...withRule(base, rule, today()), timeWindow, notifyAt: notifiable && notify ? validClock(notifyAt) ?? notifyStart : undefined, changedAt: new Date().toISOString() } : base
@@ -235,7 +235,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
     {kind === 'task' && <form className="stack task-form" onSubmit={submit}>
       <Field label="task"><input autoFocus={!existingTask && !draft} value={title} onChange={(event) => setTitle(event.target.value)} required /></Field>
 
-      {showDetails && <>
+      <>
         {canRepeat && <Field label="repeats"><select value={repeat} onChange={(event) => setRepeat(event.target.value)}>{repeatOptions.filter((option) => option.value !== 'no' || !existingTask).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field>}
         {canRepeat && repeat === 'days' && <div className="field"><span>days</span><Chips label="days" options={weekdayOptions} values={repeatOn.map(String)} onToggle={(value) => setRepeatOn((current) => toggleValue(current, Number(value)))} /></div>}
         {repeats && <div className="field"><span>when</span><Segmented label="when" options={windowOptions} value={timeWindow} onChange={setTimeWindow} /></div>}
@@ -257,14 +257,13 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
         </>}
         {projects.length > 0 && <Field label="project"><select value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">none</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></Field>}
         <Field label="notes"><textarea rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} /></Field>
-      </>}
+      </>
       {mail && <MailNote mail={mail} mailAppUrl={mailAppUrl} />}
 
       {onUnblock && <BlockList blocks={blocks} onUnblock={onUnblock} />}
 
       <div className="actions">
         <button className="primary" type="submit" disabled={!title.trim() || (canRepeat && repeat === 'days' && !repeatOn.length)}>{existingTask ? 'save' : 'add task'}</button>
-        {!showDetails && <button className="secondary" type="button" onClick={() => setShowDetails(true)}>add details</button>}
         {existingTask && onChat && <button className="secondary" type="button" onClick={addToChat}>add to chat</button>}
         <button className="plain" type="button" onClick={onCancel}>cancel</button>
       </div>
