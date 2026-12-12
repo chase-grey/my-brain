@@ -4,7 +4,7 @@ import { describeAction } from '../companion/actions'
 import { buildSystemPrompt } from '../companion/companionPrompt'
 import { companionTools, executeTool, type CompanionActions, type PlanSummary } from '../companion/companionTools'
 import { syncedFields } from '../settingsSync'
-import { GitHubIssues, issueBodyLimit, mayReportIssues, reportingOn, switchReporting, issueProgress, issuesWaiting, shownIssues, type IssueStore, type TrackedIssue } from './issues'
+import { GitHubIssues, issueBodyLimit, forgetReportingForReload, mayReportIssues, reportingOn, switchReporting, issueProgress, issuesWaiting, shownIssues, type IssueStore, type TrackedIssue } from './issues'
 
 const actions = {} as CompanionActions
 const summary: PlanSummary = { today: '2026-11-25', openCount: 0, dueToday: [], overdue: [], thisWeek: [], suggested: [], goals: [], projects: [] }
@@ -118,6 +118,24 @@ describe('reporting an issue from chat', () => {
     expect(reportingOn()).toBe(true)
     switchReporting(false)
     expect(reportingOn()).toBe(false)
+  })
+
+  it('keeps report issues on through a reload while he is away, and off again once the app is closed', () => {
+    const session = new Map<string, string>()
+    const store = { getItem: (key: string) => session.get(key) ?? null, setItem: (key: string, value: string) => void session.set(key, value), removeItem: (key: string) => void session.delete(key) }
+    switchReporting(true, store)
+    // Off screen on another tab, the app reloads onto an update: the switch comes back on.
+    forgetReportingForReload()
+    expect(reportingOn(store)).toBe(true)
+    // Closing the app empties the session's storage: it opens off.
+    forgetReportingForReload()
+    expect(reportingOn({ getItem: () => null, setItem: () => {}, removeItem: () => {} })).toBe(false)
+    // Turned off by the switch, it stays off through a reload.
+    switchReporting(true, store)
+    switchReporting(false, store)
+    forgetReportingForReload()
+    expect(reportingOn(store)).toBe(false)
+    forgetReportingForReload()
   })
 
   it('carries the issue token to the other devices with the other keys', () => {
