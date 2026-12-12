@@ -316,7 +316,7 @@ label.check input { accent-color: var(--accent); }
 .turn.user :is(.turn-image, .turn-file):not(:last-child) { margin-bottom: 0.35rem; }
 .composer-mic { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--border); border-radius: 50%; color: var(--muted); background: var(--surface-2); }
 .composer-mic[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
-.composer-mic:is(.is-listening, .is-recording) { border-color: var(--accent); color: var(--accent); animation: listening 1.4s ease-in-out infinite; }
+.composer-mic:is(.is-listening, .is-recording) { border-color: var(--accent); background: var(--accent); color: var(--on-accent); animation: listening 1.4s ease-in-out infinite; }
 .composer-mic.is-speaking { background: var(--accent); color: var(--on-accent); }
 .composer-mic:disabled { opacity: 0.5; }
 /* notes: a list of folders and notes, and a note as a page that scrolls inside the view with its toolbar at the bottom */
@@ -358,6 +358,8 @@ label.check input { accent-color: var(--accent); }
 .slice-notes .note-card-title { width: 100%; white-space: pre-wrap; overflow: visible; }
 .notes-mic[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 .notes-mic.is-listening { animation: listening 1.4s ease-in-out infinite; }
+/* listening, the waveform button is filled with the accent and its bars move with the sound (issue #51) */
+.icon-button.notes-mic.is-listening, .icon-button.notes-mic.is-listening:hover { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 /* a note's page does not scroll itself: the words scroll inside it and the formatting bar stays under them */
 .chat-history.notes-page { gap: 0; padding: 0; overflow: hidden; }
 .notes-about { padding-bottom: 0.6rem; }

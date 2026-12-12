@@ -16,6 +16,7 @@ import { cannotHear, endMessage } from '../voice/useVoice'
 import { canRecord, startRecording, stopRecording } from '../voice/recordings'
 import { useRecordings } from '../voice/useRecordings'
 import { RecordingChips } from '../voice/RecordingChips'
+import { Waveform } from '../voice/Waveform'
 import { arrange, followDelete, followMove, keepArrangement, keepEmptied, loadArrangement, loadEdited, readEdited, syncArrangement, tidied, toggleFavorite, withGroup, withOrder, withoutGroup, type Arrangement } from './arrange'
 import { NoteEditor } from './NoteEditor'
 import { NotesList } from './NotesList'
@@ -418,7 +419,7 @@ function NotePage({ path, newEntry, entryTag, notes, groups, favorite, onFavorit
     <header className="view-head">
       <button className="icon-button" type="button" aria-label="back" onClick={onBack}><Icon name="back" /></button>
       <h1>{noteTitle(path)}</h1>
-      {canListen && shown && <button className={`icon-button notes-mic${listening ? ' is-listening' : ''}`} type="button" aria-pressed={listening} aria-label={listening ? 'stop' : 'talk'} onClick={() => (listening ? stop() : listen())}><Icon name="waveform" size={20} /></button>}
+      {canListen && shown && <button className={`icon-button notes-mic${listening ? ' is-listening' : ''}`} type="button" aria-pressed={listening} aria-label={listening ? 'stop' : 'talk'} onClick={() => (listening ? stop() : listen())}><Waveform live={listening} /></button>}
       {shown && <Menu items={[
         ...tidyTools.map((tool) => ({ label: tool.label, onSelect: () => { stop(); void tidying.run(tool.id) }, disabled: pending })),
         ...(journalDay(path) ? [{ label: tagging === undefined ? 'tag' : 'done tagging', onSelect: () => setTagging(tagging === undefined ? cursorEntry() : undefined), disabled: pending }] : []),

@@ -4,6 +4,7 @@
 import { isNativeApp } from '../native/platform'
 import { listenNatively, speakNatively } from './nativeSpeech'
 import { errorLine, noteDevice } from '../deviceLog'
+import { soundHeard } from './micLevel'
 
 export type ListenEnd = 'done' | 'silence' | 'blocked' | 'unavailable' | 'cancelled' | 'error'
 /** `speech` says someone has started talking in this stretch, from a recognizer that gives no words until the stretch is over. */
@@ -173,7 +174,11 @@ export function dictate(
     stretches += 1
     cancelStretch = hear((event) => {
       if (finished) return
-      if (event.kind !== 'end') failures = 0
+      if (event.kind !== 'end') {
+        failures = 0
+        // The waveform moves with it where the microphone's level cannot be measured (issue #51).
+        soundHeard()
+      }
       if (event.kind === 'interim') {
         if (event.text === stretch) return
         stretch = event.text
