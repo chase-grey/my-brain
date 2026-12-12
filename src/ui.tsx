@@ -3,6 +3,7 @@ import { Icon, type IconName } from './navIcons'
 import { duration, today } from './format'
 import type { Task } from './domain/types'
 import { streakLine } from './domain/routine'
+import { useBack } from './back'
 
 export function Card({ title, icon, aside, children, className = '' }: { title?: ReactNode; /** A mark beside the title, for screens of many cards that are found by eye (settings). */ icon?: IconName; aside?: ReactNode; children?: ReactNode; className?: string }) {
   return <section className={`card ${className}`.trim()}>
@@ -15,6 +16,9 @@ export type MenuItem = { label: string; onSelect: () => void; disabled?: boolean
 
 export function Menu({ label = 'more', items, align = 'end', children, controls }: { label?: string; items: MenuItem[]; align?: 'start' | 'end'; children?: ReactNode; /** Pickers shown above the items; choosing in one leaves the menu open. */ controls?: ReactNode }) {
   const details = useRef<HTMLDetailsElement>(null)
+  // Back closes an open menu and nothing else (issue #80).
+  const [open, setOpen] = useState(false)
+  useBack(open, () => { if (details.current) details.current.open = false; setOpen(false) })
   useEffect(() => {
     const element = details.current
     if (!element) return
@@ -26,7 +30,7 @@ export function Menu({ label = 'more', items, align = 'end', children, controls 
     return () => document.removeEventListener('pointerdown', close)
   }, [])
   const iconed = items.some((item) => item.icon)
-  return <details className={`menu menu-${align}`} ref={details}>
+  return <details className={`menu menu-${align}`} ref={details} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary aria-label={label} title={label}>{children ?? <Icon name="more" />}</summary>
     <div className={`menu-list${iconed ? ' has-icons' : ''}`} role="menu">
       {controls}
@@ -112,6 +116,8 @@ export function Field({ label, children, className = '' }: { label: string; chil
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
+  // Back closes the sheet; the screen under it stays (issue #80).
+  useBack(true, onClose)
   return <dialog className="sheet" ref={dialog} aria-label={title} onCancel={onClose} onClose={onClose} onClick={(event) => { if (event.target === dialog.current) onClose() }}>
     <div className="sheet-body"><h2>{title}</h2>{children}</div>
   </dialog>

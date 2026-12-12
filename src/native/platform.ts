@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core'
+import { pressBack } from '../back'
 
 /** True inside the android shell, false in a browser or the installed web app. */
 export function isNativeApp(): boolean {
@@ -19,6 +20,23 @@ export function hashForAppUrl(url: string): string | undefined {
   if (parsed.protocol !== 'mybrain:') return undefined
   const route = `${parsed.host}${parsed.pathname}`.replace(/\/+$/, '')
   return route ? `#${route}` : undefined
+}
+
+/**
+ * Takes android's back button from the shell (issue #80). Without this the shell steps the webview back
+ * through its history, so back left the screen with a menu still open over it.
+ */
+export async function followBackButton(): Promise<void> {
+  if (!isNativeApp()) return
+  const { App } = await import('@capacitor/app')
+  await App.addListener('backButton', ({ canGoBack }) => {
+    pressBack(canGoBack, {
+      hash: location.hash,
+      back: () => history.back(),
+      home: () => location.replace('#today'),
+      exit: () => { void App.exitApp() },
+    })
+  })
 }
 
 /** Follows widget and shortcut links into the app, on a cold start and while it is already open. */
