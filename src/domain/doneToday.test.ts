@@ -31,8 +31,40 @@ describe('done today', () => {
     expect(titles(tasks, [ticked('bins', '09:10')])).toEqual(['bins', 'stretch'])
   })
 
-  it('lists something bought', () => {
-    expect(titles([task('milk', { completed: true, storeType: 'grocery' })], [ticked('milk', '12:00')])).toEqual(['milk'])
+  it('lists something bought under its store, as one task', () => {
+    expect(titles([task('milk', { completed: true, storeType: 'grocery' })], [ticked('milk', '12:00')])).toEqual(['grocery shopping'])
+  })
+
+  it('gathers each store’s things bought today into one row, where the last of them was bought, newest thing first', () => {
+    const tasks = [
+      task('milk', { completed: true, storeType: 'grocery' }), task('eggs', { completed: true, storeType: 'grocery' }),
+      task('cable', { completed: true, storeType: 'online' }), task('other junk', { completed: true, storeType: 'other' }),
+      task('bins', { completed: true }), task('dentist', { completed: true }),
+    ]
+    const activities = [ticked('milk', '09:00'), ticked('bins', '10:00'), ticked('eggs', '11:00'), ticked('cable', '08:00'), ticked('dentist', '12:00'), ticked('other junk', '07:00')]
+    const rows = doneToday(tasks, activities, today, 'personal')
+    expect(rows.map((row) => row.title)).toEqual(['dentist', 'grocery shopping', 'bins', 'online shopping', 'shopping'])
+    expect(rows[1].items?.map((item) => item.title)).toEqual(['eggs', 'milk'])
+    expect(rows[1].estimateMin).toBe(60)
+    expect(rows[0].items).toBeUndefined()
+  })
+
+  it('reads an old store name as the one it has now', () => {
+    expect(titles([task('charger', { completed: true, storeType: 'amazon' as never })], [ticked('charger', '12:00')])).toEqual(['online shopping'])
+  })
+
+  it('puts a routine ticked today among the tasks by when it was ticked', () => {
+    const tasks = [
+      task('stretch', { recurrence: 'daily', lastCompletedDate: today, changedAt: new Date(`${today}T15:00:00`).toISOString() }),
+      task('vitamins', { recurrence: 'daily', lastCompletedDate: today, changedAt: new Date(`${today}T08:00:00`).toISOString() }),
+      task('bins', { completed: true }), task('dentist', { completed: true }),
+    ]
+    expect(titles(tasks, [ticked('bins', '09:10'), ticked('dentist', '16:00')])).toEqual(['dentist', 'stretch', 'bins', 'vitamins'])
+  })
+
+  it('keeps the most recently ticked at the top whatever order things came in', () => {
+    const tasks = [task('a', { completed: true }), task('b', { completed: true }), task('c', { completed: true })]
+    expect(titles(tasks, [ticked('b', '13:00'), ticked('c', '08:00'), ticked('a', '17:45')])).toEqual(['a', 'b', 'c'])
   })
 
   it('keeps the two spaces apart', () => {

@@ -3,6 +3,7 @@ import type { CalendarBlock } from '../data/calendarGraphProvider'
 import type { InboxCounts } from '../data/mailGraphProvider'
 import { timeRange } from '../domain/calendar'
 import { isDoneToday } from '../domain/personalNow'
+import type { DoneItem } from '../domain/doneToday'
 import { localMoment, remindHint, remindLabel, remindedBy, upcoming } from '../domain/remind'
 import type { buildNowPlan } from '../domain/personalNow'
 import { placeOptions, priorityLabels, type TaskGuess } from '../domain/taskGuess'
@@ -41,11 +42,16 @@ export function commitmentHint(task: Task, currentDay: string, place: Place, her
   return undefined
 }
 
-/** What was ticked off today, each with its check to take it back. Not drawn until something is done. */
-export function DoneTodayCard({ tasks, onToggle, onOpen }: { tasks: Task[]; onToggle: (id: string) => void; onOpen: (id: string) => void }) {
+/**
+ * What was ticked off today, each with its check to take it back. Not drawn until something is done. A store's things
+ * bought are one row (`items`), naming them under it, and its check takes them all back.
+ */
+export function DoneTodayCard({ tasks, onToggle, onOpen }: { tasks: DoneItem[]; onToggle: (id: string) => void; onOpen: (id: string) => void }) {
   if (!tasks.length) return null
   return <Card title="done today" className="done-today" aside={<span className="count is-loud" key={tasks.length}>{tasks.length}</span>}>
-    <ul className="rows">{tasks.map((task) => <TaskRow key={task.id} task={task} done hint={undefined} onToggle={() => onToggle(task.id)} onOpen={task.storeType ? undefined : () => onOpen(task.id)} />)}</ul>
+    <ul className="rows">{tasks.map((task) => task.items
+      ? <TaskRow key={task.id} task={task} done hint={task.items.map((item) => item.title).join(' · ')} onToggle={() => { for (const item of task.items!) onToggle(item.id) }} />
+      : <TaskRow key={task.id} task={task} done hint={undefined} onToggle={() => onToggle(task.id)} onOpen={task.storeType ? undefined : () => onOpen(task.id)} />)}</ul>
   </Card>
 }
 
@@ -124,7 +130,7 @@ export function TodayView({ domain, currentDay, place, here = {}, placeOverride,
   onToggle: (id: string) => void
   onOpen: (id: string) => void
   /** What was ticked off today, for the card at the bottom. */
-  doneTasks: Task[]
+  doneTasks: DoneItem[]
   calendar: CalendarBlock[]
   inbox?: InboxCounts
   mailAppUrl: string
