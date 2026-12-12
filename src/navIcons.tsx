@@ -13,6 +13,8 @@ const paths = {
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   goals: 'M6 21V4M6 4h11l-2.5 4L17 12H6',
   sessions: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM7 10l3 2.5L7 15M12.5 15H16',
+  // A light bulb: what the chat keeps in mind (issue #79).
+  memories: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z',
   settings: 'M5 7h7M16 7h3M5 12h1M10 12h9M5 17h9M18 17h1M14 5v4M8 10v4M16 15v4',
   plus: 'M12 5v14M5 12h14',
   compose: 'M11 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5M17.6 4.4a1.4 1.4 0 0 1 2 2L12 14l-3 1 1-3z',

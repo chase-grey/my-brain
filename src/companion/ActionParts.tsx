@@ -6,21 +6,35 @@ import { smsLink } from './textDraft'
 
 // What the chat can do about an action after the fact. Undo closures live for the session only,
 // so a receipt offers undo only while one is still held for it.
-export type ActionHandlers = { canUndo(id: string): boolean; undo(id: string): Promise<void> }
+export type ActionHandlers = { canUndo(id: string): boolean; undo(id: string): Promise<void>; /** Opens a memory on the memories screen (issue #79). */ openMemory?: (name: string) => void }
 export const ActionHandlersContext = createContext<ActionHandlers>({ canUndo: () => false, undo: async () => {} })
 
-function Fields({ fields }: { fields?: CompanionAction['fields'] }) {
+/** The memory a receipt names, while it is still there to open: one remembered, or one whose forgetting did not happen. */
+export function memoryOf(action: Pick<CompanionAction, 'tool' | 'title' | 'status'>): string | undefined {
+  const there = action.tool === 'save_memory' ? action.status === 'done'
+    : action.tool === 'forget_memory' ? ['undone', 'dismissed', 'expired', 'failed'].includes(action.status)
+    : false
+  if (!there) return undefined
+  return /"([^"]+)"$/.exec(action.title)?.[1]
+}
+
+function Fields({ fields, onMemory }: { fields?: CompanionAction['fields']; onMemory?: () => void }) {
   if (!fields?.length) return null
   return <dl className="action-fields">
-    {fields.map((field) => <div className="action-field" key={field.label}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}
+    {fields.map((field) => <div className="action-field" key={field.label}><dt>{field.label}</dt><dd>{field.label === 'memory' && onMemory
+      ? <button className="action-receipt-open" type="button" onClick={onMemory}>{field.value}</button>
+      : field.value}</dd></div>)}
   </dl>
 }
 
 // A heavy action waiting on the user: title, what it touches, approve and dismiss. Approve is the one filled button.
 function ApprovalCard({ action, respond, busy }: { action: CompanionAction; respond: (approved: boolean) => void; busy: boolean }) {
+  const { openMemory } = useContext(ActionHandlersContext)
+  // A memory waiting to be forgotten is still there, so it opens like any other.
+  const memory = action.tool === 'forget_memory' ? /"([^"]+)"$/.exec(action.title)?.[1] : undefined
   return <div className="action-card" role="group" aria-label={action.title}>
     <div className="action-card-title">{action.title}</div>
-    <Fields fields={action.fields} />
+    <Fields fields={action.fields} onMemory={memory && openMemory ? () => openMemory(memory) : undefined} />
     <div className="action-card-foot">
       <button className="primary small" type="button" disabled={busy} onClick={() => respond(true)}>approve</button>
       <button className="secondary small" type="button" disabled={busy} onClick={() => respond(false)}>dismiss</button>
@@ -48,9 +62,13 @@ function Receipt({ action }: { action: CompanionAction }) {
       setUndoing(false)
     }
   }
+  const memory = handlers.openMemory ? memoryOf(action) : undefined
+  const words = <>{text}{action.status === 'failed' && action.error ? <small> · {action.error}</small> : null}</>
   return <div className={`action-receipt is-${tone}`}>
     <span className="action-receipt-mark" aria-hidden="true">{tone === 'ok' ? <Icon name="check" size={16} /> : tone === 'failed' ? '!' : '–'}</span>
-    <span className="action-receipt-text">{text}{action.status === 'failed' && action.error ? <small> · {action.error}</small> : null}</span>
+    {memory
+      ? <button className="action-receipt-text action-receipt-open" type="button" aria-label={`open memory ${memory}`} onClick={() => handlers.openMemory?.(memory)}>{words}</button>
+      : <span className="action-receipt-text">{words}</span>}
     {canUndo && <button className="link" type="button" disabled={undoing} onClick={() => void undo()}>undo</button>}
   </div>
 }

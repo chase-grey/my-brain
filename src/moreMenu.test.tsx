@@ -16,7 +16,7 @@ function menuItems(html: string): { label: string; inner: string }[] {
 it('gives every screen under … in both spaces an icon', () => {
   vi.stubGlobal('localStorage', { getItem: () => null })
   const screens = {
-    personal: ['tasks', 'notes', 'stores', 'trips', 'goals', 'settings'],
+    personal: ['tasks', 'notes', 'stores', 'trips', 'memories', 'goals', 'settings'],
     work: ['tasks', 'journal', 'progress', 'goals', 'sessions', 'settings'],
   } as const
   for (const domain of ['personal', 'work'] as const) {
@@ -27,6 +27,13 @@ it('gives every screen under … in both spaces an icon', () => {
       for (const entry of entries) expect(entry.inner, `${domain} ${screen}`).toMatch(/<span class="menu-icon"><svg[^>]*><path d="[^"]+"/)
     }
   }
+})
+
+it('offers memories under … in personal only (issue #79)', () => {
+  vi.stubGlobal('localStorage', { getItem: () => null })
+  const labels = (domain: 'personal' | 'work') => menuItems(renderToStaticMarkup(<Workspace activeDomain={domain} onDomain={() => {}} account={owner} onAccount={() => {}} />)).map((item) => item.label)
+  expect(labels('personal')).toContain('memories')
+  expect(labels('work')).not.toContain('memories')
 })
 
 it('draws stores as a shop front, not a cart', () => {
