@@ -10,7 +10,8 @@ import type { AiMode, AppSettings } from '../settings'
 import { loadGuide, restart, saveGuide } from '../tour'
 import { Card, Field, Segmented } from '../ui'
 import { AccentPicker } from './AccentPicker'
-import { IssuesCard } from './IssuesCard'
+import { IssuesCard, WaitingIssues } from './IssuesCard'
+import { useIssues } from '../issues/useIssues'
 import { syncedLabel } from '../lastSync'
 import { ShareCard } from './ShareCard'
 import { DeviceLog, SignInLog } from './SignInLog'
@@ -44,6 +45,9 @@ export function SettingsView({ domain, accountName, connectionStatus, settings, 
   onAccount: (account: DeviceAccount) => void
 }) {
   const update = useAppUpdate()
+  const showsIssues = domain === 'personal' && Boolean(account.owner || settings.issueToken)
+  // One read of the issues for both the questions at the top and the issues card further down.
+  const issues = useIssues(showsIssues ? settings.issueToken : '')
   const set = <K extends keyof AppSettings>(key: K) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     onSettings((current) => ({ ...current, [key]: event.target.value }))
 
@@ -54,6 +58,8 @@ export function SettingsView({ domain, accountName, connectionStatus, settings, 
   // Cards run from what changes most often to what is set once (issue #48): color and updates first, keys last.
   return <>
     <header className="view-head"><h1>settings</h1></header>
+
+    {showsIssues && <WaitingIssues state={issues} />}
 
     <Card title="color" icon="palette">
       <AccentPicker />
@@ -87,7 +93,7 @@ export function SettingsView({ domain, accountName, connectionStatus, settings, 
 
     {domain === 'personal' && <WifiCard settings={settings} onSettings={onSettings} />}
 
-    {domain === 'personal' && (account.owner || settings.issueToken) && <IssuesCard settings={settings} onSettings={onSettings} />}
+    {showsIssues && <IssuesCard settings={settings} onSettings={onSettings} state={issues} />}
 
     {domain === 'personal' && <Card title="notes" icon="journal">
       <NotesExport settings={settings} />

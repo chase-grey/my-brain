@@ -116,9 +116,14 @@ export function shownIssues(issues: TrackedIssue[], now: Date = new Date()): Tra
   return issues.filter((issue) => issueProgress(issue, now) !== 'closed').sort((a, b) => rank(a) - rank(b))
 }
 
-/** How many issues cannot move until the user does something: an answer, or a merge. */
-export function issuesWaiting(issues: TrackedIssue[], now: Date = new Date()): number {
-  return issues.filter((issue) => ['asks', 'review'].includes(issueProgress(issue, now))).length
+/** The issues with a question from the fixer waiting on an answer: what the top of settings shows (issue #85). */
+export function issuesAsking(issues: TrackedIssue[], now: Date = new Date()): TrackedIssue[] {
+  return issues.filter((issue) => issueProgress(issue, now) === 'asks')
+}
+
+/** What the top of settings is titled while issues ask. */
+export function waitingLabel(count: number): string {
+  return count === 1 ? 'issue waiting' : `${count} issues waiting`
 }
 
 /** A quick reply: what its button says, and what goes on the thread when it is tapped. */

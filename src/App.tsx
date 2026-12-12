@@ -74,7 +74,6 @@ import { quickAddOn, quickDefaults } from './domain/quickAdd'
 import { SettingsView, type ConnectionStatus } from './views/SettingsView'
 import { UpdateToast } from './views/UpdateToast'
 import { checkForUpdate, halfDone, holdUpdates, useAppUpdate } from './appUpdate'
-import { useIssuesWaiting } from './issues/useIssues'
 import { TaskPage } from './views/TaskPage'
 import { ProjectPicker, ProjectSheet } from './views/ProjectSheet'
 import { RetriageSheet } from './views/RetriageSheet'
@@ -339,8 +338,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const [placeOverride, setPlaceOverride] = useState<Place | undefined>()
   const [activeStore, setActiveStore] = useState<StoreType>('grocery')
   const [settings, setSettings] = useState(() => loadSettings(activeDomain))
-  // An issue the fixer cannot move without an answer or a merge gets a line in the … menu. The dot is for a waiting update alone.
-  const issuesWaiting = useIssuesWaiting(activeDomain === 'personal' ? settings.issueToken : '')
+  // The dot is for a waiting update alone. An issue asking a question shows at the top of settings, not under … (issue #85).
   const settingsDot = updateReady
   const [product, setProduct] = useState<ProductState>(() => loadProductState(activeDomain, account.owner))
   const settingsRef = useRef(settings)
@@ -1562,7 +1560,6 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const moreViews = moreViewsFor(activeDomain)
   // Every entry under … carries an icon, the same one a screen wears on the rail (issue #37).
   const menuFor = (shown: typeof moreViews): MenuItem[] => [
-    ...(issuesWaiting ? [{ label: issuesWaiting === 1 ? 'issue waiting' : `${issuesWaiting} issues waiting`, icon: 'bug' as const, onSelect: () => setView('settings') }] : []),
     ...(updateReady ? [{ label: updateByHand ? 'update ready · install' : 'update ready · restart', icon: 'refresh' as const, onSelect: () => void checkForUpdate() }] : []),
     ...shown.map((item) => ({ label: item.view, icon: item.icon, onSelect: () => setView(item.view) })),
     ...(install.canPrompt ? [{ label: 'install app', icon: 'download' as const, onSelect: () => void install.install() }] : []),
