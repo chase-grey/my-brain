@@ -21,6 +21,7 @@ export function taskMetadata(tasks: Task[]): TaskMeta[] {
     remindAt: task.remindAt,
     energy: task.energy,
     place: task.place,
+    ...(task.spots?.length ? { spots: task.spots } : {}),
     storeType: task.storeType,
     stores: task.stores,
     ordered: task.ordered,

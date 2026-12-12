@@ -1,5 +1,6 @@
 import { registerPlugin } from '@capacitor/core'
 import { isDoneToday } from '../domain/personalNow'
+import type { Spot } from '../domain/places'
 import type { Domain, Place, Task } from '../domain/types'
 import { commitmentHint } from '../views/TodayView'
 import { isNativeApp } from './platform'
@@ -13,12 +14,12 @@ type WidgetPlugin = { update(snapshot: WidgetSnapshot): Promise<void> }
 const Widget = registerPlugin<WidgetPlugin>('Widget', { web: () => Promise.resolve({ update: async () => {} }) })
 
 /** The home-screen widget shows what the today card shows: today's open commitments, with the same hints. */
-export function widgetSnapshot(domain: Domain, commitments: Task[], currentDay: string, place: Place, limit = 5): WidgetSnapshot {
+export function widgetSnapshot(domain: Domain, commitments: Task[], currentDay: string, place: Place, limit = 5, here: Spot = {}): WidgetSnapshot {
   const open = commitments.filter((task) => !isDoneToday(task, currentDay))
   return {
     title: `today · ${domain}`,
     lines: open.slice(0, limit).map((task) => {
-      const hint = commitmentHint(task, currentDay, place)
+      const hint = commitmentHint(task, currentDay, place, here)
       return { id: task.id, text: task.title, ...(hint ? { hint } : {}) }
     }),
   }

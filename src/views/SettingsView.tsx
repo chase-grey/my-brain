@@ -16,7 +16,7 @@ import { useIssues } from '../issues/useIssues'
 import { syncedLabel } from '../lastSync'
 import { ShareCard } from './ShareCard'
 import { DeviceLog, SignInLog } from './SignInLog'
-import { WifiCard } from './Whereabouts'
+import { PlacesCard, WifiCard } from './Whereabouts'
 
 /** Where each account that chat bills shows its spend. The key pages break it down per key. */
 export const usageLinks = {
@@ -93,6 +93,7 @@ export function SettingsView({ domain, accountName, connectionStatus, settings, 
     </Card>}
 
     {domain === 'personal' && <WifiCard settings={settings} onSettings={onSettings} />}
+    {domain === 'personal' && <PlacesCard settings={settings} onSettings={onSettings} />}
 
     {domain === 'personal' && <CalendarRulesCard settings={settings} onSettings={onSettings} />}
 

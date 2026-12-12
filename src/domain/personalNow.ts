@@ -1,5 +1,6 @@
 import type { Domain, NowInput, PersonalNowInput, Plan, Task } from './types'
 import { surfaces } from './noiseEngine'
+import { isHere } from './places'
 import { remindedBy } from './remind'
 import { doneOn, dueOn } from './routine'
 
@@ -59,7 +60,7 @@ function isEligible(task: Task, input: NowInput): boolean {
   if (isTodayCommitment(task, input.today, input.domain)) return false
   if (isThisWeekCommitment(task, input.today, input.domain)) return false
   if (task.energy !== input.energy) return false
-  if (task.place?.length && !task.place.includes(input.place)) return false
+  if (!isHere(task, input.place, input.spot, input.known)) return false
   return surfaces(task, input.today, input.weeklyCapacityMin)
 }
 

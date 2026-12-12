@@ -5,6 +5,7 @@ import { taskAttachment } from '../companion/attachments'
 import type { MailTaskDraft } from '../domain/mailTask'
 import { localMoment, notifyStart, takesReminder, upcoming, validClock } from '../domain/remind'
 import { placeOptions, priorityLabels, type TaskGuess } from '../domain/taskGuess'
+import { placeChoices, type SavedPlace } from '../domain/places'
 import type { BlockInput, TimeBlock } from '../domain/timeBlock'
 import { repeatChoice, repeatOptions, ruleFor, weekdayOptions, withRule } from '../domain/routine'
 import type { Domain, Energy, Place, Priority, Project, StoreType, Task, TimeWindow } from '../domain/types'
@@ -18,6 +19,14 @@ import { energyOptions } from './TodayView'
 
 function toggleValue<T>(values: T[], value: T): T[] {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value]
+}
+
+const isPlace = (value: string): value is Place => placeOptions.some((option) => option.value === value)
+
+/** The places of his own a task keeps: the ones that are still there, or none. */
+export function keptSpots(spots: string[], saved: SavedPlace[]): string[] | undefined {
+  const kept = spots.filter((id) => saved.some((item) => item.id === id))
+  return kept.length ? kept : undefined
 }
 
 /** What the new button can start. It opens on a task; the rest are one tap away. */
@@ -78,7 +87,9 @@ function NoteForm({ onNote, onCancel }: { onNote: (name: string) => void; onCanc
   </form>
 }
 
-export function TaskPage({ domain: initialDomain, existingTask, guess, draft, problem, mailAppUrl, projects, onAdd, onUpdate, onDelete, onDone, onNotMine, onChat, onCancel, blocks = [], onBlock, onUnblock, store = 'grocery', onBuy, storeItems, onNeedAgain, onNote, onJournal }: {
+export function TaskPage({ domain: initialDomain, existingTask, guess, draft, problem, mailAppUrl, projects, onAdd, onUpdate, onDelete, onDone, onNotMine, onChat, onCancel, blocks = [], onBlock, onUnblock, store = 'grocery', onBuy, storeItems, onNeedAgain, onNote, onJournal, savedPlaces = [] }: {
+  /** Places of his own, offered under where beside home, work and out. */
+  savedPlaces?: SavedPlace[]
   /** What is on the stores' lists now, so a thing to buy is not added twice. */
   storeItems?: Task[]
   /** Puts a bought thing back on its lists, when it is typed again. */
@@ -131,6 +142,9 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
   const [priority, setPriority] = useState<Priority>(start?.priority ?? existingTask?.priority ?? 3)
   const [energy, setEnergy] = useState<Energy>(start?.energy ?? existingTask?.energy ?? 'shallow')
   const [places, setPlaces] = useState<Place[]>(start?.place ?? existingTask?.place ?? (domain === 'work' ? ['office'] : []))
+  // Places of his own, picked beside home, work and out (issue #82). One since deleted is dropped on save.
+  const [spots, setSpots] = useState<string[]>(existingTask?.spots ?? [])
+  const whereOptions: { value: string; label: string }[] = [...placeOptions, ...placeChoices(savedPlaces)]
   const [storeType, setStoreType] = useState<StoreType | ''>(start?.storeType ?? existingTask?.storeType ?? '')
   const [projectId, setProjectId] = useState(start?.projectId ?? existingTask?.projectId ?? '')
   // A task To Do holds cannot be turned into a repeating one: repeating tasks are kept by the app.
@@ -186,6 +200,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
       estimateMin, originalEstimateMin: existingTask?.originalEstimateMin ?? estimateMin, priority, energy,
       planDate: existingTask?.planDate ?? (showDetails ? today() : undefined),
       place: domain === 'personal' ? (places.length ? places : undefined) : ['office'],
+      spots: domain === 'personal' ? keptSpots(spots, savedPlaces) : undefined,
       storeType: domain === 'personal' && storeType && !repeats ? storeType : undefined,
       // The other stores go with the first one: a store changed here is the only one the item is left on.
       stores: domain === 'personal' && storeType && storeType === existingTask?.storeType ? existingTask.stores : undefined,
@@ -237,7 +252,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
         </div>
         {domain === 'personal' && <>
           <div className="field"><span>energy</span><Segmented label="energy" options={energyOptions} value={energy} onChange={setEnergy} /></div>
-          <div className="field"><span>where</span><Chips label="where" options={placeOptions} values={places} onToggle={(value) => setPlaces((current) => toggleValue(current, value))} /></div>
+          <div className="field"><span>where</span><Chips label="where" options={whereOptions} values={[...places, ...spots]} onToggle={(value) => isPlace(value) ? setPlaces((current) => toggleValue(current, value)) : setSpots((current) => toggleValue(current, value))} /></div>
           {!repeats && <Field label="store"><select value={storeType} onChange={(event) => chooseStore(event.target.value as StoreType | '')}><option value="">none</option>{storeOptions.map((store) => <option key={store.value} value={store.value}>{store.shortLabel.toLowerCase()}</option>)}</select></Field>}
         </>}
         {projects.length > 0 && <Field label="project"><select value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">none</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></Field>}

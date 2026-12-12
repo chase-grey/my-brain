@@ -49,6 +49,8 @@ export type TaskMeta = {
   notifyAt?: string
   energy: Energy
   place?: Place[]
+  /** Places of his own it can be done at as well (issue #82), by id (`SavedPlace` in domain/places). */
+  spots?: string[]
   storeType?: StoreType
   /** Every store an item to buy could come from, when there is more than one. `storeType` is the first of them. */
   stores?: StoreType[]
@@ -86,6 +88,9 @@ export type PersonalNowInput = {
   weeklyCapacityMin: number
   energy: Energy
   place: Place
+  /** The saved place he is at (issue #82), and the places there are. */
+  spot?: string
+  known?: { id: string; name: string; wifi: string }[]
 }
 
 export type NowInput = PersonalNowInput & {
