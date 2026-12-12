@@ -6,7 +6,7 @@ import type { VaultNote, VaultStore } from '../companion/githubVault'
 import type { Domain, Project } from '../domain/types'
 import type { RatedSlice } from '../domain/sliceRating'
 import { dayLabel, entryBlock, entryParts, journalDay, journalFolder, journalPath, loadDraft, loadDraftProject, saveDraft, saveDraftProject, withNewEntry, type JournalStore } from '../journal/journal'
-import { entryTags, SLICE_TAGS, splitEntries, toggleEntryTag } from '../journal/sliceTags'
+import { entryTags, SLICE_TAGS, splitEntries, toggleEntryTag, withTaggedEntry } from '../journal/sliceTags'
 import { Icon } from '../navIcons'
 import type { AppSettings } from '../settings'
 import { Empty, Field, Menu } from '../ui'
@@ -78,7 +78,7 @@ function TidyBar({ working, offered, onKeep, onUndo }: { working: boolean; offer
 }
 
 /** One note, always editable: type or talk straight into it. It saves itself. */
-function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain, vault, settings, onBack, onChat, onSaved, onMove, onDelete }: {
+function NotePage({ path, newEntry, entryTag, notes, groups, favorite, onFavorite, domain, vault, settings, onBack, onChat, onSaved, onMove, onDelete }: {
   path: string
   /** Groups made on the list that hold nothing yet: a note can be moved into one. */
   groups: string[]
@@ -91,6 +91,8 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
   onDelete: () => Promise<void>
   /** Start a new journal entry at the end: the time as a heading and the cursor under it. */
   newEntry?: boolean
+  /** The slice the new entry was started from: its tag goes beside the time. */
+  entryTag?: RatedSlice
   domain: Domain
   vault: EditableStore
   settings: AppSettings
@@ -216,15 +218,16 @@ function NotePage({ path, newEntry, notes, groups, favorite, onFavorite, domain,
         // Words left unsaved by the old journal box are not lost: they start the entry.
         const waitingWords = loadDraft(domain)
         const at = new Date()
-        if (!waitingWords) untouched.current = withNewEntry(source, at)
-        source = withNewEntry(source, at, waitingWords)
+        const started = (words?: string) => (entryTag ? withTaggedEntry(source, at, entryTag, words) : withNewEntry(source, at, words))
+        if (!waitingWords) untouched.current = started()
+        source = started(waitingWords)
       }
       text.current = source
       setShown({ source, key: 0, atEnd: Boolean(newEntry) })
       changed()
     }).catch((error: unknown) => { if (live) setProblem(unreachable(error) ? 'offline · this note is not on this device yet' : "couldn't open that note") })
     return () => { live = false }
-  }, [changed, domain, newEntry, path, sawVersion, vault])
+  }, [changed, domain, entryTag, newEntry, path, sawVersion, vault])
 
   // While the note is open it saves itself, and a sync of what is waiting leaves it alone.
   useEffect(() => {
@@ -545,8 +548,11 @@ function DraftPage({ domain, vault, settings, projects, onBack, onSaved }: { dom
  * Where the store can only be read and added to (the work journal), the screen is the journal alone.
  * The ai is only ever called from a note's menu, and a note reaches the chat only when it is added by hand.
  */
-/** What was asked for before the notes were on screen: a note by this name, a new entry in today's journal, or a note there already (a slice's journal entry). */
-export type NoteStart = { name: string } | { path: string } | 'journal'
+/**
+ * What was asked for before the notes were on screen: a note by this name, a new entry in today's journal, a new
+ * entry tagged with a slice (from the slice's journal), or a note there already (a slice's journal entry).
+ */
+export type NoteStart = { name: string } | { path: string } | { journal: RatedSlice } | 'journal'
 
 export function NotesView({ domain, vault, settings, projects = [], onSettings, onChat, start, onStarted }: {
   /** The projects a new entry can be about, where entries are only added (work). */
@@ -568,7 +574,7 @@ export function NotesView({ domain, vault, settings, projects = [], onSettings, 
   const [notes, setNotes] = useState<VaultNote[]>()
   const [folder, setFolder] = useState(root)
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<{ path: string; newEntry?: boolean } | 'draft'>()
+  const [open, setOpen] = useState<{ path: string; newEntry?: boolean; tag?: RatedSlice } | 'draft'>()
   const [naming, setNaming] = useState(false)
   const [newName, setNewName] = useState('')
   const [problem, setProblem] = useState<string>()
@@ -645,6 +651,7 @@ export function NotesView({ domain, vault, settings, projects = [], onSettings, 
   useEffect(() => {
     if (!start || !vault) return
     if (start === 'journal') setOpen(editable ? { path: journalPath(today()), newEntry: true } : 'draft')
+    else if ('journal' in start) setOpen(editable ? { path: journalPath(today()), newEntry: true, tag: start.journal } : 'draft')
     else if ('path' in start) setOpen({ path: start.path })
     else if (!editable) return onStarted?.()
     else if (!shown) return
@@ -664,7 +671,7 @@ export function NotesView({ domain, vault, settings, projects = [], onSettings, 
   if (open === 'draft') return <DraftPage domain={domain} vault={vault} settings={settings} projects={projects} onBack={close} onSaved={close} />
   if (open && kept) {
     const from = open.path
-    return <NotePage key={`${from} ${open.newEntry ? 'new' : ''}`} path={from} newEntry={open.newEntry} notes={shown ?? []} groups={arrangement.groups} favorite={arrangement.favorites.includes(from)} onFavorite={() => rearrange((was) => toggleFavorite(was, from))} domain={domain} vault={kept} settings={settings} onBack={close} onChat={onChat} onSaved={load}
+    return <NotePage key={`${from} ${open.newEntry ? 'new' : ''} ${open.tag ?? ''}`} path={from} newEntry={open.newEntry} entryTag={open.tag} notes={shown ?? []} groups={arrangement.groups} favorite={arrangement.favorites.includes(from)} onFavorite={() => rearrange((was) => toggleFavorite(was, from))} domain={domain} vault={kept} settings={settings} onBack={close} onChat={onChat} onSaved={load}
       onMove={async (to) => {
         await moveNote(kept, from, to)
         left(from, to)

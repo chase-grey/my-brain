@@ -3,7 +3,7 @@ import type { VaultStore } from '../companion/githubVault'
 import { loadUnsaved } from '../notes/notes'
 import { MemoryMirror, OfflineVault, openNotes } from '../notes/offline'
 import { addSliceNote, sliceEntries } from './sliceNotes'
-import { entryTags, SLICE_TAGS, splitEntries, tagsIn, taggedIn, toggleEntryTag, withoutTags, withSliceNote } from './sliceTags'
+import { entryTags, SLICE_TAGS, splitEntries, tagsIn, taggedIn, toggleEntryTag, withoutTags, withSliceNote, withTaggedEntry } from './sliceTags'
 
 function fakeVault(start: Record<string, string>) {
   const files = new Map(Object.entries(start))
@@ -63,6 +63,20 @@ it('puts a tag on one entry and takes it off again, leaving the rest of the day 
 
 it('makes a note from a slice a new entry at the end of the day with the slice tag under it', () => {
   expect(withSliceNote('## 8:10 am\n\nslept badly\n', at, ' called mum ', 'family')).toBe('## 8:10 am\n\nslept badly\n\n## 3:04 pm\n\ncalled mum\n\n#family\n')
+})
+
+it('starts a new entry from a slice with its tag beside the time, so the line to write on is last', () => {
+  expect(withTaggedEntry('', at, 'family')).toBe('## 3:04 pm #family\n')
+  expect(withTaggedEntry('## 8:10 am\n\nslept badly\n', at, 'body')).toBe('## 8:10 am\n\nslept badly\n\n## 3:04 pm #body\n')
+  expect(withTaggedEntry('## 8:10 am\n\nslept badly\n', at, 'rest', 'words kept from before')).toBe('## 8:10 am\n\nslept badly\n\n## 3:04 pm #rest\n\nwords kept from before\n')
+  // Only the new entry is tagged, and the slice finds it under its time alone, typed under or written back by the editor.
+  const day = `${withTaggedEntry('## 8:10 am\n\nslept badly\n', at, 'family')}\ncalled mum\n`
+  expect(entryTags(day, 1)).toEqual([])
+  expect(entryTags(day, 2)).toEqual(['family'])
+  expect(taggedIn('2026-11-25', day, 'family')).toEqual([{ day: '2026-11-25', time: '3:04 pm', words: 'called mum' }])
+  expect(taggedIn('2026-11-25', '## 3:04 pm \\#family\n\ncalled mum\n', 'family')).toEqual([{ day: '2026-11-25', time: '3:04 pm', words: 'called mum' }])
+  // The tag menu takes it off the heading like any other.
+  expect(toggleEntryTag('## 3:04 pm #family\n\ncalled mum\n', 1, 'family')).toBe('## 3:04 pm\n\ncalled mum\n')
 })
 
 it('finds the entries of a day tagged with a slice, newest first, without their tags', () => {
