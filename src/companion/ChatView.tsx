@@ -157,7 +157,7 @@ function withStatusForAll(turns: CompanionTurn[], from: ActionStatus[], to: Acti
     : turn)
 }
 
-export function ChatView({ domain, owner = false, settings, actions, summary, hasCalendar = false, onSettings, onChangeSettings, docked = false, talk = false, onTalkStarted, notesVault, userName, prefill, onPrefilled, mail, mailId, mailOff = false, onMailTaken, attach: handed, onAttached }: {
+export function ChatView({ domain, owner = false, settings, actions, summary, hasCalendar = false, onSettings, onChangeSettings, docked = false, talk = false, onTalkStarted, notesVault, userName, prefill, onPrefilled, mail, mailId, mailOff = false, onMailTaken, attach: handed, onAttached, onMemory }: {
   domain: Domain
   /** One of Chase's own devices: the only ones that can file an issue. */
   owner?: boolean
@@ -188,6 +188,8 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   /** Attached to the next message once: a journal entry sent over from the journal. */
   attach?: Attachment
   onAttached?: () => void
+  /** A memory named in a receipt was tapped: open it on the memories screen (issue #79). */
+  onMemory?: (name: string) => void
 }) {
   // The chat unmounts on every view change. A thread still warm comes back; an older one waits in the history.
   const [conversation, setConversation] = useState<CompanionConversation>(() => {
@@ -831,6 +833,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
         appendTurn({ role: 'assistant', text: `undo failed: ${error instanceof Error ? error.message.toLowerCase() : 'something went wrong'}`, at: new Date().toISOString(), error: true })
       }
     },
+    openMemory: domain === 'personal' ? onMemory : undefined,
   }
 
   // The work thread is a Claude Code session on this pc, so a terminal can pick it up where the chat left off.

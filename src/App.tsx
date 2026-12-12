@@ -84,6 +84,8 @@ import { calendarRules, loadMadeRuleTasks, reconcileRuleTasks, rulesWindow, save
 import { importCalendarTrips, loadSeenTripEvents, saveSeenTripEvents, tripsAheadDays } from './trips/calendarTrips'
 import { WorkScreens } from './views/WorkScreens'
 import { SessionsView } from './views/SessionsView'
+import { MemoriesView } from './views/MemoriesView'
+import { memoryFolders } from './companion/memory'
 import { WelcomeView } from './views/WelcomeView'
 import { Tour } from './views/Tour'
 import { currentStep, stepsFor, useGuide } from './tour'
@@ -91,7 +93,7 @@ import { SetupLanding, landsOnInstall } from './views/SetupLanding'
 import { openInChrome, useInstallPrompt } from './installPrompt'
 import { aboutThisDevice, errorLine, noteDevice, onDeviceProblem, sendDeviceLog } from './deviceLog'
 
-type View = 'today' | 'tasks' | 'progress' | 'dashboard' | 'chat' | 'notes' | 'journal' | 'stores' | 'trips' | 'goals' | 'sessions' | 'settings' | 'task'
+type View = 'today' | 'tasks' | 'progress' | 'dashboard' | 'chat' | 'notes' | 'journal' | 'stores' | 'trips' | 'memories' | 'goals' | 'sessions' | 'settings' | 'task'
 const taskStorageKey = (domain: Domain) => `my-brain.${domain}.tasks.v1`
 const goneKey = (domain: Domain) => `my-brain.${domain}.routines-gone.v1`
 
@@ -128,6 +130,8 @@ const moreViewsFor = (domain: Domain): { view: View; icon: IconName }[] => [
   // Personal has notes, with the journal a folder inside them. Work has the journal alone, kept on the work pc.
   { view: domain === 'personal' ? 'notes' : 'journal', icon: 'journal' },
   ...(domain === 'personal' ? [{ view: 'stores', icon: 'stores' }, { view: 'trips', icon: 'trips' }] as const : [{ view: 'progress', icon: 'progress' }] as const),
+  // What the personal chat remembers, to look through and change by hand (issue #79). The work chat's memory is Claude Code's own, on the work pc.
+  ...(domain === 'personal' ? [{ view: 'memories', icon: 'memories' }] as const : []),
   { view: 'goals', icon: 'goals' },
   // The claude code sessions open on the work pc, to look in on from the desk or the phone.
   ...(domain === 'work' ? [{ view: 'sessions', icon: 'sessions' }] as const : []),
@@ -144,8 +148,8 @@ const NotesView = lazy(() => import('./notes/NotesView').then((module) => ({ def
 const ChatView = lazy(() => import('./companion/ChatView').then((module) => ({ default: module.ChatView })))
 const ShareLanding = lazy(() => import('./transcripts/ShareLanding'))
 /** The screens made of cards, which src/fitColumns.ts lays out to fit a monitor. */
-const deckViews: View[] = ['today', 'tasks', 'progress', 'goals', 'settings', 'trips', 'sessions']
-const views: View[] = ['today', 'tasks', 'progress', 'dashboard', 'chat', 'notes', 'journal', 'stores', 'trips', 'goals', 'sessions', 'settings', 'task']
+const deckViews: View[] = ['today', 'tasks', 'progress', 'goals', 'settings', 'trips', 'memories', 'sessions']
+const views: View[] = ['today', 'tasks', 'progress', 'dashboard', 'chat', 'notes', 'journal', 'stores', 'trips', 'memories', 'goals', 'sessions', 'settings', 'task']
 
 function parseHash(): { view: View; taskId?: string } {
   if (typeof location === 'undefined') return { view: 'today' }
@@ -359,6 +363,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const [chatAttachment, setChatAttachment] = useState<Attachment>()
   /** A note or journal entry asked for from the new button, for the notes screen to open on. */
   const [noteStart, setNoteStart] = useState<NoteStart>()
+  // A memory tapped in the chat, for the memories screen to open on (issue #79).
+  const [memoryStart, setMemoryStart] = useState<string>()
   const noteStarted = useCallback(() => setNoteStart(undefined), [])
   // #chat/talk opens the chat already listening: the app shortcut and the android widget use it.
   const [talk, setTalk] = useState(() => typeof location !== 'undefined' && location.hash === talkHash)
@@ -1583,7 +1589,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   }
 
   // An old link to the journal lands on notes in personal, and notes on the journal in work.
-  const spaceView: View = view === 'journal' && activeDomain === 'personal' ? 'notes' : view === 'notes' && activeDomain === 'work' ? 'journal' : view === 'sessions' && activeDomain === 'personal' ? 'today' : view
+  const spaceView: View = view === 'journal' && activeDomain === 'personal' ? 'notes' : view === 'notes' && activeDomain === 'work' ? 'journal' : view === 'sessions' && activeDomain === 'personal' ? 'today' : view === 'memories' && activeDomain === 'work' ? 'today' : view
   const shownView: View = docked && spaceView === 'chat' ? 'today' : spaceView
   // The grocery list holds one of each thing (issue #33): copies already on it, or brought by another device or a note, are merged
   // into one, kept needed if any copy was (`duplicateItems`). Taking a copy off goes the way any delete does.
@@ -1645,7 +1651,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const railPrimary = primaryViews.filter((item) => !(docked && item.view === 'chat'))
   const rail = splitRail(moreViews, railSlots, railPrimary.length, menuFor([]).length)
   const railMenu = menuFor(rail.underMore)
-  const chat = <Suspense fallback={null}><ChatView key={activeDomain} domain={activeDomain} owner={account.owner} settings={settings} actions={companionActions} summary={companionActions.todaySummary()} hasCalendar={activeDomain === 'personal' && connectionStatus === 'connected'} onSettings={() => setView('settings')} onChangeSettings={(change) => changeSettings((current) => ({ ...current, ...change }))} notesVault={connectionStatus === 'connected' ? personalData?.notes : undefined} userName={account.name} prefill={touring ? undefined : kickoff} onPrefilled={onKickoffUsed} attach={chatAttachment} onAttached={() => setChatAttachment(undefined)} docked={docked} talk={talk} onTalkStarted={() => setTalk(false)} mail={activeDomain === 'personal' && connectionStatus === 'connected' ? personalData?.mail : undefined} mailId={activeDomain === 'personal' ? mailId : undefined} mailOff={connectionStatus !== 'connected' && (connectionStatus === 'unconfigured' || Boolean(personalData) || Boolean(syncError))} onMailTaken={() => setMailId(undefined)} /></Suspense>
+  const chat = <Suspense fallback={null}><ChatView key={activeDomain} domain={activeDomain} owner={account.owner} settings={settings} actions={companionActions} summary={companionActions.todaySummary()} hasCalendar={activeDomain === 'personal' && connectionStatus === 'connected'} onSettings={() => setView('settings')} onChangeSettings={(change) => changeSettings((current) => ({ ...current, ...change }))} notesVault={connectionStatus === 'connected' ? personalData?.notes : undefined} userName={account.name} prefill={touring ? undefined : kickoff} onPrefilled={onKickoffUsed} attach={chatAttachment} onAttached={() => setChatAttachment(undefined)} docked={docked} talk={talk} onTalkStarted={() => setTalk(false)} mail={activeDomain === 'personal' && connectionStatus === 'connected' ? personalData?.mail : undefined} mailId={activeDomain === 'personal' ? mailId : undefined} mailOff={connectionStatus !== 'connected' && (connectionStatus === 'unconfigured' || Boolean(personalData) || Boolean(syncError))} onMailTaken={() => setMailId(undefined)} onMemory={(name) => { setMemoryStart(name); setView('memories') }} /></Suspense>
 
   function navButton(item: { view: View; icon: IconName }) {
     return <button key={item.view} data-tour={item.view} className={shownView === item.view ? 'active' : ''} onClick={() => setView(item.view)} type="button" aria-current={shownView === item.view ? 'page' : undefined}><Icon name={item.icon} /><span>{item.view}</span>{settingsDot && item.view === 'settings' && <i className="nav-dot" aria-hidden="true" />}</button>
@@ -1698,6 +1704,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
           onOrder={(store, names) => changeSettings((current) => ({ ...current, storeOrder: withStoreOrder(current.storeOrder, store, names) }))} />}
         {(shownView === 'notes' || shownView === 'journal') && <Suspense fallback={<header className="view-head"><h1>{shownView}</h1></header>}><NotesView key={activeDomain} domain={activeDomain} settings={settings} vault={activeDomain === 'personal' ? tripVault ?? (connectionStatus === 'connected' ? personalData?.notes : undefined) : workJournal} projects={activeDomain === 'work' ? activeProjects : undefined} onSettings={() => setView('settings')} onChat={(attachment) => { setChatAttachment(attachment); setView('chat') }} start={noteStart} onStarted={noteStarted} /></Suspense>}
         {shownView === 'trips' && <TripsView vault={tripVault} currentDay={currentDay} onSettings={() => setView('settings')} />}
+        {shownView === 'memories' && <MemoriesView vault={notesVault} folder={memoryFolders.personal} start={memoryStart} onStarted={() => setMemoryStart(undefined)} onSettings={() => setView('settings')} />}
         {shownView === 'settings' && <SettingsView domain={activeDomain} accountName={accountName} connectionStatus={connectionStatus} settings={settings} syncing={syncing} syncedAt={syncedAt[activeDomain]} syncError={syncError} canInstall={install.canPrompt} onInstall={() => void install.install()} onConnect={connectPersonal} onDisconnect={disconnectPersonal} onSync={() => { void (activeDomain === 'work' ? syncWork() : syncPersonal(personalData, true)) }} onSettings={changeSettings} account={account} onAccount={markAccountChanged} />}
         {shownView === 'task' && mailTaskOpen && !editingTaskId && <>
           <header className="view-head"><button className="icon-button" type="button" aria-label="back" onClick={() => setView(taskFrom.current)}><Icon name="back" /></button><h1>new task</h1></header>
