@@ -7,6 +7,7 @@ import { holdUpdates } from '../appUpdate'
 import { autoModel, effortOptions, modelShortName, type AppSettings } from '../settings'
 import { Icon } from '../navIcons'
 import { Empty, Menu } from '../ui'
+import { useBack } from '../back'
 import { SignInLog } from '../views/SignInLog'
 import { voiceAllowed } from '../voice/speech'
 import { errorLine, noteDevice } from '../deviceLog'
@@ -202,6 +203,8 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   const reviewing = review && waitingCards.length > 0
   // The list closes itself once the last card is answered, and the next card does not open it again.
   useEffect(() => { if (!waitingCards.length) setReview(false) }, [waitingCards.length])
+  // The cards to review, past chats and the journal's days are drawn over the thread: back goes to the chat (issue #80).
+  useBack(reviewing || Boolean(history) || Boolean(journal), () => { setReview(false); setHistory(undefined); setJournal(undefined) })
   const [sending, setSending] = useState(false)
   // A card from an earlier message can be approved while a newer one is still being answered: the chat is busy until both are done.
   const busyRef = useRef(0)

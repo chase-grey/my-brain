@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Editor } from '@tiptap/react'
 import { holdUpdates } from '../appUpdate'
+import { useBack } from '../back'
 import type { Attachment } from '../companion/attachments'
 import type { VaultNote, VaultStore } from '../companion/githubVault'
 import type { Domain, Project } from '../domain/types'
@@ -661,6 +662,9 @@ export function NotesView({ domain, vault, settings, projects = [], onSettings, 
     }
     onStarted?.()
   }, [editable, onStarted, root, shown, start, vault])
+  // A folder and a note are levels inside notes: back steps up a folder, and from a note to the list, before it leaves notes (issue #80).
+  useBack(folder !== root && folder, () => setFolder((at) => at.slice(0, at.lastIndexOf('/'))))
+  useBack(Boolean(open), () => { setOpen(undefined); load() })
 
   if (!vault) return <section className="chat notes" aria-label={name}>
     <header className="view-head"><h1>{name}</h1></header>

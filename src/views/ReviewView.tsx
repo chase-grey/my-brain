@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import type { Period } from '../review/period'
 import { reviewTitle, type Question, type Review } from '../review/review'
 import { Card, Empty } from '../ui'
+import { useBack } from '../back'
 
 function QuestionRow({ question, onAnswer }: { question: Question; onAnswer: (answer: string) => Promise<void> }) {
   const [text, setText] = useState(question.answer ?? '')
@@ -42,6 +43,8 @@ export function ReviewView({ period, review, writing, error, checkIn, onRetry, o
   onClose: () => void
 }) {
   const unit = period.kind
+  // It covers the screen, so back closes it before anything under it (issue #80).
+  useBack(true, onClose)
   return <div className="review" role="dialog" aria-modal="true" aria-label={reviewTitle(period)}>
     <div className="review-body">
       <header className="view-head"><h1>{reviewTitle(period)}</h1></header>

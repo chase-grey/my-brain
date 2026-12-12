@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useBack } from '../back'
 import { advance, cardPlace, currentStep, litBox, saveGuide, skip, stepPosition, stepsFor, useGuide, type Box, type Guide, type TourStep, type TourView } from '../tour'
 
 /** The clear space between the tour's card and what it points at, or the edge of the window. */
@@ -67,12 +68,14 @@ export function Tour({ view, aiOn, onView }: { view: string; aiOn: boolean; onVi
     return () => cancelAnimationFrame(frame)
   }, [stepId])
 
-  if (!step) return null
-
   const save = (next: Guide) => {
     saveGuide(next)
     if (next.done) onView(cameFrom.current ?? 'today')
   }
+  // The tour owns the screen while it is up, so back ends it as skip tour does (issue #80).
+  useBack(Boolean(step), () => save(skip(guide)))
+
+  if (!step) return null
   const { index, total } = stepPosition(steps, step)
 
   return <div className={`tour${spot ? '' : ' is-dim'}`} ref={layer}>
