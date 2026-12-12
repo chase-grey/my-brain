@@ -47,7 +47,7 @@ import { Empty, Menu, type MenuItem } from './ui'
 import { useKeyboardInset } from './useKeyboardInset'
 import { pushWidget, widgetSnapshot } from './native/widget'
 import { pushReminders } from './native/reminders'
-import { localMoment, remindersFor } from './domain/remind'
+import { localMoment, phoneReminders } from './domain/remind'
 import { syncPhoneRest } from './native/health'
 import { moneyBriefing } from './domain/money'
 import { moneyReader } from './companion/moneyRead'
@@ -450,10 +450,13 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   }, [activeDomain, commitments, currentDay, currentPlace])
 
   // The android app holds every reminder still to come and gives it at its moment, open or not. Only the
-  // personal space sets them, so opening work never clears them.
+  // personal space reads the tasks for them, so opening work never clears them. A repeating task's notifications
+  // follow where he is, so they are sent again when the place changes, in work too, from the personal tasks last seen.
+  const personalTasks = useRef<Task[] | undefined>(undefined)
   useEffect(() => {
-    if (activeDomain === 'personal') void pushReminders(remindersFor(tasks, localMoment()))
-  }, [activeDomain, tasks])
+    if (activeDomain === 'personal') personalTasks.current = tasks
+    if (personalTasks.current) void pushReminders(phoneReminders(personalTasks.current, localMoment(), currentPlace))
+  }, [activeDomain, tasks, currentPlace, currentDay])
 
   useEffect(() => {
     const clientId = configuredPersonalClientId()

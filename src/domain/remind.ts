@@ -1,4 +1,5 @@
-import type { Task } from './types'
+import { addDays, doneOn, dueOn, routineHere } from './routine'
+import type { Place, Task } from './types'
 
 /**
  * A reminder is a moment on the clock where the phone is, written "2026-11-30T07:00". It is its own thing: a task
@@ -86,4 +87,45 @@ export function remindersFor(tasks: Task[], now: string): Reminder[] {
     .filter((task) => takesReminder(task) && !task.completed && upcoming(task.remindAt, now))
     .map((task) => ({ id: reminderId(task.id), taskId: task.id, title: task.title, at: task.remindAt! }))
     .sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id)
+}
+
+/** A time of day, written "07:00". Nothing for anything else. */
+export function validClock(value: unknown): string | undefined {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : undefined
+}
+
+/** The time a repeating task's notification starts on when it is turned on. */
+export const notifyStart = '07:00'
+
+/** A personal repeating task notifies on the days it is due, at the time of day it was given. */
+export function notifies(task: Pick<Task, 'domain' | 'recurrence' | 'notifyAt'>): boolean {
+  return task.domain === 'personal' && Boolean(task.recurrence) && Boolean(validClock(task.notifyAt))
+}
+
+/** How many days ahead the phone is given a repeating task's notifications, for the days the app is not opened. */
+export const noticeDaysAhead = 7
+
+/**
+ * A repeating task's notifications (issue #83): on each due day not yet done, at its time of day, never at the
+ * midnight it comes round. One with places is given to the phone only while the place the wifi last said is one of
+ * them; the app sends them again each time that place changes, so moving away takes them off the phone.
+ */
+export function routineReminders(tasks: Task[], now: string, place: Place, ahead = noticeDaysAhead): Reminder[] {
+  const today = now.slice(0, 10)
+  const found: Reminder[] = []
+  for (const task of tasks) {
+    if (!notifies(task) || !routineHere(task, place)) continue
+    for (let index = 0; index < ahead; index += 1) {
+      const day = addDays(today, index)
+      const at = `${day}T${task.notifyAt}`
+      if (at <= now || !dueOn(task, day) || doneOn(task, day)) continue
+      found.push({ id: reminderId(`${task.id}@${day}`), taskId: task.id, title: task.title, at })
+    }
+  }
+  return found
+}
+
+/** Everything the phone should hold: the reminders, and the repeating tasks' notifications that fit where he is. */
+export function phoneReminders(tasks: Task[], now: string, place: Place): Reminder[] {
+  return [...remindersFor(tasks, now), ...routineReminders(tasks, now, place)].sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id)
 }
