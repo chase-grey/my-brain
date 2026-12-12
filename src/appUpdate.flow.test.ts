@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import type { UpdateSource } from './appUpdate'
 
 // The module keeps its state at the top level and reads the page it runs in, so each test loads it fresh
@@ -59,6 +61,58 @@ function shell() {
 }
 
 const touch = () => windowListeners.pointerdown.forEach((listener) => listener())
+
+/** Loads the update module and the notice fresh together, and draws the notice as it is at that moment. */
+async function load() {
+  const update = await import('./appUpdate')
+  const { UpdateToast } = await import('./views/UpdateToast')
+  return { ...update, notice: () => renderToStaticMarkup(createElement(UpdateToast)) }
+}
+
+// Issue #86: tapping update in the … menu shows `updating…` at once, until the update finishes or fails.
+describe('updating', () => {
+  it('shows updating from the tap and keeps it while the move runs', async () => {
+    const { watchForUpdates, checkForUpdate, notice } = await load()
+    const { asked, source } = shell()
+    watchForUpdates(source)
+    touch()
+    await vi.waitFor(() => expect(asked).toEqual(['look b1']))
+    expect(notice()).not.toContain('updating…')
+
+    void checkForUpdate()
+    const shown = notice()
+    expect(shown).toContain('updating…')
+    expect(shown).toContain('class="spinner"')
+    await vi.waitFor(() => expect(asked).toContain('move'))
+    expect(notice()).toContain('updating…')
+  })
+
+  it('takes updating down and says so when the update fails', async () => {
+    const { watchForUpdates, checkForUpdate, notice } = await load()
+    const { asked, source } = shell()
+    source.move = () => {
+      asked.push('move')
+      return Promise.reject(new Error('no'))
+    }
+    watchForUpdates(source)
+    touch()
+    await vi.waitFor(() => expect(asked).toEqual(['look b1']))
+
+    void checkForUpdate()
+    expect(notice()).toContain('updating…')
+    await vi.waitFor(() => expect(notice()).toContain('couldn’t update'))
+    expect(notice()).not.toContain('updating…')
+  })
+
+  it('shows nothing of the kind for a check that finds nothing new', async () => {
+    const { watchForUpdates, checkForUpdate, notice } = await load()
+    const source: UpdateSource = { running: 'a0', look: async () => undefined, move: async () => {} }
+    watchForUpdates(source)
+    void checkForUpdate()
+    expect(notice()).not.toContain('updating…')
+    await vi.waitFor(() => expect(notice()).toContain('you’re on the latest version'))
+  })
+})
 
 describe('several builds published before the move', () => {
   it('asks again from the button, so one restart lands on the newest', async () => {
