@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Children, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AssistantRuntimeProvider, ComposerPrimitive, MessagePrimitive, ThreadPrimitive, useExternalStoreRuntime, type AppendMessage, type ThreadMessageLike } from '@assistant-ui/react'
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown'
 import type { Domain } from '../domain/types'
@@ -111,6 +111,12 @@ function AttachedFile({ filename }: { filename?: string }) {
 }
 
 /** The one button beside the message box: it sends once there is something to send, and is the way into voice until then. */
+/** The chat has no title: the top row holds only its controls, and is not drawn when it has none. */
+export function ChatHead({ children }: { children?: ReactNode }) {
+  if (!Children.toArray(children).length) return null
+  return <header className="view-head chat-head">{children}</header>
+}
+
 export function composerButton({ voiceSupported, voiceOn, hasText, hasFiles }: { voiceSupported: boolean; voiceOn: boolean; hasText: boolean; hasFiles: boolean }): 'send' | 'voice' {
   if (!voiceSupported) return 'send'
   if (voiceOn) return 'voice'
@@ -948,8 +954,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   }, [prefill, unavailable])
 
   return <section className={`chat${docked ? ' is-docked' : ''}`} aria-label="chat">
-    <header className="view-head">
-      <h1>chat</h1>
+    <ChatHead>
       {!unavailable && domain === 'work' && conversation.sessionId && <button className="pill" type="button" disabled={sending || openedId === conversation.id} onClick={() => { void openInSessionRunner() }}>{openedId === conversation.id ? 'opened in session runner' : 'open in session runner'}</button>}
       {!unavailable && waitingCards.length > 0 && <button className="secondary small" type="button" aria-pressed={reviewing} onClick={() => { setHistory(undefined); setJournal(undefined); setReview(!reviewing) }}>{reviewing ? 'back to chat' : `${waitingCards.length} to review`}</button>}
       {!unavailable && <Menu
@@ -969,7 +974,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
           ...(journalStore && !viaRelay ? [{ label: journal ? 'back to chat' : 'add journal entry', onSelect: () => (journal ? setJournal(undefined) : pickJournal()), disabled: reading }] : []),
         ]}
       />}
-    </header>
+    </ChatHead>
     {unavailable
       ? <Empty>{domain === 'personal'
         ? settings.aiMode === 'paste'
