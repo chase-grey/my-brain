@@ -8,6 +8,31 @@ export function wifiNames(text: string): string[] {
   return text.split(',').map((name) => name.trim().toLowerCase()).filter(Boolean)
 }
 
+/** The wifi names typed in settings as he typed them, each once, for listing one by one (issue #45). */
+export function wifiList(text: string): string[] {
+  const seen = new Set<string>()
+  return text.split(',').map((name) => name.trim()).filter((name) => {
+    const key = name.toLowerCase()
+    if (!name || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/** The names with one more network added, kept as typed. One already there, in any case, is not added twice. */
+export function withWifi(text: string, name: string): string {
+  const added = name.trim()
+  const list = wifiList(text)
+  if (!added || added.includes(',') || list.some((item) => item.toLowerCase() === added.toLowerCase())) return list.join(', ')
+  return [...list, added].join(', ')
+}
+
+/** The names with one network taken out, in any case, and the rest left as they were. */
+export function withoutWifi(text: string, name: string): string {
+  const gone = name.trim().toLowerCase()
+  return wifiList(text).filter((item) => item.toLowerCase() !== gone).join(', ')
+}
+
 /** With no wifi to go by, weekday office hours are work and the rest is home. */
 export function placeByClock(now = new Date()): Place {
   const weekday = now.getDay()
