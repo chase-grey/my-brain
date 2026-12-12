@@ -38,6 +38,7 @@ import { clearHistory, conversationTitle, conversationUpdatedAt, deleteConversat
 import type { CompanionActions, PlanSummary } from './companionTools'
 import { GitHubVault, normalizeBranch, normalizeRepo, vaultConfigured, type VaultStore } from './githubVault'
 import { GitHubIssues, mayReportIssues, reportingOn, switchReporting, type IssueStore } from '../issues/issues'
+import { chatDraft, keepChatDraft } from './chatDraft'
 import { JevClient } from './jev'
 import { OpenAiCompatClient } from './openAiClient'
 import { routeWithJev } from './route'
@@ -938,6 +939,14 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
     onRespondToToolApproval,
   })
   composerRef.current = runtime.thread.composer
+  // An unsent draft is put back when the chat is drawn anew, and kept as it changes: sending or deleting it empties it.
+  // Each space has its own, so switching space never carries one space's words into the other.
+  useEffect(() => {
+    const composer = runtime.thread.composer
+    const draft = chatDraft(domain)
+    if (composer.getState().text !== draft) composer.setText(draft)
+    return composer.subscribe(() => keepChatDraft(domain, composer.getState().text))
+  }, [runtime, domain])
   const [hasText, setHasText] = useState(false)
   useEffect(() => {
     const composer = runtime.thread.composer
