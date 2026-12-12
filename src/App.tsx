@@ -43,7 +43,7 @@ import { openSteps, sessionsOn, stepIdOf, stepsDoneOn, stepsOf, withOpenSteps, w
 import { blockProblem, blockSpan, blocksFor, reconcileBlock, withBlockChange, type BlockCalendar, type BlockInput, type TimeBlock } from './domain/timeBlock'
 import { Icon, type IconName } from './navIcons'
 import { newId, today } from './format'
-import { Empty, Menu } from './ui'
+import { Empty, Menu, type MenuItem } from './ui'
 import { useKeyboardInset } from './useKeyboardInset'
 import { pushWidget, widgetSnapshot } from './native/widget'
 import { pushReminders } from './native/reminders'
@@ -1560,11 +1560,12 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   // Each screen keeps its place: a new one starts at the top, back finds the list where it was, and a task page always opens at its top (issue #40).
   useScreenPlace(`${activeDomain} ${shownView}${shownView === 'task' ? ` ${editingTaskId ?? 'new'}` : ''}`, shownView === 'task')
   const moreViews = moreViewsFor(activeDomain)
-  const menuFor = (shown: typeof moreViews) => [
-    ...(issuesWaiting ? [{ label: issuesWaiting === 1 ? 'issue waiting' : `${issuesWaiting} issues waiting`, onSelect: () => setView('settings') }] : []),
-    ...(updateReady ? [{ label: updateByHand ? 'update ready · install' : 'update ready · restart', onSelect: () => void checkForUpdate() }] : []),
-    ...shown.map((item) => ({ label: item.view, onSelect: () => setView(item.view) })),
-    ...(install.canPrompt ? [{ label: 'install app', onSelect: () => void install.install() }] : []),
+  // Every entry under … carries an icon, the same one a screen wears on the rail (issue #37).
+  const menuFor = (shown: typeof moreViews): MenuItem[] => [
+    ...(issuesWaiting ? [{ label: issuesWaiting === 1 ? 'issue waiting' : `${issuesWaiting} issues waiting`, icon: 'bug' as const, onSelect: () => setView('settings') }] : []),
+    ...(updateReady ? [{ label: updateByHand ? 'update ready · install' : 'update ready · restart', icon: 'refresh' as const, onSelect: () => void checkForUpdate() }] : []),
+    ...shown.map((item) => ({ label: item.view, icon: item.icon, onSelect: () => setView(item.view) })),
+    ...(install.canPrompt ? [{ label: 'install app', icon: 'download' as const, onSelect: () => void install.install() }] : []),
   ]
   const moreItems = menuFor(moreViews)
   const railPrimary = primaryViews.filter((item) => !(docked && item.view === 'chat'))

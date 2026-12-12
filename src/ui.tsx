@@ -11,7 +11,7 @@ export function Card({ title, icon, aside, children, className = '' }: { title?:
   </section>
 }
 
-export type MenuItem = { label: string; onSelect: () => void; disabled?: boolean }
+export type MenuItem = { label: string; onSelect: () => void; disabled?: boolean; /** A mark before the label. A menu where any item has one gives every item the same slot, so the labels line up. */ icon?: IconName }
 
 export function Menu({ label = 'more', items, align = 'end', children, controls }: { label?: string; items: MenuItem[]; align?: 'start' | 'end'; children?: ReactNode; /** Pickers shown above the items; choosing in one leaves the menu open. */ controls?: ReactNode }) {
   const details = useRef<HTMLDetailsElement>(null)
@@ -25,11 +25,12 @@ export function Menu({ label = 'more', items, align = 'end', children, controls 
     document.addEventListener('pointerdown', close)
     return () => document.removeEventListener('pointerdown', close)
   }, [])
+  const iconed = items.some((item) => item.icon)
   return <details className={`menu menu-${align}`} ref={details}>
     <summary aria-label={label} title={label}>{children ?? <Icon name="more" />}</summary>
-    <div className="menu-list" role="menu">
+    <div className={`menu-list${iconed ? ' has-icons' : ''}`} role="menu">
       {controls}
-      {items.map((item) => <button key={item.label} role="menuitem" type="button" disabled={item.disabled} onClick={() => { details.current!.open = false; item.onSelect() }}>{item.label}</button>)}
+      {items.map((item) => <button key={item.label} role="menuitem" type="button" disabled={item.disabled} onClick={() => { details.current!.open = false; item.onSelect() }}>{iconed ? <><span className="menu-icon">{item.icon && <Icon name={item.icon} size={18} />}</span><span>{item.label}</span></> : item.label}</button>)}
     </div>
   </details>
 }
