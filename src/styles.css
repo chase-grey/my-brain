@@ -13,6 +13,8 @@
   --tabbar: calc(3.6rem + env(safe-area-inset-bottom));
   --top-inset: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); /* the phone's status bar: the android shell draws the app under it and says how tall it is; whatever sits at the top edge pads itself by this */
   --keyboard: 0px; /* set by useKeyboardInset while the on-screen keyboard is open */
+  --keyboard-shrunk: 0px; /* set by useKeyboardInset: how far the page itself shrank for the keyboard (the android shell resizes it); the tab bar drops by this and stays behind the keyboard */
+  --tabbar-shown: max(0px, var(--tabbar) - var(--keyboard-shrunk)); /* room the tab bar takes on screen: none while it sits behind the keyboard */
   color: var(--text);
   background: var(--bg);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", sans-serif;
@@ -37,7 +39,7 @@ h2 { font-size: 1rem; font-weight: 600; }
 /* shell */
 .app { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); }
 .rail { display: none; }
-.main { width: 100%; max-width: 44rem; margin-inline: auto; padding: 0 1rem calc(var(--tabbar) + 1rem); display: flex; flex-direction: column; min-height: 100dvh; }
+.main { width: 100%; max-width: 44rem; margin-inline: auto; padding: 0 1rem calc(var(--tabbar-shown) + 1rem); display: flex; flex-direction: column; min-height: 100dvh; }
 .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: calc(0.6rem + var(--top-inset)) 0 0.6rem; background: var(--bg); }
 .content { display: flex; flex: 1; flex-direction: column; gap: 0.9rem; padding-top: 0.25rem; }
 .view-head { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
@@ -51,13 +53,13 @@ h2 { font-size: 1rem; font-weight: 600; }
 .icon-button { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: var(--text); }
 .icon-button:hover { background: var(--surface-2); }
 
-.tabbar { position: fixed; inset: auto 0 0; z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr); padding: 0.3rem 0.5rem calc(0.3rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: light-dark(var(--surface), var(--bg)); } /* dark, the bar wears the ground: Android paints its navigation bar the manifest's theme_color under an installed app, and the two should read as one bar (~/.claude/patterns/android-nav-bar.md) */
+.tabbar { position: fixed; inset: auto 0 calc(0px - var(--keyboard-shrunk)); z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr); padding: 0.3rem 0.5rem calc(0.3rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: light-dark(var(--surface), var(--bg)); } /* dark, the bar wears the ground: Android paints its navigation bar the manifest's theme_color under an installed app, and the two should read as one bar (~/.claude/patterns/android-nav-bar.md) */
 .tabbar button, .tabbar .menu summary, .rail button, .rail .menu summary { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; min-height: 3rem; border-radius: 10px; color: var(--muted); font-size: 0.7rem; }
 .tabbar button.active, .rail button.active { color: var(--text); }
 .tabbar button.active svg, .rail button.active svg { stroke-width: 2.3; }
 .tabbar .menu, .rail .menu, .rail button { position: relative; }
 .nav-dot { position: absolute; top: 0.45rem; left: calc(50% + 0.55rem); width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--accent); }
-.toast { position: fixed; z-index: 30; left: 50%; bottom: calc(var(--tabbar) + 0.9rem); max-width: calc(100vw - 2rem); padding: 0.6rem 1.1rem; border-radius: 999px; background: var(--text); color: var(--bg); font-size: 0.92rem; white-space: nowrap; box-shadow: 0 8px 24px rgb(0 0 0 / 0.22); translate: -50% 0; pointer-events: none; animation: toast-in 180ms ease-out; }
+.toast { position: fixed; z-index: 30; left: 50%; bottom: calc(var(--tabbar-shown) + 0.9rem); max-width: calc(100vw - 2rem); padding: 0.6rem 1.1rem; border-radius: 999px; background: var(--text); color: var(--bg); font-size: 0.92rem; white-space: nowrap; box-shadow: 0 8px 24px rgb(0 0 0 / 0.22); translate: -50% 0; pointer-events: none; animation: toast-in 180ms ease-out; }
 @keyframes toast-in { from { opacity: 0; translate: -50% 0.5rem; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 .toast.is-updating { display: inline-flex; align-items: center; gap: 0.55rem; }
@@ -209,7 +211,7 @@ label.check input { accent-color: var(--accent); }
 .rule-task .add-line { padding: 0; }
 /* quick add: the field, then any open picker, then the chips, which sit on the keyboard */
 .quick-add { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem 0; }
-.quick-add.is-pinned { position: sticky; bottom: max(var(--tabbar), var(--keyboard)); z-index: 4; margin-top: 0.75rem; border-top: 1px solid var(--border); background: var(--bg); }
+.quick-add.is-pinned { position: sticky; bottom: max(var(--tabbar-shown), var(--keyboard)); z-index: 4; margin-top: 0.75rem; border-top: 1px solid var(--border); background: var(--bg); }
 .quick-line { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; }
 .quick-line input, .quick-options input { min-height: 2.75rem; padding: 0.55rem 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font-size: 16px; }
 .quick-line input { width: 100%; }
@@ -398,11 +400,11 @@ label.check input { accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .composer-mic:is(.is-listening, .is-recording) { animation: none; } }
 /* the chat view is the one screen that does not scroll as a page: the thread scrolls inside it and the composer stays put at the bottom.
    while the keyboard is open it covers the tabbar, so the view ends at the top of the keyboard instead */
-.view-chat, .view-journal, .view-notes { flex: 0 0 auto; height: calc(100dvh - 5.2rem - var(--top-inset) - max(var(--tabbar), var(--keyboard))); }
+.view-chat, .view-journal, .view-notes { flex: 0 0 auto; height: calc(100dvh - 5.2rem - var(--top-inset) - max(var(--tabbar-shown), var(--keyboard))); }
 /* notes on the phone fill what is left under the top bar exactly, down to the tab bar or the keyboard, whatever the
    top bar's height: a note's formatting bar sits on the keyboard with nothing showing between them */
 @media (max-width: 47.99rem) {
-  .main:has(> .view-notes, > .view-journal) { height: 100dvh; min-height: 0; padding-bottom: max(var(--tabbar), var(--keyboard)); }
+  .main:has(> .view-notes, > .view-journal) { height: 100dvh; min-height: 0; padding-bottom: max(var(--tabbar-shown), var(--keyboard)); }
   .view-notes, .view-journal { flex: 1 1 auto; height: auto; min-height: 0; }
 }
 
