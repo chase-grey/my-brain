@@ -9,7 +9,7 @@ import { openScreenTimeAccess, phoneRestStatus, requestSleepAccess, syncPhoneRes
 import { isNativeApp } from '../native/platform'
 import { latestRestCheckIn, withMoneyReading, type ProductState } from '../productState'
 import { Card, Field, Segmented, Sheet } from '../ui'
-import { wheelHue } from './LifeWheel'
+import { useSliceHue } from './sliceHue'
 import { Bar } from './ProgressView'
 
 type SetProduct = React.Dispatch<React.SetStateAction<ProductState>>
@@ -105,6 +105,7 @@ export function MoneyDetail({ arc, product, day, onProduct, readMoney }: { arc: 
   const [entry, setEntry] = useState<{ initial?: Amounts; accounts?: MoneyAccount[] }>()
   const [reading, setReading] = useState(false)
   const [problem, setProblem] = useState('')
+  const hueOf = useSliceHue()
   const picker = useRef<HTMLInputElement>(null)
   // A reload while the screenshots are being read would lose the reading.
   useEffect(() => (reading ? holdUpdates() : undefined), [reading])
@@ -132,7 +133,7 @@ export function MoneyDetail({ arc, product, day, onProduct, readMoney }: { arc: 
 
   return <>
     <Card className="slice-detail" title="goals" aside={reading28 ? <span className="count">{onPace} of {reading28.standings.length} on pace</span> : undefined}>
-      {reading28 && <ul className="goals" style={{ '--hue': wheelHue[arc.domain] } as React.CSSProperties}>{reading28.standings.map((standing) => <MoneyGoalRow key={standing.goal.id} standing={standing} onOpen={() => setEditing(standing.goal)} />)}</ul>}
+      {reading28 && <ul className="goals" style={{ '--hue': hueOf(arc.domain) } as React.CSSProperties}>{reading28.standings.map((standing) => <MoneyGoalRow key={standing.goal.id} standing={standing} onOpen={() => setEditing(standing.goal)} />)}</ul>}
       <div className="actions"><button className="secondary" type="button" onClick={() => setEditing('new')}>add goal</button></div>
     </Card>
 

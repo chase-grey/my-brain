@@ -4,7 +4,7 @@ import { withSliceRating, withoutSliceRating, type RatedSlice, type RatingReadin
 import { shortDate } from '../format'
 import type { ProductState } from '../productState'
 import { Card } from '../ui'
-import { wheelHue } from './LifeWheel'
+import { useSliceHue } from './sliceHue'
 import { Bar } from './ProgressView'
 
 type SetProduct = React.Dispatch<React.SetStateAction<ProductState>>
@@ -26,8 +26,9 @@ export function RatingSlider({ domain, start, rated, today, onProduct }: { domai
 export function SliceHead({ arc, today, onProduct }: { arc: RingArc; today: string; onProduct: SetProduct }) {
   const rated = arc.rated
   const start = rated?.percent ?? Math.round((arc.fill ?? 0) * 20) * 5
+  const hueOf = useSliceHue()
   return <Card className="slice-detail slice-head" title="rating" aside={rated ? <span className={`count${rated.due ? ' is-loud' : ''}`}>{rated.due ? 'due' : `mine · ${day(rated.on)}`}</span> : undefined}>
-    <div style={{ '--hue': wheelHue[arc.domain] } as React.CSSProperties}>
+    <div style={{ '--hue': hueOf(sliceName(arc)) } as React.CSSProperties}>
       {arc.fill !== undefined && <p className="slice-stat"><strong>{Math.round(arc.fill * 100)}%</strong></p>}
       <div className="slice-bar"><Bar fraction={arc.fill ?? 0} /></div>
       <RatingSlider key={rated ? 'mine' : 'measured'} domain={sliceName(arc)} start={start} rated={rated} today={today} onProduct={onProduct} />
