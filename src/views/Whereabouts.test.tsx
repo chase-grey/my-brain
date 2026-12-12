@@ -13,7 +13,7 @@ const task = (id: string, extra: Partial<Task> = {}): Task => ({
 
 const today = (props: Partial<Parameters<typeof TodayView>[0]> = {}) => renderToStaticMarkup(<TodayView domain="personal" currentDay="2026-11-25" place="home"
   onPlaceOverride={() => {}} onGone={() => {}} commitments={[task('pay rent', { dueDate: '2026-11-25' })]} weeklyCommitments={[task('renew plates', { dueDate: '2026-11-27' })]}
-  plan={plan} energy="shallow" onMinutes={() => {}} onEnergy={() => {}} weekPaid={false} floorToday={false}
+  plan={plan} onMinutes={() => {}} weekPaid={false} floorToday={false}
   strategicTodayMin={0} onFloorNight={() => {}} onStrategic={() => {}} untriaged={[task('sort me', { metadataComplete: false })]} guesses={{}} projects={[]}
   openCount={9} openMin={300} onToggle={() => {}} onOpen={() => {}} doneTasks={[]} calendar={[]} inbox={{ needsMe: 2 }} mailAppUrl="https://mail.example/" {...props} />)
 

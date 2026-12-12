@@ -66,7 +66,7 @@ export function quickTask({ title, domain, choice, id }: { title: string; domain
     dueDate: choice.dueDate || undefined,
     remindAt: takesReminder({ domain }) && choice.remindAt ? choice.remindAt : undefined,
     estimateMin, originalEstimateMin: estimateMin,
-    priority: choice.priority ?? 3, energy: 'shallow',
+    priority: choice.priority ?? 3,
     place: domain === 'work' ? ['office'] : undefined,
     projectId: choice.projectId || undefined,
     pinned: choice.starred ?? false, carries: 0,

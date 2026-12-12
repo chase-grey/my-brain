@@ -168,9 +168,10 @@ describe('shopping lists', () => {
     expect(visibleStoreItems([{ ...screws, completed: true }], 'hardware')).toEqual([])
   })
 
-  it('makes it an errand unless every store it could come from is looked through from home', () => {
-    expect(storeItem('screws', ['online', 'hardware'], 's')).toMatchObject({ energy: 'errand', place: ['out'] })
-    expect(storeItem('lamp', ['online', 'marketplace'], 'l')).toMatchObject({ energy: 'shallow', place: ['home'] })
+  it('puts it out unless every store it could come from is looked through from home', () => {
+    expect(storeItem('screws', ['online', 'hardware'], 's')).toMatchObject({ place: ['out'] })
+    expect(storeItem('lamp', ['online', 'marketplace'], 'l')).toMatchObject({ place: ['home'] })
+    expect(storeItem('lamp', ['online', 'marketplace'], 'l')).not.toHaveProperty('energy')
   })
 
   it('keeps an item with one store as it always was', () => {

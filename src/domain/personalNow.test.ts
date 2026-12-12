@@ -6,7 +6,6 @@ const input = {
   today: '2026-08-28',
   availableMin: 60,
   weeklyCapacityMin: 300,
-  energy: 'shallow' as const,
   place: 'home' as const,
 }
 
@@ -92,6 +91,13 @@ describe('personal Now vertical slice', () => {
 
     expect(buildNowPlan([personal, work], { ...input, domain: 'personal', place: 'office' }).tasks.map((item) => item.id)).toEqual(['personal'])
     expect(buildNowPlan([personal, work], { ...input, domain: 'work', place: 'office' }).tasks.map((item) => item.id)).toEqual(['work'])
+  })
+
+  it('suggests a task whatever energy it was saved with before tasks had none (issue #36)', () => {
+    const deep = task({ id: 'deep', taskId: 'deep', pinned: true, estimateMin: 15, energy: 'deep' })
+    const errand = task({ id: 'errand', taskId: 'errand', pinned: true, estimateMin: 15, energy: 'errand' })
+    const none = task({ id: 'none', taskId: 'none', pinned: true, estimateMin: 15 })
+    expect(buildPersonalNowPlan([deep, errand, none], input).tasks.map((item) => item.id).sort()).toEqual(['deep', 'errand', 'none'])
   })
 
   it('shows personal tasks with no place, and not ones for home, while at work', () => {

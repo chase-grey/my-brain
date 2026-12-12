@@ -3,7 +3,6 @@ import type { DashboardConfig } from '../goals/catalog'
 
 export type Domain = 'personal' | 'work'
 export type Priority = 1 | 2 | 3 | 4
-export type Energy = 'deep' | 'shallow' | 'errand'
 export type Place = 'office' | 'home' | 'out'
 export type StoreType = 'grocery' | 'online' | 'hardware' | 'thrift' | 'marketplace' | 'other'
 export type Recurrence = 'daily' | 'weekdays-135' | 'every' | 'days'
@@ -48,7 +47,8 @@ export type TaskMeta = {
   remindAt?: string
   /** A repeating task's notification: the time of day it comes on each due day, 07:00. None is off. */
   notifyAt?: string
-  energy: Energy
+  /** Tasks have no energy (issue #36). One saved before then may still carry it; nothing reads or writes it. */
+  energy?: unknown
   place?: Place[]
   /** Places of his own it can be done at as well (issue #82), by id (`SavedPlace` in domain/places). */
   spots?: string[]
@@ -87,7 +87,6 @@ export type PersonalNowInput = {
   today: string
   availableMin: number
   weeklyCapacityMin: number
-  energy: Energy
   place: Place
   /** The saved place he is at (issue #82), and the places there are. */
   spot?: string

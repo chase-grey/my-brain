@@ -21,7 +21,7 @@ import { currentStore, duplicateItems, visibleStoreItems, withOrderState, withSt
 import { projectTasks } from './domain/taskProjection'
 import { buildWeekReceipt } from './domain/receipt'
 import { careRoutines, mergeRoutines, routineEntries, routineHere, routineRecords, withTick, type Gone } from './domain/routine'
-import type { Domain, Energy, Goal, HabitEntry, Place, Priority, StoreType, Task } from './domain/types'
+import type { Domain, Goal, HabitEntry, Place, Priority, StoreType, Task } from './domain/types'
 import { loadLastSync, saveLastSync } from './lastSync'
 import { WEEKLY_MIN } from './domain/noiseEngine'
 import { loadProductState, saveProductState, withMoneyReading, type ProductState } from './productState'
@@ -227,14 +227,13 @@ function initialTasks(domain: Domain, owner: boolean): Task[] {
       estimateMin: 30,
       originalEstimateMin: 30,
       priority: 3 as Priority,
-      energy: 'shallow' as Energy,
       pinned: false,
       carries: 0,
       metadataComplete: false,
     })),
     {
       id: 'work-email-zero', taskId: 'work-email-zero', domain: 'work', title: 'clear email', completed: false,
-      estimateMin: 30, originalEstimateMin: 30, priority: 2, energy: 'shallow', place: ['office'],
+      estimateMin: 30, originalEstimateMin: 30, priority: 2, place: ['office'],
       mode: 'email', kind: 'execution', recurrence: 'weekdays-135', timeWindow: 'day', pinned: false, carries: 0, metadataComplete: true,
     },
     ...(domain === 'personal' ? careRoutines(oldCareEntries()) : []),
@@ -343,7 +342,6 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const [tasks, setTasks] = useState<Task[]>(() => loadTasks(activeDomain, account.owner))
   // The time picked on today. Until one is picked the calendar chooses, and chat is told no number.
   const [pick, setPick] = useState<{ min: number; at: number }>()
-  const [energy, setEnergy] = useState<Energy>('shallow')
   const [placeOverride, setPlaceOverride] = useState<Place | undefined>()
   const [activeStore, setActiveStore] = useState<StoreType>('grocery')
   const [settings, setSettings] = useState(() => loadSettings(activeDomain))
@@ -446,11 +444,10 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     today: currentDay,
     availableMin,
     weeklyCapacityMin: WEEKLY_MIN[activeDomain],
-    energy,
-    place: energy === 'errand' ? 'out' : currentPlace,
-    spot: energy === 'errand' ? undefined : here.spot,
+    place: currentPlace,
+    spot: here.spot,
     known: here.known,
-  }), [activeDomain, availableMin, currentDay, currentPlace, energy, here, openTasks])
+  }), [activeDomain, availableMin, currentDay, currentPlace, here, openTasks])
   const openEstimate = openTasks.reduce((sum, task) => sum + task.estimateMin, 0)
   const activeCommitment = [...product.commitments].reverse().find((item) => item.domain === activeDomain)
   const weekPaid = activeCommitment ? buildWeekReceipt(activeCommitment, product.activities.filter((item) => item.domain === activeDomain), product.dayOverrides).paid : false
@@ -1713,7 +1710,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
         {sharing && <Suspense fallback={null}><ShareLanding onClose={() => setSharing(false)} /></Suspense>}
         {shownView === 'today' && <TodayView domain={activeDomain} currentDay={currentDay} place={currentPlace} here={activeDomain === 'personal' ? here : undefined} placeOverride={placeOverride} onPlaceOverride={setPlaceOverride} gone={gone} onGone={setBackOn}
           commitments={commitments} weeklyCommitments={weeklyCommitments}
-          plan={plan} pickedMin={pickedMin} energy={energy} onMinutes={(min) => setPick(min ? { min, at: Date.now() } : undefined)} onEnergy={setEnergy}
+          plan={plan} pickedMin={pickedMin} onMinutes={(min) => setPick(min ? { min, at: Date.now() } : undefined)}
           weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin}
           onFloorNight={() => setProduct((current) => ({ ...current, dayOverrides: [...current.dayOverrides, { date: currentDay, domain: activeDomain, kind: 'floor' }] }))}
           onStrategic={(minutes) => setProduct((current) => ({ ...current, activities: [...current.activities, { id: newId('activity'), domain: activeDomain, kind: 'strategic', occurredAt: new Date().toISOString(), minutes }] }))}

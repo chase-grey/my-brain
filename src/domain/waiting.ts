@@ -12,6 +12,6 @@ export function takeBackDelegation(delegation: Delegation, estimateMin: number):
   return {
     id, taskId: id, domain: delegation.domain, title: delegation.title,
     completed: false, estimateMin, originalEstimateMin: estimateMin, priority: 2, planDate: delegation.checkBackOn,
-    energy: 'shallow', pinned: false, carries: 0, kind: 'execution',
+    pinned: false, carries: 0, kind: 'execution',
   }
 }

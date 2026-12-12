@@ -7,7 +7,7 @@ import { localMoment, remindHint, remindLabel, remindedBy, upcoming } from '../d
 import type { buildNowPlan } from '../domain/personalNow'
 import { placeOptions, priorityLabels, type TaskGuess } from '../domain/taskGuess'
 import { storeOptions } from '../domain/shopping'
-import type { Domain, Energy, Place, Project, Task } from '../domain/types'
+import type { Domain, Place, Project, Task } from '../domain/types'
 import { stepTask, stepTaskId, type ProjectSession } from '../domain/projectSteps'
 import { retriageLabel, splitOverdue } from '../domain/overdue'
 import { duration, weekday } from '../format'
@@ -18,19 +18,12 @@ import { isHere, spotNames, type Spot } from '../domain/places'
 import { GoneCard, WherePicker } from './Whereabouts'
 import type { GoalDue } from '../goals/goalData'
 
-export const energyOptions: { value: Energy; label: string }[] = [
-  { value: 'shallow', label: 'light' },
-  { value: 'deep', label: 'focused' },
-  { value: 'errand', label: 'out' },
-]
-
 /** A guess in the words the sort form uses, for the line under a task waiting to be sorted. */
 export function guessLine(guess: TaskGuess, domain: Domain, projects: Pick<Project, 'id' | 'title'>[], now = localMoment()): string {
   const personal = domain === 'personal'
   return [
     duration(guess.estimateMin),
     guess.priority !== 3 && priorityLabels[guess.priority],
-    personal && !guess.storeType && energyOptions.find((option) => option.value === guess.energy)?.label,
     ...(personal && !guess.storeType ? placeOptions.filter((option) => guess.place?.includes(option.value)).map((option) => option.label) : []),
     personal && guess.storeType && (guess.storeType === 'other' ? 'store' : storeOptions.find((store) => store.value === guess.storeType)?.shortLabel.toLowerCase()),
     projects.find((project) => project.id === guess.projectId)?.title,
@@ -88,7 +81,7 @@ export function CalendarCard({ events }: { events: CalendarBlock[] }) {
   </Card>
 }
 
-export function TodayView({ domain, currentDay, place, here = {}, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], projectChoices = [], onAddSteps, onProject, onProjectOff, goalsDue = [] }: {
+export function TodayView({ domain, currentDay, place, here = {}, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, plan, pickedMin, onMinutes, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], projectChoices = [], onAddSteps, onProject, onProjectOff, goalsDue = [] }: {
   /** Goals in their last week, while he is where their work is done (issue #44). */
   goalsDue?: GoalDue[]
   /** Opens the retriage step for the overdue tasks that are not starred. */
@@ -115,9 +108,7 @@ export function TodayView({ domain, currentDay, place, here = {}, placeOverride,
   weeklyCommitments: Task[]
   plan: ReturnType<typeof buildNowPlan>
   pickedMin?: number
-  energy: Energy
   onMinutes: (minutes?: number) => void
-  onEnergy: (energy: Energy) => void
   weekPaid: boolean
   floorToday: boolean
   strategicTodayMin: number
@@ -180,7 +171,7 @@ export function TodayView({ domain, currentDay, place, here = {}, placeOverride,
 
     {showsCalendar(domain) && <CalendarCard events={calendar} />}
 
-    {!gone && <ExtraTimeCard plan={plan} pickedMin={pickedMin} energy={energy} energyOptions={energyOptions} onMinutes={onMinutes} onEnergy={onEnergy} weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin} onFloorNight={onFloorNight} onStrategic={onStrategic} onToggle={onToggle} onOpen={onOpen}
+    {!gone && <ExtraTimeCard plan={plan} pickedMin={pickedMin} onMinutes={onMinutes} weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin} onFloorNight={onFloorNight} onStrategic={onStrategic} onToggle={onToggle} onOpen={onOpen}
       projects={projectChoices} workOn={shownWorkOn} onWorkOn={setWorkOn} onAddSteps={onAddSteps} />}
 
     {showWeek && <Card title="this week" aside={weeklyCommitments.length > 0 && <span className="count">{weeklyCommitments.length}</span>}>

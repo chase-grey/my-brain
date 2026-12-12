@@ -1,4 +1,4 @@
-import type { Domain, Energy, Mode, Place, Project, Task } from './types'
+import type { Domain, Mode, Place, Project, Task } from './types'
 import { surfaces } from './noiseEngine'
 
 export type FitInput = {
@@ -6,7 +6,6 @@ export type FitInput = {
   today: string
   availableMin: number
   weeklyCapacityMin: number
-  energy: Energy
   place: Place
   currentMode?: Mode
 }
@@ -21,7 +20,6 @@ export type FitPlan = {
 function eligible(task: Task, project: Project | undefined, input: FitInput): boolean {
   if (task.domain !== input.domain) return false
   if (task.completed || !surfaces(task, input.today, input.weeklyCapacityMin)) return false
-  if (task.energy !== input.energy) return false
   if (task.place?.length && !task.place.includes(input.place)) return false
   const minBlock = project?.rhythm === 'burst' ? project.minBlockMin ?? 0 : 0
   return input.availableMin >= minBlock && task.estimateMin <= input.availableMin

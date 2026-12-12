@@ -4,7 +4,7 @@ import type { Task } from '../domain/types'
 import { today } from '../format'
 import { TaskPage } from './TaskPage'
 
-const task: Task = { id: 'a', taskId: 'a', domain: 'personal', title: 'call the dentist', completed: false, estimateMin: 30, originalEstimateMin: 30, priority: 3, energy: 'shallow', pinned: false, carries: 0, metadataComplete: false }
+const task: Task = { id: 'a', taskId: 'a', domain: 'personal', title: 'call the dentist', completed: false, estimateMin: 30, originalEstimateMin: 30, priority: 3, pinned: false, carries: 0, metadataComplete: false }
 const page = (existingTask?: Task) => renderToStaticMarkup(<TaskPage domain="personal" existingTask={existingTask} projects={[]} onAdd={() => {}} onUpdate={() => {}} onDelete={() => {}} onDone={() => {}} onNotMine={() => {}} onChat={() => {}} onCancel={() => {}} />)
 
 it('offers mark done on a task still to be sorted, and on a sorted one', () => {
@@ -53,10 +53,20 @@ it('opens a new task with its details already showing, and no add details button
     for (const label of ['>due<', '>hide until<', '>time<', '>priority<', '>notes<']) expect(html).toContain(label)
   }
   const personal = fresh()
-  for (const label of ['>energy<', '>where<', '>store<']) expect(personal).toContain(label)
+  for (const label of ['>where<', '>store<']) expect(personal).toContain(label)
 })
 
-const draft = { title: 'pay the property tax', notes: '$2,140.00\n\nfrom Linden County Treasurer: Property tax statement', dueDate: '2027-01-31', guess: { estimateMin: 15, priority: 2 as const, energy: 'shallow' as const, place: ['home' as const] } }
+it('has no energy on a new task, an edited one or one to sort, and opens one saved with an energy (issue #36)', () => {
+  const old = { ...task, metadataComplete: true, energy: 'deep' } as Task
+  for (const html of [fresh(), fresh('work'), page(task), page({ ...task, metadataComplete: true }), page(old), fromMail()]) {
+    expect(html).not.toContain('energy')
+    for (const label of ['>light<', '>focused<']) expect(html).not.toContain(label)
+  }
+  expect(page(old)).toContain('value="call the dentist"')
+  expect(page(old)).toContain('>save<')
+})
+
+const draft = { title: 'pay the property tax', notes: '$2,140.00\n\nfrom Linden County Treasurer: Property tax statement', dueDate: '2027-01-31', guess: { estimateMin: 15, priority: 2 as const, place: ['home' as const] } }
 const fromMail = (problem?: string) => renderToStaticMarkup(<TaskPage domain="personal" draft={problem ? undefined : draft} problem={problem} projects={[]} onAdd={() => {}} onUpdate={() => {}} onDelete={() => {}} onDone={() => {}} onNotMine={() => {}} onCancel={() => {}} onBuy={() => {}} onNote={() => {}} onJournal={() => {}} />)
 
 it('opens a task from an email as a new task with every detail filled in and open', () => {

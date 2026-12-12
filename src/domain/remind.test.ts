@@ -32,7 +32,7 @@ describe('a reminder on a task', () => {
     expect(reminded.dueDate).toBeUndefined()
     expect(todayCommitments([reminded], '2026-11-30')).toEqual([reminded])
     expect(isThisWeekCommitment(reminded, '2026-11-25')).toBe(false)
-    const sorted = sortedTask(task('b', { metadataComplete: false }), { estimateMin: 5, priority: 3, energy: 'shallow', remindAt: monday }, '2026-11-25', now)
+    const sorted = sortedTask(task('b', { metadataComplete: false }), { estimateMin: 5, priority: 3, remindAt: monday }, '2026-11-25', now)
     expect(sorted.remindAt).toBe(monday)
     expect(sorted.dueDate).toBeUndefined()
   })
@@ -79,22 +79,24 @@ describe('guessing a reminder', () => {
   })
 
   it('takes a moment still to come and drops anything else', () => {
-    const guess = (remind: unknown, domain: 'personal' | 'work' = 'personal') => parseGuesses(JSON.stringify({ tasks: [{ n: 1, minutes: 5, priority: 3, energy: 'shallow', remind }] }), [unsorted], domain, [], now).a
+    const guess = (remind: unknown, domain: 'personal' | 'work' = 'personal') => parseGuesses(JSON.stringify({ tasks: [{ n: 1, minutes: 5, priority: 3, remind }] }), [unsorted], domain, [], now).a
     expect(guess(monday).remindAt).toBe(monday)
     for (const wrong of ['none', '2026-11-24T07:00', now, 'monday before work', '', null]) expect(guess(wrong)).not.toHaveProperty('remindAt')
     expect(guess(monday, 'work')).not.toHaveProperty('remindAt')
   })
 
   it('is shown on the line under the task, and filled into the form, until its moment has gone', () => {
-    const guess = { estimateMin: 5, priority: 3 as const, energy: 'shallow' as const, place: ['home' as const], remindAt: monday }
-    expect(guessLine(guess, 'personal', [], now)).toBe('5m · light · at home · remind mon 7am')
-    expect(guessLine(guess, 'personal', [], '2026-11-30T07:01')).toBe('5m · light · at home')
+    const guess = { estimateMin: 5, priority: 3 as const, place: ['home' as const], remindAt: monday }
+    expect(guessLine(guess, 'personal', [], now)).toBe('5m · at home · remind mon 7am')
+    expect(guessLine(guess, 'personal', [], '2026-11-30T07:01')).toBe('5m · at home')
+    // A guess kept on the device from before tasks had no energy (issue #36) shows none.
+    expect(guessLine({ ...guess, energy: 'deep' } as typeof guess, 'personal', [], now)).toBe('5m · at home · remind mon 7am')
     expect(sortedTask(unsorted, guess, '2026-11-30', '2026-11-30T07:01').remindAt).toBeUndefined()
     expect(upcoming(monday, monday)).toBeUndefined()
   })
 
   it('never takes the place of a reminder the task already has', () => {
-    expect(sortedTask({ ...unsorted, remindAt: '2026-12-01T09:00' }, { estimateMin: 5, priority: 3, energy: 'shallow', remindAt: monday }, '2026-11-25', now).remindAt).toBe('2026-12-01T09:00')
+    expect(sortedTask({ ...unsorted, remindAt: '2026-12-01T09:00' }, { estimateMin: 5, priority: 3, remindAt: monday }, '2026-11-25', now).remindAt).toBe('2026-12-01T09:00')
   })
 })
 
@@ -108,7 +110,7 @@ describe('a reminder asked for in the chat', () => {
 
 describe('the sort form', () => {
   const page = (existingTask: Task | undefined, domain: 'personal' | 'work' = 'personal', remindAt?: string) => renderToStaticMarkup(createElement(TaskPage, {
-    domain, existingTask, guess: remindAt ? { estimateMin: 5, priority: 3, energy: 'shallow', remindAt } : undefined, projects: [],
+    domain, existingTask, guess: remindAt ? { estimateMin: 5, priority: 3, remindAt } : undefined, projects: [],
     onAdd: () => {}, onUpdate: () => {}, onDelete: () => {}, onDone: () => {}, onNotMine: () => {}, onCancel: () => {},
   }))
 

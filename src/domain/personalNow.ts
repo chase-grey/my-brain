@@ -59,7 +59,6 @@ function isEligible(task: Task, input: NowInput): boolean {
   if (task.kind === 'delegated') return false
   if (isTodayCommitment(task, input.today, input.domain)) return false
   if (isThisWeekCommitment(task, input.today, input.domain)) return false
-  if (task.energy !== input.energy) return false
   if (!isHere(task, input.place, input.spot, input.known)) return false
   return surfaces(task, input.today, input.weeklyCapacityMin)
 }

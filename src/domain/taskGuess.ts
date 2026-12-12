@@ -1,6 +1,6 @@
 import { localMoment, takesReminder, upcoming, validMoment } from './remind'
 import { shopsFromHome } from './shopping'
-import type { Domain, Energy, Place, Priority, Project, StoreType, Task } from './types'
+import type { Domain, Place, Priority, Project, StoreType, Task } from './types'
 
 /**
  * What a task new to sort probably is, guessed from its words by the cheapest model. A task he made himself on
@@ -10,7 +10,6 @@ import type { Domain, Energy, Place, Priority, Project, StoreType, Task } from '
 export type TaskGuess = {
   estimateMin: number
   priority: Priority
-  energy: Energy
   place?: Place[]
   storeType?: StoreType
   projectId?: string
@@ -29,7 +28,6 @@ export const priorityLabels: Record<Priority, string> = { 1: 'critical', 2: 'hig
 /** How many tasks one request carries. */
 export const guessBatch = 20
 
-const energies: readonly Energy[] = ['deep', 'shallow', 'errand']
 const stores: readonly StoreType[] = ['grocery', 'online', 'hardware', 'thrift', 'marketplace', 'other']
 
 /** The reminder is asked for against the clock, so the model is told the day and time it is. */
@@ -44,7 +42,6 @@ export function guessFields(domain: Domain, projects: Pick<Project, 'title'>[], 
     `"minutes": how long it takes, one of ${estimateOptions.join(', ')}`,
     '"priority": 1 critical, 2 high, 3 normal, 4 low. 3 unless the words show it is urgent or can wait',
     ...(domain === 'personal' ? [
-      '"energy": "deep" for something that takes focus or a long stretch, "shallow" for something light and quick, "errand" for something done out of the house',
       '"where": the places it can be done, any of "home", "office", "out". Work on the house or yard is "home"; an appointment or pickup is "out". Empty only when it really can be done anywhere',
       '"store": only when the task is buying something: "grocery", "online", "hardware", "thrift" for clothes to find second-hand, "marketplace" for anything else to find second-hand, or "other". Otherwise "none"',
       remindField(now),
@@ -76,11 +73,10 @@ function nearestEstimate(value: unknown): number {
   return estimateOptions.reduce((best, option) => Math.abs(option - minutes) < Math.abs(best - minutes) ? option : best)
 }
 
-/** A store carries its place and energy with it, the way picking one on the sort form does. */
+/** A store carries its place with it, the way picking one on the sort form does. */
 function withStore(guess: TaskGuess): TaskGuess {
   if (!guess.storeType) return guess
-  if (shopsFromHome(guess.storeType)) return { ...guess, energy: 'shallow', place: ['home'] }
-  return { ...guess, energy: 'errand', place: ['out'] }
+  return { ...guess, place: shopsFromHome(guess.storeType) ? ['home'] : ['out'] }
 }
 
 /** The guesses in a reply, by task id. Anything the model left out or got wrong falls back to what an unsorted task starts with. */
@@ -104,7 +100,6 @@ export function parseGuesses(reply: string, tasks: Pick<Task, 'id' | 'priority'>
       estimateMin: nearestEstimate(entry.minutes),
       // Outlook's important flag is Chase's own word on it, so a guess never lowers it.
       priority: task.priority === 1 ? 1 : priority,
-      energy: energies.includes(entry.energy as Energy) ? entry.energy as Energy : 'shallow',
     }
     if (domain === 'personal') {
       const place = list(entry.where, placeOptions.map((option) => option.value))
@@ -137,7 +132,6 @@ export function sortedTask(task: Task, guess: TaskGuess, today: string, now = lo
     ...task,
     estimateMin: guess.estimateMin,
     priority: guess.priority,
-    energy: guess.energy,
     planDate: task.planDate ?? today,
     place: personal ? guess.place : ['office'],
     storeType: personal ? guess.storeType : undefined,
