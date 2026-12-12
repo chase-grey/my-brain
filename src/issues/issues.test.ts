@@ -4,7 +4,7 @@ import { describeAction } from '../companion/actions'
 import { buildSystemPrompt } from '../companion/companionPrompt'
 import { companionTools, executeTool, type CompanionActions, type PlanSummary } from '../companion/companionTools'
 import { syncedFields } from '../settingsSync'
-import { GitHubIssues, issueBodyLimit, forgetReportingForReload, mayReportIssues, reportingOn, switchReporting, issueProgress, issuesWaiting, shownIssues, type IssueStore, type TrackedIssue } from './issues'
+import { GitHubIssues, issueBodyLimit, forgetReportingForReload, mayReportIssues, reportingOn, switchReporting, issueProgress, issuesWaiting, shownIssues, quickReplies, yourCall, type IssueStore, type TrackedIssue } from './issues'
 
 const actions = {} as CompanionActions
 const summary: PlanSummary = { today: '2026-11-25', openCount: 0, dueToday: [], overdue: [], thisWeek: [], suggested: [], goals: [], projects: [] }
@@ -194,6 +194,40 @@ describe('github issues', () => {
       { method: 'DELETE', url: '/repos/chase-grey/my-brain/issues/3/labels/needs-input' },
       { method: 'POST', url: '/repos/chase-grey/my-brain/issues/3/labels', body: { labels: ['auto-fix'] } },
     ])
+  })
+})
+
+describe('quick replies to the fixer', () => {
+  it('takes a short list it gives as the choices, and always offers your call last', () => {
+    expect(quickReplies('Which screen should it go on?\n\n1. **Today**\n2. Tasks.\n- Today')).toEqual([
+      { label: 'Today', answer: 'Today' },
+      { label: 'Tasks', answer: 'Tasks' },
+      yourCall,
+    ])
+  })
+
+  it('does not take a list of questions as answers', () => {
+    expect(quickReplies('1. Which screen should it go on?\n2. Should it show on work too?')).toEqual([yourCall])
+  })
+
+  it('offers yes and no for one question answered that way', () => {
+    expect(quickReplies('Should it show in the work space too?').map((reply) => reply.label)).toEqual(['yes', 'no', 'your call'])
+    expect(quickReplies('Which screen should it go on?').map((reply) => reply.label)).toEqual(['your call'])
+  })
+
+  it('sends a quick reply as an answer, which hands the issue back to the fixer', async () => {
+    const calls: { method: string; url: string; body?: unknown }[] = []
+    const issues = new GitHubIssues('t', async (input, init) => {
+      calls.push({ method: init?.method ?? 'GET', url: String(input).replace('https://api.github.com', ''), ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) })
+      return new Response(null, { status: 204 })
+    })
+    await issues.answer({ app: 'my-brain', number: 7 }, yourCall.answer)
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      'POST /repos/chase-grey/my-brain/issues/7/comments',
+      'DELETE /repos/chase-grey/my-brain/issues/7/labels/needs-input',
+      'POST /repos/chase-grey/my-brain/issues/7/labels',
+    ])
+    expect(calls[2].body).toEqual({ labels: ['auto-fix'] })
   })
 })
 

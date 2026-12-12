@@ -121,6 +121,45 @@ export function issuesWaiting(issues: TrackedIssue[], now: Date = new Date()): n
   return issues.filter((issue) => ['asks', 'review'].includes(issueProgress(issue, now))).length
 }
 
+/** A quick reply: what its button says, and what goes on the thread when it is tapped. */
+export type QuickReply = { label: string; answer: string }
+
+/** Always offered: the fixer goes ahead on the assumption it would have made. */
+export const yourCall: QuickReply = { label: 'your call', answer: 'Your call: go ahead with the assumption you think fits best.' }
+
+const quickReplyLimit = 60
+const listItem = /^\s*(?:[-*•]|\d+[.)]|[a-z][.)])\s+(.+)$/i
+const yesNoStart = /^(?:is|are|was|should|shall|do|does|did|can|could|would|will|may|must|has|have|want)\b/i
+
+function plainOption(text: string): string {
+  return text.replace(/\*\*|__|`/g, '').replace(/^["“']|["”']$/g, '').trim().replace(/[.;,]$/, '').trim()
+}
+
+/**
+ * The answers to offer as buttons under a question from the fixer. A short list it gives (`- on today`, `1. tasks`) is
+ * taken as the choices; a list of questions is not. One question that is answered yes or no gets those two. `your call`
+ * is always last, so a question never has to be typed out to be answered.
+ */
+export function quickReplies(question: string): QuickReply[] {
+  const lines = question.split('\n').map((line) => line.trim()).filter(Boolean)
+  const options: string[] = []
+  for (const line of lines) {
+    const item = listItem.exec(line)
+    if (!item) continue
+    const option = plainOption(item[1])
+    if (!option || option.endsWith('?') || option.length > quickReplyLimit) continue
+    if (!options.some((seen) => seen.toLowerCase() === option.toLowerCase())) options.push(option)
+  }
+  const replies: QuickReply[] = options.slice(0, 5).map((option) => ({ label: option, answer: option }))
+  if (replies.length === 0) {
+    const asked = lines.filter((line) => line.endsWith('?'))
+    if (asked.length === 1 && lines.length <= 2 && yesNoStart.test(plainOption(asked[0].replace(listItem, '$1')))) {
+      replies.push({ label: 'yes', answer: 'Yes.' }, { label: 'no', answer: 'No.' })
+    }
+  }
+  return [...replies, yourCall]
+}
+
 export function isIssueApp(value: unknown): value is IssueApp {
   return issueApps.includes(value as IssueApp)
 }
