@@ -6,7 +6,7 @@ describe('the calendar on today', () => {
   const event = { id: 'e1', subject: 'standup', start: '2026-12-10T09:00:00', end: '2026-12-10T09:30:00', isAllDay: false, showAs: 'busy' }
   const today = (domain: 'personal' | 'work') => renderToStaticMarkup(<TodayView domain={domain} currentDay="2026-12-10" place="office" onPlaceOverride={() => {}} onGone={() => {}}
     commitments={[]} weeklyCommitments={[]} plan={{ suggested: [], fitMin: 0 } as never} energy="shallow" onMinutes={() => {}} onEnergy={() => {}}
-    weekPaid floorToday strategicTodayMin={0} onFloorNight={() => {}} onStrategic={() => {}} untriaged={[]} guesses={{}} projects={[]} onConfirm={() => {}}
+    weekPaid floorToday strategicTodayMin={0} onFloorNight={() => {}} onStrategic={() => {}} untriaged={[]} guesses={{}} projects={[]}
     openCount={0} openMin={0} onToggle={() => {}} onOpen={() => {}} doneTasks={[]} calendar={[event as never]} mailAppUrl="" />)
 
   it('lists the day in personal and is not drawn in work', () => {

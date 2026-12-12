@@ -60,7 +60,7 @@ import { guessModel, useTaskGuesses } from './companion/taskGuesses'
 import { BridgeCompanionClient } from './companion/bridgeCompanion'
 import { bridgeModelReady, bridgeReachedBefore } from './companion/bridgeModel'
 import { answerWhileOpen, setRelayStore } from './companion/personalRelay'
-import { nextToSort, sortedTask } from './domain/taskGuess'
+import { guessesTaken, nextToSort } from './domain/taskGuess'
 import { TodayView } from './views/TodayView'
 import { ProgressView } from './views/ProgressView'
 import { bumpsBetween, recordBumps } from './review/bumpLog'
@@ -1639,10 +1639,17 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const shownProject = projectOpen && (activeProjects.find((project) => project.id === projectOpen.id) ?? (projectOpen.planning && planProjects.length === 1 ? planProjects[0] : undefined))
   const canBlock = Boolean(blockCalendar())
   const openProject = (id: string) => setProjectOpen({ id })
-  function confirmGuess(id: string): void {
-    const task = tasksRef.current.find((item) => item.id === id)
-    if (task && guesses[id]) updateTask(sortedTask(task, guesses[id], currentDay))
-  }
+  // A task he made on another device arrives sorted as soon as its guess comes, with no confirm step (issue #67).
+  // The one open in the sort form is left to the form. Only the record changes, so To Do is owed nothing.
+  useEffect(() => {
+    const open = view === 'task' ? editingTaskId : undefined
+    const taken = guessesTaken(tasksRef.current.filter((task) => task.domain === activeDomain && toSort(task)), guesses, currentDay, open)
+    if (!taken.length) return
+    const byId = new Map(taken.map((task) => [task.id, task]))
+    const next = tasksRef.current.map((task) => byId.get(task.id) ?? task)
+    commitTasks(next)
+    void persistPersonalMetadata(next)
+  }, [guesses, view, editingTaskId, activeDomain, currentDay])
   const floorToday = product.dayOverrides.some((item) => item.domain === activeDomain && item.date === currentDay && item.kind === 'floor')
   const strategicTodayMin = product.activities.filter((item) => item.domain === activeDomain && item.kind === 'strategic' && item.occurredAt.slice(0, 10) === currentDay).reduce((sum, item) => sum + (item.minutes ?? 0), 0)
   const primaryViews = primaryViewsFor(activeDomain)
@@ -1700,7 +1707,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
           weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin}
           onFloorNight={() => setProduct((current) => ({ ...current, dayOverrides: [...current.dayOverrides, { date: currentDay, domain: activeDomain, kind: 'floor' }] }))}
           onStrategic={(minutes) => setProduct((current) => ({ ...current, activities: [...current.activities, { id: newId('activity'), domain: activeDomain, kind: 'strategic', occurredAt: new Date().toISOString(), minutes }] }))}
-          untriaged={untriaged} guesses={guesses} projects={activeProjects} onConfirm={confirmGuess} onTasks={() => setView('tasks')} openCount={openTasks.length} openMin={openEstimate} onToggle={toggleComplete} onOpen={editTask} onRetriage={() => setRetriaging(true)} doneTasks={doneToday(tasks, product.activities, currentDay, activeDomain, stepsDoneOn(product, currentDay, activeDomain))}
+          untriaged={untriaged} guesses={guesses} projects={activeProjects} onTasks={() => setView('tasks')} openCount={openTasks.length} openMin={openEstimate} onToggle={toggleComplete} onOpen={editTask} onRetriage={() => setRetriaging(true)} doneTasks={doneToday(tasks, product.activities, currentDay, activeDomain, stepsDoneOn(product, currentDay, activeDomain))}
           sessions={sessions}
           projectChoices={planProjects.map((project) => ({ project, steps: openSteps(product, project.id).filter((step) => step.planDate !== currentDay) })).filter((choice) => choice.steps.length > 0)}
           onAddSteps={(projectId, stepIds) => setProduct((current) => withSession(current, projectId, [...stepIds, ...openSteps(current, projectId).filter((step) => step.planDate === currentDay).map((step) => step.id)], currentDay))} onProject={openProject} onProjectOff={(id) => setProduct((current) => withoutSession(current, id, currentDay))}
