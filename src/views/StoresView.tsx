@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  addedFirst, itemOnList, itemStores, movedOrder, nextOrderState, orderState, searchItems, storeItem, storeLabel, storeOptions, storeOrders, storesLine, tracksOrders, visibleStoreItems,
+  addedFirst, draggedOrder, flippedOrder, itemOnList, itemStores, movedOrder, nextOrderState, orderState, searchItems, storeItem, storeLabel, storeOptions, storeOrders, storesLine, tracksOrders, visibleStoreItems,
   type OrderState,
 } from '../domain/shopping'
 import type { StoreType, Task } from '../domain/types'
@@ -80,7 +80,10 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
   const [found, setFound] = useState<string>()
   /** The item just added, brought into view once it is drawn. */
   const [added, setAdded] = useState<string>()
-  const names = storeOrders(order)[activeStore] ?? []
+  /** The row being carried by its grip, and the order as it stands while it is carried; kept only when it is let go (issue #72). */
+  const [drag, setDrag] = useState<{ id: string; names: string[] }>()
+  const kept = storeOrders(order)[activeStore] ?? []
+  const names = drag?.names ?? kept
   const items = visibleStoreItems(tasks, activeStore, names)
   const shown = searchItems(items, title)
   const label = storeLabel(activeStore).toLowerCase()
@@ -121,7 +124,7 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
     onOrderState?.(item.id, nextOrderState(orderState(item)))
   }
 
-  useEffect(() => { setFound(undefined); setAdded(undefined); setArranging(false); setPicking(undefined) }, [activeStore])
+  useEffect(() => { setFound(undefined); setAdded(undefined); setArranging(false); setPicking(undefined); setDrag(undefined) }, [activeStore])
   // The list stays where he is through a tick, an untick, a delete, a move or a sync; what was just added, or the item a duplicate
   // pointed to, is brought into view clear of the tab bar and the keyboard (issue #40).
   useHeldPlace(placeKey(activeStore, shown), found ? `store-item-${found}` : added ? `store-item-${added}` : undefined)
@@ -151,11 +154,48 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
     onOrder?.(activeStore, movedOrder(names, shown, id, by))
   }
 
+  /** A row is picked up by its grip while arranging, and follows the finger or mouse until it is let go. */
+  function dragStart(event: React.PointerEvent<HTMLElement>, id: string) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* the pointer already left */ }
+    setDrag({ id, names: kept })
+  }
+
+  function dragMove(event: React.PointerEvent<HTMLElement>) {
+    if (!drag) return
+    const carried = shown.find((entry) => entry.id === drag.id)
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-item]')
+    const over = row?.dataset.item
+    if (!carried || !row || !over || over === drag.id) return
+    const peers = group(carried)
+    const from = peers.indexOf(carried)
+    const to = peers.findIndex((entry) => entry.id === over)
+    if (to < 0) return
+    // It takes the other row's place once it is past that row's middle, so two rows of different heights do not trade back and forth.
+    const box = row.getBoundingClientRect()
+    const middle = box.top + box.height / 2
+    if (to > from ? event.clientY < middle : event.clientY > middle) return
+    const next = draggedOrder(drag.names, shown, drag.id, to)
+    if (next !== drag.names) setDrag({ id: drag.id, names: next })
+  }
+
+  function dragEnd(commit: boolean) {
+    if (!drag) return
+    setDrag(undefined)
+    if (commit && drag.names.join('\n') !== kept.join('\n')) onOrder?.(activeStore, drag.names)
+  }
+
   const group = (item: Task) => shown.filter((entry) => entry.completed === item.completed)
   const aside = onOrder && items.length > 1
     ? arranging
       ? <button className="secondary" type="button" onClick={() => setArranging(false)}>done</button>
-      : <Menu label="list" items={[{ label: 'arrange', onSelect: () => setArranging(true) }]} />
+      : <Menu label="list" items={[
+        { label: 'arrange', onSelect: () => setArranging(true) },
+        // Turns the list over once; it is kept as flipped and nothing sorts it back (issue #72).
+        { label: 'flip order', onSelect: () => onOrder?.(activeStore, flippedOrder(kept, items)) },
+      ]} />
     : undefined
 
   return <>
@@ -177,7 +217,9 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
             onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
           } : {}
           const line = [twoStep && state === 'ordered' ? 'ordered' : '', storesLine(item, activeStore)].filter(Boolean).join(' · ')
-          return <li id={`store-item-${item.id}`} className={`row${item.completed ? ' is-done' : ''}${twoStep && state === 'ordered' ? ' is-ordered' : ''}${found === item.id ? ' is-found' : ''}`} key={item.id} {...press}>
+          return <li id={`store-item-${item.id}`} className={`row${item.completed ? ' is-done' : ''}${twoStep && state === 'ordered' ? ' is-ordered' : ''}${found === item.id ? ' is-found' : ''}${drag?.id === item.id ? ' is-carried' : ''}`} key={item.id} {...press} {...(arranging ? { 'data-item': item.id } : {})}>
+            {arranging && <span className="row-grip" aria-hidden="true" title="drag"
+              onPointerDown={(event) => dragStart(event, item.id)} onPointerMove={dragMove} onPointerUp={() => dragEnd(true)} onPointerCancel={() => dragEnd(false)}><Icon name="grip" size={18} /></span>}
             {twoStep
               ? <OrderToggle state={state} title={item.title} onTap={() => tap(item)} />
               : <Toggle done={item.completed} label={`${item.completed ? 'need again' : 'bought'} ${item.title}`} onToggle={() => { if (!releasedLong()) onToggle(item.id) }} />}

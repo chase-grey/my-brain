@@ -21,6 +21,23 @@ it('draws the grocery list in his order, with one field to search or add and a w
   expect(page).not.toContain('move milk up')
 })
 
+it('offers flip order beside arrange, and rows are carried by a grip while arranging (issue #72)', () => {
+  const page = html([item('milk'), item('apples'), item('eggs')])
+  expect(page).toContain('>arrange<')
+  expect(page).toContain('>flip order<')
+  // The grip shows only while arranging.
+  expect(page).not.toContain('row-grip')
+  // Flip turns the whole list over and keeps it; a drag is kept when it is let go, in the order it left.
+  expect(source).toContain("onOrder?.(activeStore, flippedOrder(kept, items))")
+  expect(source).toContain('draggedOrder(drag.names, shown, drag.id, to)')
+  expect(source).toContain('onOrder?.(activeStore, drag.names)')
+  expect(source).toMatch(/arranging && <span className="row-grip"[\s\S]*onPointerDown=\{\(event\) => dragStart\(event, item\.id\)\}/)
+  // While carried, the list is drawn in the order as it stands under the finger.
+  expect(source).toContain('const names = drag?.names ?? kept')
+  // A one-item list has nothing to arrange or flip.
+  expect(html([item('milk')])).not.toContain('flip order')
+})
+
 it('draws an online item needed, ordered and arrived each its own way (issue #41)', () => {
   const online = (title: string, extra: Partial<Task> = {}) => item(title, { storeType: 'online', ...extra })
   const page = renderToStaticMarkup(<StoresView activeStore="online" tasks={[online('ink'), online('cable', { ordered: true }), online('paper', { completed: true })]}

@@ -236,6 +236,10 @@ label.check input { accent-color: var(--accent); }
 
 /* the store picker a long press on a store item opens (issue #74) */
 .store-rows .row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* the grip a store item is carried by while arranging (issue #72): a finger on it moves the row, not the page */
+.row-grip { display: grid; place-items: center; flex: none; width: 2rem; height: 2.25rem; margin-left: -0.5rem; color: var(--muted); cursor: grab; touch-action: none; }
+.row.is-carried { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 0.5rem; }
+.row.is-carried .row-grip { color: var(--accent); cursor: grabbing; }
 .store-picks { display: grid; gap: 0.25rem; }
 .store-picks button { display: flex; align-items: center; justify-content: space-between; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; }
 .store-picks button.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
