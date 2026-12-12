@@ -4,7 +4,7 @@ import { describeAction } from '../companion/actions'
 import { buildSystemPrompt } from '../companion/companionPrompt'
 import { companionTools, executeTool, type CompanionActions, type PlanSummary } from '../companion/companionTools'
 import { syncedFields } from '../settingsSync'
-import { GitHubIssues, issueBodyLimit, forgetReportingForReload, mayReportIssues, reportingOn, switchReporting, issueProgress, issuesWaiting, shownIssues, quickReplies, yourCall, type IssueStore, type TrackedIssue } from './issues'
+import { GitHubIssues, issueBodyLimit, forgetReportingForReload, mayReportIssues, reportingOn, switchReporting, issueProgress, issuesAsking, waitingLabel, shownIssues, quickReplies, yourCall, type IssueStore, type TrackedIssue } from './issues'
 
 const actions = {} as CompanionActions
 const summary: PlanSummary = { today: '2026-11-25', openCount: 0, dueToday: [], overdue: [], thisWeek: [], suggested: [], goals: [], projects: [] }
@@ -251,7 +251,10 @@ describe('where an issue stands', () => {
       issue({ number: 5, labels: ['needs-input'] }),
     ]
     expect(shownIssues(list, now).map((item) => item.number)).toEqual([5, 4, 2, 3])
-    expect(issuesWaiting(list, now)).toBe(2)
+    // Only a question waits at the top of settings; a fix in review does not.
+    expect(issuesAsking(list, now).map((item) => item.number)).toEqual([5])
+    expect(waitingLabel(1)).toBe('issue waiting')
+    expect(waitingLabel(3)).toBe('3 issues waiting')
     // Sixty closed reports from past weeks leave nothing on the screen.
     expect(shownIssues(Array.from({ length: 60 }, (_, index) => issue({ number: index, state: 'closed', closedAt: new Date(2026, 10, 1).toISOString() })), now)).toEqual([])
   })

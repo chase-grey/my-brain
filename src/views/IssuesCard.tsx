@@ -1,13 +1,28 @@
 import { useEffect, useState } from 'react'
-import { issueAppNames, issueProgress, quickReplies, shownIssues, type IssueStore, type TrackedIssue } from '../issues/issues'
-import { useIssues } from '../issues/useIssues'
+import { issueAppNames, issueProgress, issuesAsking, quickReplies, shownIssues, waitingLabel, type IssueStore, type TrackedIssue } from '../issues/issues'
+import type { IssuesState } from '../issues/useIssues'
 import type { AppSettings } from '../settings'
 import { Card, Field } from '../ui'
 
-/** The issues chat has filed about the apps and where the fixer is with each. A question from the fixer is answered here. */
-export function IssuesCard({ settings, onSettings }: { settings: AppSettings; onSettings: React.Dispatch<React.SetStateAction<AppSettings>> }) {
-  const { store, issues, error, reload } = useIssues(settings.issueToken)
-  const shown = shownIssues(issues ?? [])
+/**
+ * The top of settings, drawn only while the fixer has a question waiting on an answer (issue #85). Each question is
+ * answered here, and the issue leaves the issues card below while it asks, so it is never shown twice.
+ */
+export function WaitingIssues({ state, now = new Date() }: { state: IssuesState; now?: Date }) {
+  const { store, issues, reload } = state
+  const asking = issuesAsking(issues ?? [], now)
+  if (!store || asking.length === 0) return null
+  return <Card title={waitingLabel(asking.length)} icon="bug">
+    <div className="rows">
+      {asking.map((issue) => <IssueRow key={`${issue.app}#${issue.number}`} issue={issue} store={store} onChanged={reload} />)}
+    </div>
+  </Card>
+}
+
+/** The issues chat has filed about the apps and where the fixer is with each. One asking a question is at the top of settings instead. */
+export function IssuesCard({ settings, onSettings, state }: { settings: AppSettings; onSettings: React.Dispatch<React.SetStateAction<AppSettings>>; state: IssuesState }) {
+  const { store, issues, error, reload } = state
+  const shown = shownIssues(issues ?? []).filter((issue) => issueProgress(issue) !== 'asks')
 
   return <Card title="issues" icon="bug">
     <Field label="issue token"><input type="password" autoComplete="off" value={settings.issueToken} onChange={(event) => onSettings((current) => ({ ...current, issueToken: event.target.value }))} /></Field>
