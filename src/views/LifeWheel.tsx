@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import { sliceName, type RingArc } from '../domain/lifeRing'
 import type { RatedSlice } from '../domain/sliceRating'
 import type { LifeDomain } from '../domain/types'
@@ -16,8 +16,9 @@ export const wheelHue: Record<LifeDomain, string> = {
 
 const INNER = 26
 const OUTER = 100
-const LABEL = 112
-const VIEW = { x: 170, y: 118 }
+// The radius the names run along, their middle held clear of the rim.
+const LABEL = 111
+const VIEW = { x: 170, y: 122 }
 // The space between two slices, in the wheel's own units. It is the same width from the rim to the hub: each side of a slice runs parallel to the seam, half the gap away from it.
 const GAP = 3
 // The space between the bands that share one area's slice, from the rim in.
@@ -36,6 +37,20 @@ function wedge(from: number, to: number, inner: number, outer: number, gap = GAP
   // The angle that puts a point at this radius half a gap away from the seam.
   const back = (radius: number, width: number) => (Math.asin(Math.min(1, width / 2 / radius)) * 180) / Math.PI
   return `M${point(inner, from + back(inner, gap))} L${point(outer, from + back(outer, gap))} A${outer} ${outer} 0 ${large} 1 ${point(outer, to - back(outer, gapTo))} L${point(inner, to - back(inner, gapTo))} A${inner} ${inner} 0 ${large} 0 ${point(inner, from + back(inner, gap))} Z`
+}
+
+/**
+ * The arc a slice's name is written along, just outside the rim. Text runs from a path's start to its end with its
+ * top on the left of the way it runs, so on the top half the arc goes clockwise and the name sits on it, and on the
+ * bottom half it goes back the other way and the name hangs from it: either way it reads left to right, never upside down.
+ */
+export function labelArc(from: number, to: number, radius = LABEL): string {
+  const mid = (from + to) / 2
+  const large = to - from > 180 ? 1 : 0
+  const below = Math.cos((mid * Math.PI) / 180) < 0
+  return below
+    ? `M${point(radius, to)} A${radius} ${radius} 0 ${large} 0 ${point(radius, from)}`
+    : `M${point(radius, from)} A${radius} ${radius} 0 ${large} 1 ${point(radius, to)}`
 }
 
 /** Whether an area split in parts shows them: only while it or one of them is open. */
@@ -68,6 +83,8 @@ export function LifeWheel({ arcs, selected, compact, onSelect }: { arcs: RingArc
     )
   }, [compact])
 
+  // The names' arcs are found by id, so each wheel on the page keeps its own.
+  const ids = `wheel${useId().replace(/[^\w-]/g, '')}`
   const step = 360 / arcs.length
   return <div className={`wheel-frame${compact ? ' is-compact' : ''}`} ref={frame}>
     <svg className="wheel" viewBox={`-${VIEW.x} -${VIEW.y} ${VIEW.x * 2} ${VIEW.y * 2}`} role="group" aria-label="life wheel">
@@ -82,7 +99,6 @@ export function LifeWheel({ arcs, selected, compact, onSelect }: { arcs: RingArc
         })
       }).map(({ arc, from, to, inner, outer, first, last }) => {
         const name = sliceName(arc)
-        const mid = ((from + to) / 2) % 360
         const health = sliceHealth(arc)
         const extent = arc.fill === undefined ? 0 : inner + (outer - inner) * Math.max(0.12, arc.fill)
         const hue = wheelHue[arc.domain]
@@ -90,14 +106,14 @@ export function LifeWheel({ arcs, selected, compact, onSelect }: { arcs: RingArc
         const dim = selected !== undefined && selected !== name && !(arc.part && selected === arc.domain)
         // The slice keeps its area's name; its bands are named on the cards under the wheel.
         const label = arc.part ? arc.domain : name
-        const anchor = mid < 10 || mid > 350 || Math.abs(mid - 180) < 10 ? 'middle' : mid < 180 ? 'start' : 'end'
-        const [lx, ly] = point(LABEL, mid).split(' ').map(Number)
+        const pathId = `${ids}-label-${name}`
         return <g key={name} className={`slice${dim ? ' is-dim' : ''}${selected === name ? ' is-selected' : ''}${arc.state === 'dormant' ? ' is-dormant' : ''}${arc.stale ? ' is-stale' : ''}`} style={{ '--hue': hue } as React.CSSProperties}>
           <path className="slice-track" d={wedge(from, to, inner, outer)} />
           {extent > 0 && <path className="slice-fill" d={wedge(from, to, inner, extent)} style={{ fill: `color-mix(in oklch, ${hue} ${Math.round(25 + 75 * health)}%, var(--muted))` }} />}
           <path className="slice-hit" d={wedge(from, to, inner - (last ? 4 : PART_GAP / 2), outer + (first ? 4 : PART_GAP / 2), 0)} role="button" tabIndex={0} aria-label={`${name}${arc.fill === undefined ? ` · ${arc.state}` : ` · ${Math.round(arc.fill * 100)}%`}${arc.stale ? ' · check-in due' : ''}`} aria-pressed={selected === name}
             onClick={() => onSelect(name)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(name) } }} />
-          {first && <text className="slice-label" x={lx} y={ly} textAnchor={anchor} dominantBaseline="middle">{label}</text>}
+          {first && <defs><path id={pathId} className="slice-label-path" d={labelArc(from, to)} /></defs>}
+          {first && <text className="slice-label" textAnchor="middle" dominantBaseline="central"><textPath href={`#${pathId}`} startOffset="50%">{label}</textPath></text>}
         </g>
       })}
     </svg>
