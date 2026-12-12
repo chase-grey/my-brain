@@ -30,17 +30,49 @@ export function mayReportIssues({ domain, owner, token }: { domain: 'personal' |
 
 /**
  * The chat's `report issues` switch. Kept here rather than in the chat itself, which is drawn anew whenever its screen
- * is left or it moves in or out of the dock: that put the switch back off without him touching it. It starts off when
- * the app opens and only the switch changes it.
+ * is left or it moves in or out of the dock: that put the switch back off without him touching it. It is also kept in
+ * the session's storage, since the app reloads onto an update while it is off screen (`appUpdate.ts`), which is just
+ * when he has gone to another screen or app; that storage lasts through a reload and goes when the app is closed. It
+ * starts off when the app opens and only the switch changes it.
  */
-let reportSwitch = false
+type SwitchStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-export function reportingOn(): boolean {
+export const reportSwitchKey = 'chat.reportIssues'
+
+function sessionStore(): SwitchStore | undefined {
+  try {
+    return typeof sessionStorage === 'undefined' ? undefined : sessionStorage
+  } catch {
+    return undefined
+  }
+}
+
+let reportSwitch: boolean | undefined
+
+export function reportingOn(store: SwitchStore | undefined = sessionStore()): boolean {
+  if (reportSwitch === undefined) {
+    try {
+      reportSwitch = store?.getItem(reportSwitchKey) === 'on'
+    } catch {
+      reportSwitch = false
+    }
+  }
   return reportSwitch
 }
 
-export function switchReporting(on: boolean): void {
+export function switchReporting(on: boolean, store: SwitchStore | undefined = sessionStore()): void {
   reportSwitch = on
+  try {
+    if (on) store?.setItem(reportSwitchKey, 'on')
+    else store?.removeItem(reportSwitchKey)
+  } catch {
+    // Storage refused: the switch still holds until the page reloads.
+  }
+}
+
+/** For tests: as if the page had just loaded. */
+export function forgetReportingForReload(): void {
+  reportSwitch = undefined
 }
 
 export const issueBodyLimit = 4000
