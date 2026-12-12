@@ -14,6 +14,7 @@ import { duration, weekday } from '../format'
 import { Card, Done, Menu, TaskRow } from '../ui'
 import { ExtraTimeCard, type ProjectChoice } from './ExtraTime'
 import { elsewhereHint } from '../domain/whereabouts'
+import { isHere, spotNames, type Spot } from '../domain/places'
 import { GoneCard, WherePicker } from './Whereabouts'
 
 export const energyOptions: { value: Energy; label: string }[] = [
@@ -36,10 +37,10 @@ export function guessLine(guess: TaskGuess, domain: Domain, projects: Pick<Proje
   ].filter(Boolean).join(' · ')
 }
 
-export function commitmentHint(task: Task, currentDay: string, place: Place): string | undefined {
+export function commitmentHint(task: Task, currentDay: string, place: Place, here: Spot = {}): string | undefined {
   if (isDoneToday(task, currentDay)) return undefined
   if (remindedBy(task, currentDay)) return remindHint(task.remindAt!, currentDay)
-  if (task.place?.length && !task.place.includes(place)) return elsewhereHint(task.place)
+  if (!isHere(task, place, here.spot, here.known)) return elsewhereHint(task.place ?? [], spotNames(task, here.known ?? []))
   if (task.dueDate && task.dueDate < currentDay) return 'overdue'
   if (task.timeWindow === 'morning') return new Date().getHours() >= 17 ? 'missed this morning' : 'this morning'
   if (task.timeWindow === 'evening') return 'this evening'
@@ -86,7 +87,7 @@ export function CalendarCard({ events }: { events: CalendarBlock[] }) {
   </Card>
 }
 
-export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onConfirm, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], projectChoices = [], onAddSteps, onProject, onProjectOff }: {
+export function TodayView({ domain, currentDay, place, here = {}, placeOverride, onPlaceOverride, gone, onGone, commitments, weeklyCommitments, plan, pickedMin, energy, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, untriaged, guesses, projects, onConfirm, onTasks, openCount, openMin, onToggle, onOpen, onRetriage, doneTasks, calendar, inbox, mailAppUrl, sessions = [], projectChoices = [], onAddSteps, onProject, onProjectOff }: {
   /** Opens the retriage step for the overdue tasks that are not starred. */
   onRetriage?: () => void
   /** The projects pulled into today, each with the steps picked for it. */
@@ -100,6 +101,8 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
   domain: Domain
   currentDay: string
   place: Place
+  /** The saved place of his own he is at, and the places there are (issue #82). */
+  here?: Spot
   placeOverride?: Place
   onPlaceOverride: (place?: Place) => void
   /** The day he is back, while he is gone. Until then today holds what is due and nothing else to do. */
@@ -151,7 +154,7 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
   return <>
     <header className="view-head">
       <h1>today</h1>
-      <WherePicker place={place} picked={placeOverride} gone={gone} asking={askingGone} onPick={onPlaceOverride} onAsk={setAskingGone} onGone={onGone} currentDay={currentDay} />
+      <WherePicker place={place} spotName={here.known?.find((item) => item.id === here.spot)?.name.trim()} picked={placeOverride} gone={gone} asking={askingGone} onPick={onPlaceOverride} onAsk={setAskingGone} onGone={onGone} currentDay={currentDay} />
     </header>
 
     <GoneCard gone={gone} asking={askingGone} currentDay={currentDay} onGone={onGone} onCancel={() => setAskingGone(false)} />
@@ -159,11 +162,11 @@ export function TodayView({ domain, currentDay, place, placeOverride, onPlaceOve
     <Card title="today" aside={listed > 0 && <span className="count" key={done}>{done}/{listed}</span>}>
       {open.length || ownRow.length || toRetriage.length
         ? <ul className="rows">
-          {ownRow.map((task) => <TaskRow key={task.id} task={task} done={false} hint={commitmentHint(task, currentDay, place)} onToggle={() => onToggle(task.id)} onOpen={() => onOpen(task.id)} />)}
+          {ownRow.map((task) => <TaskRow key={task.id} task={task} done={false} hint={commitmentHint(task, currentDay, place, here)} onToggle={() => onToggle(task.id)} onOpen={() => onOpen(task.id)} />)}
           {toRetriage.length > 0 && <li className="row retriage-row">
             <button className="row-main" type="button" onClick={onRetriage}><span className="row-title">{retriageLabel(toRetriage.length)}</span></button>
           </li>}
-          {open.map((task) => <TaskRow key={task.id} task={task} done={false} hint={commitmentHint(task, currentDay, place)} onToggle={() => onToggle(task.id)} onOpen={() => onOpen(task.id)} />)}
+          {open.map((task) => <TaskRow key={task.id} task={task} done={false} hint={commitmentHint(task, currentDay, place, here)} onToggle={() => onToggle(task.id)} onOpen={() => onOpen(task.id)} />)}
         </ul>
         : listed ? <Done label="all done today" /> : <Done label="nothing due today" />}
     </Card>

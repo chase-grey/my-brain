@@ -1,3 +1,4 @@
+import type { Spot } from './places'
 import { addDays, doneOn, dueOn, routineHere } from './routine'
 import type { Place, Task } from './types'
 
@@ -110,11 +111,11 @@ export const noticeDaysAhead = 7
  * midnight it comes round. One with places is given to the phone only while the place the wifi last said is one of
  * them; the app sends them again each time that place changes, so moving away takes them off the phone.
  */
-export function routineReminders(tasks: Task[], now: string, place: Place, ahead = noticeDaysAhead): Reminder[] {
+export function routineReminders(tasks: Task[], now: string, place: Place, ahead = noticeDaysAhead, here: Spot = {}): Reminder[] {
   const today = now.slice(0, 10)
   const found: Reminder[] = []
   for (const task of tasks) {
-    if (!notifies(task) || !routineHere(task, place)) continue
+    if (!notifies(task) || !routineHere(task, place, here.spot, here.known)) continue
     for (let index = 0; index < ahead; index += 1) {
       const day = addDays(today, index)
       const at = `${day}T${task.notifyAt}`
@@ -126,6 +127,6 @@ export function routineReminders(tasks: Task[], now: string, place: Place, ahead
 }
 
 /** Everything the phone should hold: the reminders, and the repeating tasks' notifications that fit where he is. */
-export function phoneReminders(tasks: Task[], now: string, place: Place): Reminder[] {
-  return [...remindersFor(tasks, now), ...routineReminders(tasks, now, place)].sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id)
+export function phoneReminders(tasks: Task[], now: string, place: Place, here: Spot = {}): Reminder[] {
+  return [...remindersFor(tasks, now), ...routineReminders(tasks, now, place, noticeDaysAhead, here)].sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id)
 }

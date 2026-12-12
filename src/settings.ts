@@ -51,6 +51,8 @@ export type AppSettings = {
   /** The names of the wifi at home and at work, so the phone can tell where it is. Several are split by commas. */
   homeWifi: string
   workWifi: string
+  /** Places of his own, each with its wifi, as JSON (`savedPlaces` in domain/places, issue #82). */
+  places: string
   /** The day back from being gone, 2026-12-03. Until then today holds no tasks but the ones due. */
   backOn: string
   /** The order each store's list is kept in, the way the store is laid out: JSON of item names by store (`storeOrders` in domain/shopping). */
@@ -76,13 +78,14 @@ export const defaultSettings: AppSettings = {
   issueToken: '',
   homeWifi: '',
   workWifi: '',
+  places: '',
   backOn: '',
   storeOrder: '',
   calendarRules: '',
 }
 
 const settingsStorageKey = (domain: Domain) => `my-brain.${domain}.settings.v1`
-const companionFields = ['aiProvider', 'aiBaseUrl', 'aiModel', 'anthropicApiKey', 'jevApiKey', 'githubRepo', 'githubToken', 'vaultBranch', 'mailAppUrl', 'trackerToken', 'issueToken', 'homeWifi', 'workWifi', 'backOn', 'storeOrder', 'calendarRules'] as const
+const companionFields = ['aiProvider', 'aiBaseUrl', 'aiModel', 'anthropicApiKey', 'jevApiKey', 'githubRepo', 'githubToken', 'vaultBranch', 'mailAppUrl', 'trackerToken', 'issueToken', 'homeWifi', 'workWifi', 'places', 'backOn', 'storeOrder', 'calendarRules'] as const
 // Model and effort are per space: the work chat picks them for Claude Code, the personal one for the api.
 const chatFields = ['anthropicModel', 'chatEffort'] as const
 

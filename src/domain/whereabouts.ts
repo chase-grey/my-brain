@@ -69,8 +69,9 @@ export function isGone(backOn: string | undefined, today: string): boolean {
 }
 
 /** What a task that cannot be done here says in place of a hint. */
-export function elsewhereHint(places: Place[]): string {
+export function elsewhereHint(places: Place[], spots: string[] = []): string {
   if (places.includes('home')) return 'when you’re home'
   if (places.includes('office')) return 'when you’re at work'
+  if (!places.length && spots.length) return `when you’re at ${spots[0]}`
   return 'when you’re out'
 }

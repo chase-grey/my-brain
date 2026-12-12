@@ -1,3 +1,4 @@
+import { isHere, type SavedPlace } from './places'
 import type { HabitEntry, Place, Recurrence, Task } from './types'
 
 /**
@@ -156,9 +157,12 @@ export function withRule(task: Task, rule: Pick<Task, 'recurrence' | 'repeatEver
   return { ...rest, ...rule, repeatFrom: today, ...(held && (held.streak || held.freezes) ? { streakCarry: { streak: held.streak, freezes: held.freezes } } : {}) }
 }
 
-/** A repeating task with a place is on today only there. One with none is on today anywhere. */
-export function routineHere(task: Pick<Task, 'place'>, place: Place): boolean {
-  return !task.place?.length || task.place.includes(place)
+/**
+ * A repeating task with places is on today only at one of them, a saved place of his own as well as home, work or
+ * out (`spot`, issue #82). One with none is on today anywhere.
+ */
+export function routineHere(task: Pick<Task, 'place' | 'spots'>, place: Place, spot?: string, known?: SavedPlace[]): boolean {
+  return isHere(task, place, spot, known)
 }
 
 /** The streak as a row says it, once there is one worth saying. */

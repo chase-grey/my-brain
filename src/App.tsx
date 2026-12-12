@@ -28,6 +28,7 @@ import { loadProductState, saveProductState, withMoneyReading, type ProductState
 import { fetchTrackerSummary, newerSummary, readTrackerSummary, readTrackerToken, type TrackerSummary } from './domain/bodyTracker'
 import { loadSettings, saveSettings, type AppSettings } from './settings'
 import { currentPlace as placeNow, isGone, placeFromWifi, spaceFollower } from './domain/whereabouts'
+import { savedPlaces, spotFromWifi } from './domain/places'
 import { useWifi, watchWifi } from './native/wifi'
 import { isNativeApp } from './native/platform'
 import { applyDeviceSetup, loadAccount, saveAccount, setupFromHash, showsWork, takesSetupLink, type DeviceAccount } from './account'
@@ -420,10 +421,14 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const [whereChanged, setWhereChanged] = useState(0)
   const where = useMemo(() => activeDomain === 'personal' ? settings : loadSettings('personal'), [activeDomain, settings, whereChanged])
   const currentPlace = placeNow(placeOverride, wifi, where.homeWifi, where.workWifi)
+  // A place of his own the wifi says he is at (issue #82). A place picked by hand comes first, so then it is none.
+  const known = useMemo(() => savedPlaces(where.places), [where.places])
+  const spot = placeOverride ? undefined : spotFromWifi(wifi, known)
+  const here = useMemo(() => ({ spot, known }), [spot, known])
   const gone = isGone(where.backOn, currentDay) ? where.backOn : undefined
   const openTasks = useMemo(() => tasks.filter((task) => task.domain === activeDomain && !isDoneToday(task, currentDay) && !task.storeType), [activeDomain, currentDay, tasks])
-  // A personal repeating task with a place is on today only there. Work tasks are all at work and stay.
-  const commitments = useMemo(() => todayCommitments(tasks, currentDay, activeDomain).filter((task) => activeDomain === 'work' || !task.recurrence || routineHere(task, currentPlace)), [activeDomain, currentDay, currentPlace, tasks])
+  // A personal repeating task with places is on today only at one of them. Work tasks are all at work and stay.
+  const commitments = useMemo(() => todayCommitments(tasks, currentDay, activeDomain).filter((task) => activeDomain === 'work' || !task.recurrence || routineHere(task, currentPlace, here.spot, here.known)), [activeDomain, currentDay, currentPlace, here, tasks])
   // The overdue tasks that are not starred: today shows one row for them, which opens the retriage step.
   const toRetriage = useMemo(() => splitOverdue(commitments, currentDay).toRetriage, [commitments, currentDay])
   const [retriaging, setRetriaging] = useState(false)
@@ -435,7 +440,9 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     weeklyCapacityMin: WEEKLY_MIN[activeDomain],
     energy,
     place: energy === 'errand' ? 'out' : currentPlace,
-  }), [activeDomain, availableMin, currentDay, currentPlace, energy, openTasks])
+    spot: energy === 'errand' ? undefined : here.spot,
+    known: here.known,
+  }), [activeDomain, availableMin, currentDay, currentPlace, energy, here, openTasks])
   const openEstimate = openTasks.reduce((sum, task) => sum + task.estimateMin, 0)
   const activeCommitment = [...product.commitments].reverse().find((item) => item.domain === activeDomain)
   const weekPaid = activeCommitment ? buildWeekReceipt(activeCommitment, product.activities.filter((item) => item.domain === activeDomain), product.dayOverrides).paid : false
@@ -446,8 +453,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
 
   // The android widget mirrors the today card.
   useEffect(() => {
-    void pushWidget(widgetSnapshot(activeDomain, commitments, currentDay, currentPlace))
-  }, [activeDomain, commitments, currentDay, currentPlace])
+    void pushWidget(widgetSnapshot(activeDomain, commitments, currentDay, currentPlace, 5, here))
+  }, [activeDomain, commitments, currentDay, currentPlace, here])
 
   // The android app holds every reminder still to come and gives it at its moment, open or not. Only the
   // personal space reads the tasks for them, so opening work never clears them. A repeating task's notifications
@@ -455,8 +462,8 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
   const personalTasks = useRef<Task[] | undefined>(undefined)
   useEffect(() => {
     if (activeDomain === 'personal') personalTasks.current = tasks
-    if (personalTasks.current) void pushReminders(phoneReminders(personalTasks.current, localMoment(), currentPlace))
-  }, [activeDomain, tasks, currentPlace, currentDay])
+    if (personalTasks.current) void pushReminders(phoneReminders(personalTasks.current, localMoment(), currentPlace, here))
+  }, [activeDomain, tasks, currentPlace, here, currentDay])
 
   useEffect(() => {
     const clientId = configuredPersonalClientId()
@@ -1670,7 +1677,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
           <button className="icon-button" type="button" aria-label="dismiss" onClick={install.dismiss}>×</button>
         </div>}
         {sharing && <Suspense fallback={null}><ShareLanding onClose={() => setSharing(false)} /></Suspense>}
-        {shownView === 'today' && <TodayView domain={activeDomain} currentDay={currentDay} place={currentPlace} placeOverride={placeOverride} onPlaceOverride={setPlaceOverride} gone={gone} onGone={setBackOn}
+        {shownView === 'today' && <TodayView domain={activeDomain} currentDay={currentDay} place={currentPlace} here={activeDomain === 'personal' ? here : undefined} placeOverride={placeOverride} onPlaceOverride={setPlaceOverride} gone={gone} onGone={setBackOn}
           commitments={commitments} weeklyCommitments={weeklyCommitments}
           plan={plan} pickedMin={pickedMin} energy={energy} onMinutes={(min) => setPick(min ? { min, at: Date.now() } : undefined)} onEnergy={setEnergy}
           weekPaid={weekPaid} floorToday={floorToday} strategicTodayMin={strategicTodayMin}
@@ -1696,7 +1703,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
           <header className="view-head"><button className="icon-button" type="button" aria-label="back" onClick={() => setView(taskFrom.current)}><Icon name="back" /></button><h1>new task</h1></header>
           <Empty>opening email</Empty>
         </>}
-        {shownView === 'task' && !(mailTaskOpen && !editingTaskId) && <TaskPage key={editingTaskId ?? (mailTask ? `mail ${mailTask.id}` : 'new')} domain={activeDomain} existingTask={tasks.find((task) => task.id === editingTaskId)} guess={editingTaskId ? guesses[editingTaskId] : undefined} draft={editingTaskId ? undefined : mailTask?.draft} problem={editingTaskId ? undefined : mailTask?.problem} mailAppUrl={activeDomain === 'personal' ? besideThisApp(settings.mailAppUrl) : ''} projects={activeProjects} onAdd={addTask} onUpdate={updateTask} onDelete={deleteTask} onDone={finishTask} onNotMine={delegateTask} onChat={(attachment) => { setChatAttachment(attachment); if (!docked) setView('chat') }} onCancel={() => { setEditingTaskId(undefined); setView(taskFrom.current) }} blocks={editingTaskId ? blocksFor(product.timeBlocks, { taskId: editingTaskId }) : []} onBlock={canBlock ? blockTime : undefined} onUnblock={(id) => holdAction(() => unblockTime(id))} store={activeStore} onBuy={(item) => { insertTask(item); if (item.storeType) setActiveStore(item.storeType) }} storeItems={tasks} onNeedAgain={toggleComplete} onNote={(name) => { setNoteStart({ name }); setView('notes') }} onJournal={() => { setNoteStart('journal'); setView('notes') }} />}
+        {shownView === 'task' && !(mailTaskOpen && !editingTaskId) && <TaskPage savedPlaces={known} key={editingTaskId ?? (mailTask ? `mail ${mailTask.id}` : 'new')} domain={activeDomain} existingTask={tasks.find((task) => task.id === editingTaskId)} guess={editingTaskId ? guesses[editingTaskId] : undefined} draft={editingTaskId ? undefined : mailTask?.draft} problem={editingTaskId ? undefined : mailTask?.problem} mailAppUrl={activeDomain === 'personal' ? besideThisApp(settings.mailAppUrl) : ''} projects={activeProjects} onAdd={addTask} onUpdate={updateTask} onDelete={deleteTask} onDone={finishTask} onNotMine={delegateTask} onChat={(attachment) => { setChatAttachment(attachment); if (!docked) setView('chat') }} onCancel={() => { setEditingTaskId(undefined); setView(taskFrom.current) }} blocks={editingTaskId ? blocksFor(product.timeBlocks, { taskId: editingTaskId }) : []} onBlock={canBlock ? blockTime : undefined} onUnblock={(id) => holdAction(() => unblockTime(id))} store={activeStore} onBuy={(item) => { insertTask(item); if (item.storeType) setActiveStore(item.storeType) }} storeItems={tasks} onNeedAgain={toggleComplete} onNote={(name) => { setNoteStart({ name }); setView('notes') }} onJournal={() => { setNoteStart('journal'); setView('notes') }} />}
       </div>
 
       {quickAddOn(shownView) && <QuickAdd key={`${activeDomain}-${shownView}-${currentDay}`} className="is-pinned" domain={activeDomain} currentDay={currentDay} projects={activeProjects}
