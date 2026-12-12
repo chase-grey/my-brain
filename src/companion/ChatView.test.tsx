@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime } from '@assistant-ui/react'
 import { ReviewList, toReview } from './ActionParts'
-import { AssistantMessage, HistoryList, MessageBox, UserMessage, composerButton, toMessage } from './ChatView'
+import { AssistantMessage, ChatHead, HistoryList, MessageBox, UserMessage, composerButton, toMessage } from './ChatView'
 import type { CompanionTurn } from './companionStore'
 
 function Thread({ turns }: { turns: CompanionTurn[] }) {
@@ -68,6 +68,13 @@ it('lists past conversations by their first message with a delete button each', 
   expect(html).toContain('class="is-current"')
   expect(html).toContain('>delete all</button>')
   expect(renderToStaticMarkup(<HistoryList items={[]} onOpen={() => {}} onDelete={() => {}} onDeleteAll={() => {}} />)).toContain('no past conversations')
+})
+
+it('has no chat title at the top, only its controls, and no top row at all without them', () => {
+  const html = renderToStaticMarkup(<ChatHead>{false}<button type="button">2 to review</button></ChatHead>)
+  expect(html).toBe('<header class="view-head chat-head"><button type="button">2 to review</button></header>')
+  expect(html).not.toContain('<h1')
+  expect(renderToStaticMarkup(<ChatHead>{false}{undefined}</ChatHead>)).toBe('')
 })
 
 it('shows one button beside the message box: voice until there is something to send', () => {
