@@ -178,7 +178,7 @@ export function streakLine(task: Task, today: string): string | undefined {
  */
 export function careRoutines(entries: HabitEntry[] = []): Task[] {
   const routine = (id: string, part: string, title: string, rule: Pick<Task, 'recurrence' | 'repeatEvery'>): Task => ({
-    id, taskId: id, domain: 'personal', title, completed: false, estimateMin: 2, originalEstimateMin: 2, priority: 3, energy: 'shallow',
+    id, taskId: id, domain: 'personal', title, completed: false, estimateMin: 2, originalEstimateMin: 2, priority: 3,
     place: ['home'], timeWindow: 'morning', kind: 'habit', pinned: false, carries: 0, metadataComplete: true,
     ...rule, repeatFrom: '2026-09-03',
     doneDays: [...new Set(entries.filter((entry) => entry.habitId === 'vitamins' && entry.completedPartIds?.includes(part)).map((entry) => entry.date))].sort(),

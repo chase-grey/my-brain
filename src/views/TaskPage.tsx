@@ -8,14 +8,13 @@ import { placeOptions, priorityLabels, type TaskGuess } from '../domain/taskGues
 import { placeChoices, type SavedPlace } from '../domain/places'
 import type { BlockInput, TimeBlock } from '../domain/timeBlock'
 import { repeatChoice, repeatOptions, ruleFor, weekdayOptions, withRule } from '../domain/routine'
-import type { Domain, Energy, Place, Priority, Project, StoreType, Task, TimeWindow } from '../domain/types'
+import type { Domain, Place, Priority, Project, StoreType, Task, TimeWindow } from '../domain/types'
 import { duration, newId, parseDuration, today } from '../format'
 import { Icon } from '../navIcons'
 import { Chips, Field, Menu, Segmented } from '../ui'
 import { BlockList, BlockTimeSheet } from './BlockTimeSheet'
 import { MailNote } from './MailNote'
 import { RoutineCard } from './RoutineCard'
-import { energyOptions } from './TodayView'
 
 function toggleValue<T>(values: T[], value: T): T[] {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value]
@@ -140,7 +139,6 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
   const [timeText, setTimeText] = useState(() => duration(start?.estimateMin ?? existingTask?.estimateMin ?? 30))
   const [estimateMin, setEstimateMin] = useState(start?.estimateMin ?? existingTask?.estimateMin ?? 30)
   const [priority, setPriority] = useState<Priority>(start?.priority ?? existingTask?.priority ?? 3)
-  const [energy, setEnergy] = useState<Energy>(start?.energy ?? existingTask?.energy ?? 'shallow')
   const [places, setPlaces] = useState<Place[]>(start?.place ?? existingTask?.place ?? (domain === 'work' ? ['office'] : []))
   // Places of his own, picked beside home, work and out (issue #82). One since deleted is dropped on save.
   const [spots, setSpots] = useState<string[]>(existingTask?.spots ?? [])
@@ -169,10 +167,8 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
     setStoreType(next)
     if (next && shopsFromHome(next)) {
       setPlaces((current) => [...current.filter((place) => place !== 'out'), ...(current.includes('home') ? [] : ['home' as const])])
-      setEnergy('shallow')
     } else if (next) {
       setPlaces((current) => current.includes('out') ? current : [...current, 'out'])
-      setEnergy('errand')
     }
   }
 
@@ -196,7 +192,7 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
     const base: Task = {
       ...existingTask, id, taskId: existingTask?.taskId ?? id, domain, title: cleanTitle, notes: notes || undefined, mail,
       dueDate: repeats ? undefined : dueDate || undefined, hiddenUntil: repeats ? undefined : hiddenUntil || undefined, remindAt: reminds && remindAt ? remindAt : undefined, completed: existingTask?.completed ?? false,
-      estimateMin, originalEstimateMin: existingTask?.originalEstimateMin ?? estimateMin, priority, energy,
+      estimateMin, originalEstimateMin: existingTask?.originalEstimateMin ?? estimateMin, priority,
       // The details are always open (issue #68), so a new task is saved as one filled in on them.
       planDate: existingTask?.planDate ?? today(),
       place: domain === 'personal' ? (places.length ? places : undefined) : ['office'],
@@ -251,7 +247,6 @@ export function TaskPage({ domain: initialDomain, existingTask, guess, draft, pr
           <Field label="priority"><select value={priority} onChange={(event) => setPriority(Number(event.target.value) as Priority)}><option value="1">critical</option><option value="2">high</option><option value="3">normal</option><option value="4">low</option></select></Field>
         </div>
         {domain === 'personal' && <>
-          <div className="field"><span>energy</span><Segmented label="energy" options={energyOptions} value={energy} onChange={setEnergy} /></div>
           <div className="field"><span>where</span><Chips label="where" options={whereOptions} values={[...places, ...spots]} onToggle={(value) => isPlace(value) ? setPlaces((current) => toggleValue(current, value)) : setSpots((current) => toggleValue(current, value))} /></div>
           {!repeats && <Field label="store"><select value={storeType} onChange={(event) => chooseStore(event.target.value as StoreType | '')}><option value="">none</option>{storeOptions.map((store) => <option key={store.value} value={store.value}>{store.shortLabel.toLowerCase()}</option>)}</select></Field>}
         </>}

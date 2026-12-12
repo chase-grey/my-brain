@@ -261,7 +261,7 @@ export function addedFirst(order: string[], title: string): string[] {
   return [name, ...order.filter((entry) => entry !== name)]
 }
 
-/** An item for a store's list, or for several. It is an errand unless every store it could come from is looked through from home. */
+/** An item for a store's list, or for several. It is done out unless every store it could come from is looked through from home. */
 export function storeItem(title: string, store: StoreType | StoreType[], id: string): Task {
   const stores = storeOptions.map((option) => option.value).filter((value) => (Array.isArray(store) ? store : [store]).includes(value))
   const storeType = stores[0] ?? 'other'
@@ -269,7 +269,6 @@ export function storeItem(title: string, store: StoreType | StoreType[], id: str
   return {
     id, taskId: id, domain: 'personal', title, completed: false,
     estimateMin: 5, originalEstimateMin: 5, priority: 3,
-    energy: fromHome ? 'shallow' : 'errand',
     place: fromHome ? ['home'] : ['out'],
     storeType,
     ...(stores.length > 1 ? { stores } : {}),

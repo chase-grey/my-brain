@@ -138,7 +138,7 @@ export type RulePlan = {
 export function ruleTask(planned: PlannedTask, id: string, now: string): Task {
   return {
     id, taskId: id, domain: 'personal', title: planned.title, completed: false, dueDate: planned.dueDate, createdAt: now,
-    estimateMin: 30, originalEstimateMin: 30, priority: 3, energy: 'shallow', pinned: false, carries: 0,
+    estimateMin: 30, originalEstimateMin: 30, priority: 3, pinned: false, carries: 0,
     metadataComplete: true, fromEvent: planned.from,
   }
 }

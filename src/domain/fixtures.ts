@@ -10,7 +10,6 @@ export function task(overrides: Partial<Task> = {}): Task {
     estimateMin: 30,
     originalEstimateMin: 30,
     priority: 3,
-    energy: 'shallow',
     pinned: false,
     carries: 0,
     ...overrides,

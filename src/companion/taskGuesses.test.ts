@@ -45,10 +45,10 @@ describe('who guesses', () => {
 
 describe('asking', () => {
   it('sends a batch in one request and reads the guesses back by task', async () => {
-    const createMessage = vi.fn<ChatClient['createMessage']>(async () => ({ id: 'm', stop_reason: 'end_turn', content: [{ type: 'text', text: '{"tasks":[{"n":1,"minutes":15,"priority":3,"energy":"shallow","where":[],"store":"none"}]}' }] }))
-    const task: Task = { id: 'a', taskId: 'a', domain: 'personal', title: 'call the dentist', completed: false, estimateMin: 30, originalEstimateMin: 30, priority: 3, energy: 'shallow', pinned: false, carries: 0, metadataComplete: false }
+    const createMessage = vi.fn<ChatClient['createMessage']>(async () => ({ id: 'm', stop_reason: 'end_turn', content: [{ type: 'text', text: '{"tasks":[{"n":1,"minutes":15,"priority":3,"where":[],"store":"none"}]}' }] }))
+    const task: Task = { id: 'a', taskId: 'a', domain: 'personal', title: 'call the dentist', completed: false, estimateMin: 30, originalEstimateMin: 30, priority: 3, pinned: false, carries: 0, metadataComplete: false }
     const guesses = await guessTasks([task], 'personal', [], { client: { createMessage }, model: 'claude-haiku-5-5', effort: 'low' })
-    expect(guesses).toEqual({ a: { estimateMin: 15, priority: 3, energy: 'shallow' } })
+    expect(guesses).toEqual({ a: { estimateMin: 15, priority: 3 } })
     expect(createMessage).toHaveBeenCalledTimes(1)
     expect(createMessage.mock.calls[0][0]).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low' } })
     expect(createMessage.mock.calls[0][0].tools).toBeUndefined()
@@ -56,7 +56,7 @@ describe('asking', () => {
 })
 
 describe('kept guesses', () => {
-  const guess = { estimateMin: 30, priority: 3 as const, energy: 'shallow' as const }
+  const guess = { estimateMin: 30, priority: 3 as const }
   const kept: KeptGuesses = {
     waiting: { title: 'a', on: '2026-11-20T10:00:00.000Z', guess },
     sorted: { title: 'b', on: '2026-11-20T10:00:00.000Z', guess },

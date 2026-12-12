@@ -8,7 +8,7 @@ const provider: ProviderTask = {
 
 const meta: TaskMeta = {
   taskId: 'provider', domain: 'personal', estimateMin: 45, originalEstimateMin: 45,
-  priority: 2, energy: 'deep', pinned: false, carries: 0,
+  priority: 2, pinned: false, carries: 0,
 }
 
 it('reads an item saved under a store\'s old name as the store it is now', () => {
@@ -25,7 +25,7 @@ describe('personal task sync', () => {
   it('keeps app-native recurring tasks and defaults new provider tasks into triage', () => {
     const routine: Task = {
       id: 'routine', taskId: 'routine', domain: 'personal', title: 'vitamins', completed: false,
-      estimateMin: 5, originalEstimateMin: 5, priority: 2, energy: 'shallow', recurrence: 'daily',
+      estimateMin: 5, originalEstimateMin: 5, priority: 2, recurrence: 'daily',
       pinned: false, carries: 0,
     }
     const merged = mergePersonalTasks([provider], [], [routine])
@@ -59,5 +59,13 @@ describe('personal task sync', () => {
   it('writes only sidecar-owned task fields', () => {
     const task = { ...provider, ...meta, taskId: provider.id }
     expect(taskMetadata([task])).toEqual([meta])
+  })
+
+  it('keeps a task saved with an energy working, and writes none back (issue #36)', () => {
+    const old = { ...meta, energy: 'deep' } as TaskMeta
+    const [task] = mergePersonalTasks([provider], [old])
+    expect(task).toMatchObject({ title: 'from to-do', estimateMin: 45, priority: 2, metadataComplete: true })
+    expect(taskMetadata([task])[0]).not.toHaveProperty('energy')
+    expect(mergePersonalTasks([{ ...provider, id: 'new' }], [])[0]).not.toHaveProperty('energy')
   })
 })

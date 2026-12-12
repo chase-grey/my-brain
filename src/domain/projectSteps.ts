@@ -170,7 +170,7 @@ export function stepTask(step: ProjectStep, project: Pick<Project, 'id' | 'domai
   const id = stepTaskId(step.id)
   return {
     id, taskId: id, domain: project.domain, title: step.title, completed: Boolean(step.doneAt), projectId: project.id,
-    estimateMin: step.estimateMin, originalEstimateMin: step.estimateMin, priority: 3, energy: 'shallow', pinned: false, carries: 0, metadataComplete: true,
+    estimateMin: step.estimateMin, originalEstimateMin: step.estimateMin, priority: 3, pinned: false, carries: 0, metadataComplete: true,
   }
 }
 

@@ -571,7 +571,7 @@ export function companionTask(domain: Domain, input: NewTaskInput, today: string
   const priority: Priority = input.priority && [1, 2, 3, 4].includes(input.priority) ? input.priority : 3
   const task: Task = {
     id, taskId: id, domain, title: input.title, notes: input.notes, dueDate: input.dueDate, projectId: input.projectId, completed: false,
-    estimateMin, originalEstimateMin: estimateMin, priority, planDate: today, energy: 'shallow',
+    estimateMin, originalEstimateMin: estimateMin, priority, planDate: today,
     place: domain === 'work' ? ['office'] : undefined,
     remindAt: domain === 'personal' ? input.remindAt : undefined,
     pinned: false, carries: 0, metadataComplete: true,

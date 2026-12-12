@@ -10,7 +10,7 @@ describe('work bridge provider', () => {
     expect(fetcher).toHaveBeenCalledWith('http://127.0.0.1:47321/tasks', expect.anything())
   })
 
-  it('takes a whole sort from the bridge and drops a broken one', async () => {
+  it('takes a whole sort from the bridge, leaving any energy behind, and drops a broken one', async () => {
     const tasks = [
       { entryId: 'a', subject: 'sorted', complete: false, sort: { estimateMin: 90, priority: 2, energy: 'deep', hiddenUntil: '2026-12-24', pinned: true, extra: 'no' } },
       { entryId: 'b', subject: 'half', complete: false, sort: { estimateMin: 90, priority: 9 } },
@@ -18,9 +18,10 @@ describe('work bridge provider', () => {
     ]
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(tasks), { status: 200 }))
     const [a, b, c] = await new WorkBridgeProvider(undefined, fetcher).listTasks()
-    expect(a.sorted).toEqual({ estimateMin: 90, priority: 2, energy: 'deep', hiddenUntil: '2026-12-24', pinned: true })
+    expect(a.sorted).toEqual({ estimateMin: 90, priority: 2, hiddenUntil: '2026-12-24', pinned: true })
     expect(b.sorted).toBeUndefined()
-    expect(c.sorted).toEqual({ estimateMin: 20, priority: 4, energy: 'shallow', hiddenUntil: undefined, pinned: false })
+    expect(c.sorted).toEqual({ estimateMin: 20, priority: 4, hiddenUntil: undefined, pinned: false })
+    expect(a.sorted).not.toHaveProperty('energy')
   })
 
   it('reads work events for a span of days', async () => {

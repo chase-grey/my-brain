@@ -1,4 +1,4 @@
-import type { Energy, Priority, ProviderTask } from '../domain/types'
+import type { Priority, ProviderTask } from '../domain/types'
 import type { CalendarBlock } from './calendarGraphProvider'
 import type { NewProviderTask, ProviderTaskChanges, TaskProvider } from './taskProvider'
 
@@ -20,7 +20,6 @@ export const workTaskList = 'work'
 export type WorkSort = {
   estimateMin: number
   priority: Priority
-  energy: Energy
   hiddenUntil?: string
   pinned: boolean
 }
@@ -34,15 +33,17 @@ export type WorkProviderTask = ProviderTask & {
 
 const day = /^\d{4}-\d{2}-\d{2}$/
 
-/** Only a whole, sensible sort is taken; anything else leaves the task to be sorted by hand. */
+/**
+ * Only a whole, sensible sort is taken; anything else leaves the task to be sorted by hand. Tasks have no energy
+ * (issue #36), so one the file still gives is left behind.
+ */
 function toSort(value: unknown): WorkSort | undefined {
   if (!value || typeof value !== 'object') return undefined
-  const { estimateMin, priority, energy, hiddenUntil, pinned } = value as Record<string, unknown>
+  const { estimateMin, priority, hiddenUntil, pinned } = value as Record<string, unknown>
   if (typeof estimateMin !== 'number' || !Number.isFinite(estimateMin) || estimateMin <= 0) return undefined
   if (priority !== 1 && priority !== 2 && priority !== 3 && priority !== 4) return undefined
   return {
     estimateMin: Math.round(estimateMin), priority,
-    energy: energy === 'deep' || energy === 'errand' ? energy : 'shallow',
     hiddenUntil: typeof hiddenUntil === 'string' && day.test(hiddenUntil) ? hiddenUntil : undefined,
     pinned: pinned === true,
   }

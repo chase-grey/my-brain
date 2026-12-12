@@ -4,7 +4,7 @@ import type { buildNowPlan } from '../domain/personalNow'
 import { ExtraTimeCard } from './ExtraTime'
 
 const plan = { tasks: [], totalMin: 0, availableMin: 0 } as unknown as ReturnType<typeof buildNowPlan>
-const card = (props: Partial<Parameters<typeof ExtraTimeCard>[0]> = {}) => renderToStaticMarkup(<ExtraTimeCard plan={plan} energy="shallow" energyOptions={[{ value: 'shallow', label: 'light' }]} onMinutes={() => {}} onEnergy={() => {}} weekPaid={false} floorToday={false} strategicTodayMin={0} onFloorNight={() => {}} onStrategic={() => {}} onToggle={() => {}} onOpen={() => {}} {...props} />)
+const card = (props: Partial<Parameters<typeof ExtraTimeCard>[0]> = {}) => renderToStaticMarkup(<ExtraTimeCard plan={plan} onMinutes={() => {}} weekPaid={false} floorToday={false} strategicTodayMin={0} onFloorNight={() => {}} onStrategic={() => {}} onToggle={() => {}} onOpen={() => {}} {...props} />)
 
 it('is not drawn until he says he has extra time', () => {
   const html = card()
@@ -40,6 +40,13 @@ it('stays while a length stands, and says the length', () => {
   expect(chosen(html, 'minutes')).toBe('0')
   expect(html).toContain('nothing fits this window')
   expect(html).toContain('>hide<')
+})
+
+it('never asks for an energy once a length is picked (issue #36)', () => {
+  for (const html of [card({ pickedMin: 30 }), card({ pickedMin: 30, projects })]) {
+    expect(html).not.toContain('energy')
+    for (const label of ['>light<', '>focused<']) expect(html).not.toContain(label)
+  }
 })
 
 const steps = [

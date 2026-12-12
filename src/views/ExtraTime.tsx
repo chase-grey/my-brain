@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { hourChoices, lengthOf, lengthParts, minuteChoices, quickLengths } from '../domain/calendar'
 import type { buildNowPlan } from '../domain/personalNow'
 import { fitSteps, type ProjectStep } from '../domain/projectSteps'
-import type { Energy, Project } from '../domain/types'
+import type { Project } from '../domain/types'
 import { duration } from '../format'
-import { Card, Empty, Field, Menu, Segmented, TaskRow } from '../ui'
+import { Card, Empty, Field, Menu, TaskRow } from '../ui'
 
 /** A project that can be worked on: its steps still open and not on today yet, in its order. */
 export type ProjectChoice = { project: Pick<Project, 'id' | 'title'>; steps: ProjectStep[] }
@@ -15,14 +15,11 @@ export type ProjectChoice = { project: Pick<Project, 'id' | 'title'>; steps: Pro
  * other length as hours and minutes. Either way it is one whole number of minutes, which is what everything after goes by. Then he works on general tasks, the highest
  * priority ones that fit, or on one project, whose steps that fit are offered in its order.
  */
-export function ExtraTimeCard({ plan, pickedMin, energy, energyOptions, onMinutes, onEnergy, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, onToggle, onOpen, startAsked = false, projects = [], workOn, onWorkOn, onAddSteps }: {
+export function ExtraTimeCard({ plan, pickedMin, onMinutes, weekPaid, floorToday, strategicTodayMin, onFloorNight, onStrategic, onToggle, onOpen, startAsked = false, projects = [], workOn, onWorkOn, onAddSteps }: {
   plan: ReturnType<typeof buildNowPlan>
   /** The length he picked, while it stands. */
   pickedMin?: number
-  energy: Energy
-  energyOptions: { value: Energy; label: string }[]
   onMinutes: (minutes?: number) => void
-  onEnergy: (energy: Energy) => void
   weekPaid: boolean
   floorToday: boolean
   strategicTodayMin: number
@@ -77,7 +74,6 @@ export function ExtraTimeCard({ plan, pickedMin, energy, energyOptions, onMinute
         <option value="">general tasks</option>
         {projects.map((choice) => <option key={choice.project.id} value={choice.project.id}>{choice.project.title}</option>)}
       </select></Field>}
-      {picked && !chosen && <Segmented label="energy" options={energyOptions} value={energy} onChange={onEnergy} />}
     </div>
     {(floorToday || strategicTodayMin > 0) && <p className="note">{[floorToday && 'floor night', strategicTodayMin > 0 && `strategic ${duration(strategicTodayMin)}`].filter(Boolean).join(' · ')}</p>}
     {picked && chosen && <>

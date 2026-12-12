@@ -1,9 +1,9 @@
-import type { Energy, Task } from '../domain/types'
+import type { Task } from '../domain/types'
 import type { WorkProviderTask } from './workBridgeProvider'
 
 /**
  * The bridge's file is the source of truth for the work tasks in it: title, due date, and completion
- * refresh on every sync, while the triage metadata the app owns (estimate, energy, plan date, project)
+ * refresh on every sync, while the triage metadata the app owns (estimate, plan date, project)
  * stays local. A task the file already sorted arrives sorted, and one still waiting under new to sort takes the
  * file's sort; once it is sorted here, what was chosen here stands. Routines and tasks created here while the bridge was down are app-native and survive untouched.
  */
@@ -14,7 +14,7 @@ export function mergeWorkTasks(providerTasks: WorkProviderTask[], localTasks: Ta
     const sorted = remote.sorted
     if (existing) {
       const fromFile = sorted && existing.metadataComplete === false
-        ? { estimateMin: sorted.estimateMin, originalEstimateMin: sorted.estimateMin, priority: sorted.priority, energy: sorted.energy, hiddenUntil: sorted.hiddenUntil, pinned: sorted.pinned, metadataComplete: true }
+        ? { estimateMin: sorted.estimateMin, originalEstimateMin: sorted.estimateMin, priority: sorted.priority, hiddenUntil: sorted.hiddenUntil, pinned: sorted.pinned, metadataComplete: true }
         : {}
       return {
         ...existing,
@@ -38,7 +38,6 @@ export function mergeWorkTasks(providerTasks: WorkProviderTask[], localTasks: Ta
       estimateMin: sorted?.estimateMin ?? 30,
       originalEstimateMin: sorted?.estimateMin ?? 30,
       priority: sorted?.priority ?? (remote.important ? 1 : 3),
-      energy: sorted?.energy ?? ('shallow' as Energy),
       ...(sorted?.hiddenUntil ? { hiddenUntil: sorted.hiddenUntil } : {}),
       pinned: sorted?.pinned ?? false,
       carries: 0,

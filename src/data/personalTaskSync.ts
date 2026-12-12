@@ -1,4 +1,4 @@
-import type { Energy, ProviderTask, Task, TaskMeta } from '../domain/types'
+import type { ProviderTask, Task, TaskMeta } from '../domain/types'
 import { isOld } from '../domain/age'
 import { currentStore } from '../domain/shopping'
 import { projectTasks } from '../domain/taskProjection'
@@ -19,7 +19,6 @@ export function taskMetadata(tasks: Task[]): TaskMeta[] {
     planDate: task.planDate,
     hiddenUntil: task.hiddenUntil,
     remindAt: task.remindAt,
-    energy: task.energy,
     place: task.place,
     ...(task.spots?.length ? { spots: task.spots } : {}),
     storeType: task.storeType,
@@ -70,7 +69,6 @@ function defaultUntriagedTask(task: ProviderTask): Task {
     estimateMin: 30,
     originalEstimateMin: 30,
     priority: 3,
-    energy: 'shallow' as Energy,
     pinned: false,
     carries: 0,
     metadataComplete: false,

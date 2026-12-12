@@ -101,7 +101,7 @@ describe('a task with places of his own', () => {
 
   it('is suggested for extra time only there', () => {
     const lift = fixture({ id: 'lift', taskId: 'lift', pinned: true, spots: [gym.id] })
-    const input = { domain: 'personal' as const, today: '2026-08-28', availableMin: 60, weeklyCapacityMin: 300, energy: 'shallow' as const, place: 'out' as const, known }
+    const input = { domain: 'personal' as const, today: '2026-08-28', availableMin: 60, weeklyCapacityMin: 300, place: 'out' as const, known }
     expect(buildNowPlan([lift], { ...input, spot: gym.id }).tasks.map((item) => item.id)).toEqual(['lift'])
     expect(buildNowPlan([lift], input).tasks).toEqual([])
   })
