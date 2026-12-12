@@ -26,24 +26,33 @@ const groupTitles: [TaskGroupId, string][] = [
   ['routines', 'routines'],
 ]
 
+/**
+ * The day a task is read by on this screen: its due date, or else a later day it was placed on. A day placed on
+ * that has come is not one: sorting stamps the day it was sorted, so it says nothing about when the task is for.
+ */
+export function scheduledDay(task: Task, today: string): string | undefined {
+  if (task.dueDate) return task.dueDate
+  return task.planDate && task.planDate > today ? task.planDate : undefined
+}
+
 /** Which group a task is in, or none: a finished task, a store item (stores has those) and one handed to someone else are not here. */
 export function groupOf(task: Task, today: string, domain: Domain): TaskGroupId | undefined {
   if (task.domain !== domain || task.storeType || task.kind === 'delegated' || task.triageForTaskId) return undefined
   if (task.recurrence) return 'routines'
   if (task.completed) return undefined
   if (task.metadataComplete === false) return 'sort'
-  if (task.dueDate && task.dueDate < today) return 'overdue'
-  if (task.dueDate === today || remindedBy(task, today)) return 'today'
-  if (!task.dueDate) return 'undated'
-  return task.dueDate <= endOfWeek(today) ? 'week' : 'later'
+  const day = scheduledDay(task, today)
+  if (day && day < today) return 'overdue'
+  if (day === today || remindedBy(task, today)) return 'today'
+  if (!day) return 'undated'
+  return day <= endOfWeek(today) ? 'week' : 'later'
 }
-
-const byDue = (a: Task, b: Task) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || compareCandidates(a, b)
 const windowOrder = { morning: 0, day: 1, anytime: 2, evening: 3 }
 
 /** Every task of the space still to do, in its group. A group with nothing in it is left out. `query` keeps the titles that hold those words. */
 export function taskGroups(tasks: Task[], today: string, domain: Domain, query = ''): TaskGroup[] {
   const words = query.trim().toLowerCase()
+  const byDue = (a: Task, b: Task) => (scheduledDay(a, today) ?? '').localeCompare(scheduledDay(b, today) ?? '') || compareCandidates(a, b)
   const held = new Map<TaskGroupId, Task[]>()
   for (const task of tasks) {
     const group = groupOf(task, today, domain)
@@ -79,8 +88,9 @@ export function projectLeftMin(state: StepFields, tasks: Task[], projectId: stri
 
 /** The line under a task's title: when it is due, how much it matters when that is not normal, its project, and the day it is hidden until. */
 export function taskLine(task: Task, group: TaskGroupId, today: string, projects: Pick<Project, 'id' | 'title'>[]): string | undefined {
+  const day = scheduledDay(task, today)
   const line = [
-    task.dueDate && (group === 'week' ? weekday(task.dueDate) : group === 'overdue' || group === 'later' ? shortDate(task.dueDate) : undefined),
+    day && (group === 'week' ? weekday(day) : group === 'overdue' || group === 'later' ? shortDate(day) : undefined),
     group === 'routines' && repeatLabel(task),
     group !== 'sort' && task.priority !== 3 && priorityLabels[task.priority],
     projects.find((project) => project.id === task.projectId)?.title,
