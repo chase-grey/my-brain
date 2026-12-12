@@ -47,6 +47,15 @@ it('gives work a task and a note, and nothing to buy', () => {
   expect(page(task)).not.toContain('>to buy<')
 })
 
+it('opens a new task with its details already showing, and no add details button', () => {
+  for (const html of [fresh(), fresh('work'), page()]) {
+    expect(html).not.toContain('add details')
+    for (const label of ['>due<', '>hide until<', '>time<', '>priority<', '>notes<']) expect(html).toContain(label)
+  }
+  const personal = fresh()
+  for (const label of ['>energy<', '>where<', '>store<']) expect(personal).toContain(label)
+})
+
 const draft = { title: 'pay the property tax', notes: '$2,140.00\n\nfrom Linden County Treasurer: Property tax statement', dueDate: '2027-01-31', guess: { estimateMin: 15, priority: 2 as const, energy: 'shallow' as const, place: ['home' as const] } }
 const fromMail = (problem?: string) => renderToStaticMarkup(<TaskPage domain="personal" draft={problem ? undefined : draft} problem={problem} projects={[]} onAdd={() => {}} onUpdate={() => {}} onDelete={() => {}} onDone={() => {}} onNotMine={() => {}} onCancel={() => {}} onBuy={() => {}} onNote={() => {}} onJournal={() => {}} />)
 
@@ -105,7 +114,7 @@ it('says why an email could not be read, over a form to fill by hand', () => {
 })
 
 it('lets a new task repeat, and a repeating one be changed, but not one To Do holds', () => {
-  expect(page()).not.toContain('repeats')
+  expect(page()).toContain('repeats')
   const routine = { ...task, metadataComplete: true, recurrence: 'every', repeatEvery: 2, repeatFrom: '2026-09-03', timeWindow: 'morning' } as Task
   const html = page(routine)
   expect(html).toContain('repeats')
