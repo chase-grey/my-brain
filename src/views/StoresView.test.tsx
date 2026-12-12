@@ -1,16 +1,18 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { task } from '../domain/fixtures'
-import { withStoreOrder } from '../domain/shopping'
+import { addedFirst, searchItems, visibleStoreItems, withStoreOrder } from '../domain/shopping'
 import type { Task } from '../domain/types'
 import { StorePicker, StoresView, longPressAction } from './StoresView'
+import source from './StoresView.tsx?raw'
 
 const item = (title: string, extra: Partial<Task> = {}) => task({ id: title, title, storeType: 'grocery', ...extra })
 const html = (tasks: Task[], order = '') => renderToStaticMarkup(<StoresView activeStore="grocery" tasks={tasks} order={order} onStore={() => {}} onToggle={() => {}} onAdd={() => {}} onDelete={() => {}} onOrder={() => {}} />)
 
-it('draws the grocery list in his order, with a search and a way to take each item off', () => {
+it('draws the grocery list in his order, with one field to search or add and a way to take each item off', () => {
   const page = html([item('milk'), item('apples'), item('eggs')], withStoreOrder('', 'grocery', ['egg', 'apple']))
-  expect(page).toContain('placeholder="search"')
+  expect(page).toContain('placeholder="search or add"')
+  expect(page.match(/<input/g)).toHaveLength(1)
   expect(page.indexOf('>eggs<')).toBeLessThan(page.indexOf('>apples<'))
   expect(page.indexOf('>apples<')).toBeLessThan(page.indexOf('>milk<'))
   expect(page).toContain('aria-label="remove milk"')
@@ -63,8 +65,23 @@ it('lists every store with a check on the ones the item is on (issue #74)', () =
   expect(single).toContain('>need again<')
 })
 
-it('keeps its plain words for an empty list, with nothing to search', () => {
+it('keeps its plain words for an empty list, with the one field still there to add', () => {
   const page = html([])
   expect(page).toContain('nothing on the list')
-  expect(page).not.toContain('placeholder="search"')
+  expect(page.match(/<input/g)).toHaveLength(1)
+  expect(page).toContain('placeholder="search or add"')
+})
+
+it('filters the list by what is typed in the add field, adds it from there, and puts the new item at the top (issue #73)', () => {
+  // The list shown is the one field's words searched; there is no second search field.
+  expect(source).toContain('searchItems(items, title)')
+  expect(source).not.toMatch(/useState\(''\)[\s\S]*useState\(''\)/)
+  expect(source).not.toContain('store-search')
+  // Adding puts the new name first in the store's order.
+  expect(source).toContain('onOrder?.(activeStore, addedFirst(names, cleanTitle))')
+  const list = [item('milk'), item('apples'), item('Bread')]
+  const order = addedFirst(['apple', 'milk'], 'Bread')
+  expect(visibleStoreItems(list, 'grocery', order).map((entry) => entry.title)).toEqual(['Bread', 'apples', 'milk'])
+  // A filter that matches nothing still leaves the add button for what was typed.
+  expect(searchItems(list, 'cheese')).toEqual([])
 })

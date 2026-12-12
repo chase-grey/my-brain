@@ -104,7 +104,6 @@ button.row-main { min-height: 3rem; }
 .row-remove:has(+ .row-remove) { margin-right: 0; }
 .row-remove:disabled { opacity: 0.35; }
 /* a store's list: the item a duplicate pointed to wears the accent until the next thing is typed */
-.store-search { margin-bottom: 0.5rem; }
 /* the browser's own scroll anchoring would follow a ticked row down to the bought ones; the list holds its place itself (useHeldPlace, issue #40) */
 .store-rows { overflow-anchor: none; }
 .row.is-found { border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, transparent); }
