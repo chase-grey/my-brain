@@ -1023,7 +1023,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
             </ul>}
             {recordings.length > 0 && <RecordingChips recordings={recordings} />}
             <ComposerPrimitive.Root className="composer">
-              <MessageBox placeholder={lookingForWork || borrow === 'checking' ? 'checking work pc' : openingMail ? 'opening email' : voice.state === 'listening' ? 'listening' : voice.state === 'recording' ? 'recording' : 'message'} />
+              <MessageBox placeholder={composerPlaceholder({ checkingWork: lookingForWork || borrow === 'checking', openingMail, voice: voice.state })} />
               {button === 'voice'
                 ? <button className={`composer-mic${voice.state !== 'idle' ? ` is-${voice.state}` : ''}`} type="button" aria-pressed={voice.on} aria-label={voice.on ? 'stop' : 'talk'} disabled={sending && !voice.on} onClick={voice.toggle}><Icon name="waveform" size={20} /></button>
                 : attached.length
@@ -1036,9 +1036,18 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   </section>
 }
 
+/** What the empty message box says: only what is happening right now. At rest it is blank, with no `message` ghost text. */
+export function composerPlaceholder({ checkingWork, openingMail, voice }: { checkingWork: boolean; openingMail: boolean; voice: string }): string | undefined {
+  if (checkingWork) return 'checking work pc'
+  if (openingMail) return 'opening email'
+  if (voice === 'listening') return 'listening'
+  if (voice === 'recording') return 'recording'
+  return undefined
+}
+
 /** The message box. The browser sizes it from its own wrapping (`field-sizing: content` on `.composer-input`), so it stays one line
  *  until the words reach its edge. The autosize that measured a hidden copy grew it a few words early. */
-export function MessageBox({ placeholder }: { placeholder: string }) {
+export function MessageBox({ placeholder }: { placeholder?: string }) {
   return <ComposerPrimitive.Input className="composer-input" aria-label="message" placeholder={placeholder} asChild>
     <textarea rows={1} />
   </ComposerPrimitive.Input>
