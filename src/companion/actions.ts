@@ -212,6 +212,15 @@ export async function describeAction(name: string, input: Record<string, unknown
   }
 }
 
+/**
+ * A report asked for while `report issues` is off (issue #63): one short card that turns the switch on, and approving it
+ * files the report as it was asked, with nothing asked again.
+ */
+export function reportSwitchCard(input: Record<string, unknown>): ActionDescription {
+  const title = text(input, 'title')
+  return { weight: 'heavy', title: 'turn on report issues and file it', done: `filed issue ${quote(title)}`, fields: [{ label: 'issue', value: title }] }
+}
+
 /** How a settled action reads back to the model in later turns, so it knows what the user let through. */
 export function actionLine(action: CompanionAction): string {
   switch (action.status) {

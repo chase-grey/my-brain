@@ -1,4 +1,4 @@
-import { actionLine, describeAction, type CompanionAction } from './actions'
+import { actionLine, describeAction, reportSwitchCard, type CompanionAction } from './actions'
 import { AnthropicError, carriesThinking, textOf, toolUses, withoutThinking, type AnthropicMessage, type ChatClient, type ContentBlock, type ToolUseBlock } from './anthropicClient'
 import { fileText, fromBase64, userContent, type Attachment } from './attachments'
 import { BridgeUnreachableError, type BridgeCompanionClient } from './bridgeCompanion'
@@ -100,6 +100,11 @@ export function createAnthropicCompanion(deps: {
   mail?: () => MailReader | undefined
   /** Where chat files a report about the app, while there is an issue token. */
   issues?: () => IssueStore | undefined
+  /**
+   * While he may report but `report issues` is off: the way to turn it on, which hands back where to file. A report asked
+   * for then waits on a short card, and approving it turns the switch on and files it.
+   */
+  offerReporting?: () => (() => IssueStore) | undefined
   /** The space this chat is in: a card for a calendar write names whose calendar it is. Personal when left out. */
   domain?: Domain
 }): Companion {
@@ -167,7 +172,8 @@ export function createAnthropicCompanion(deps: {
             results.push({ type: 'tool_result', tool_use_id: use.id, content: moved ? 'handed off. you are now the stronger model, with every tool. carry on with the request.' : 'there is no stronger model to hand off to. finish the request yourself.' })
             continue
           }
-          const description = await describeAction(use.name, use.input, { ...toolContext(), domain: deps.domain })
+          const switchOff = use.name === 'report_issue' && !deps.issues?.() && Boolean(deps.offerReporting?.())
+          const description = switchOff ? reportSwitchCard(use.input) : await describeAction(use.name, use.input, { ...toolContext(), domain: deps.domain })
           if (description?.weight === 'heavy') {
             const action: CompanionAction = { ...description, weight: 'heavy', id: use.id, tool: use.name, status: 'pending' }
             actions.push(action)
@@ -203,7 +209,10 @@ export function createAnthropicCompanion(deps: {
         if (decided.has(id)) throw new Error('already decided')
         let decision: Decision
         if (approved) {
-          const outcome = await executeTool(gate.use.name, gate.use.input, toolContext())
+          const context = toolContext()
+          // The report card: approving it is what turns `report issues` on, and the report goes up on the same tap.
+          if (gate.use.name === 'report_issue' && !context.issues) context.issues = deps.offerReporting?.()?.()
+          const outcome = await executeTool(gate.use.name, gate.use.input, context)
           decided.set(id, toolResult(gate.use, outcome))
           decision = { action: { ...gate.action, status: outcome.ok ? 'done' : 'failed', ...(outcome.ok ? {} : { error: outcome.error }) }, ...(outcome.ok && outcome.undo ? { undo: outcome.undo } : {}) }
         } else {
@@ -224,7 +233,7 @@ export function createAnthropicCompanion(deps: {
       const message = ++sent
       const turns = deps.history()
       said = [...turns.filter((turn) => turn.role === 'user').map((turn) => turn.text), text]
-      const available = { hasVault: Boolean(deps.vault), hasCalendar: deps.hasCalendar?.() ?? false, hasMail: Boolean(deps.mail?.()), hasIssues: Boolean(deps.issues?.()) }
+      const available = { hasVault: Boolean(deps.vault), hasCalendar: deps.hasCalendar?.() ?? false, hasMail: Boolean(deps.mail?.()), hasIssues: Boolean(deps.issues?.() ?? deps.offerReporting?.()) }
       const allTools = companionTools(available)
       const auto = deps.model === autoModel
       const before = [...turns].reverse()

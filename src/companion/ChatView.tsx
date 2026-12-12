@@ -287,12 +287,15 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
   // Read when a message is sent and when a card is approved, so switching it off also stops a card already on screen.
   const issuesRef = useRef(issues)
   issuesRef.current = issues
+  // Asked for a report while the switch is off, the chat shows one short card; approving it turns the switch on and files.
+  const offerReportingRef = useRef<(() => IssueStore) | undefined>(undefined)
+  offerReportingRef.current = canReport && !reporting ? () => { changeReporting(true); return new GitHubIssues(issueToken) } : undefined
 
   // Where this space's journal is kept: the notes vault, or for work the vault on the work pc.
   const journalStore = useMemo<JournalStore | undefined>(() => domain === 'work' ? new WorkJournal() : vault, [domain, vault])
 
   const companion = useMemo<Companion | undefined>(() => {
-    const systemPrompt = (memoryIndex?: string) => buildSystemPrompt({ domain, summary: summaryRef.current, vaultAvailable: domain === 'work' ? true : hasVault, memoryIndex, notes: fallbackVault ? 'onedrive' : 'homebase', userName, mailAvailable: domain === 'personal' && Boolean(mailRef.current), issuesAvailable: Boolean(issuesRef.current), mail: conversationRef.current.mail, canBlockTime: domain === 'work' ? Boolean(actionsRef.current.blockTime) : hasCalendarRef.current && Boolean(actionsRef.current.blockTime) })
+    const systemPrompt = (memoryIndex?: string) => buildSystemPrompt({ domain, summary: summaryRef.current, vaultAvailable: domain === 'work' ? true : hasVault, memoryIndex, notes: fallbackVault ? 'onedrive' : 'homebase', userName, mailAvailable: domain === 'personal' && Boolean(mailRef.current), issuesAvailable: Boolean(issuesRef.current), issuesOff: Boolean(offerReportingRef.current), mail: conversationRef.current.mail, canBlockTime: domain === 'work' ? Boolean(actionsRef.current.blockTime) : hasCalendarRef.current && Boolean(actionsRef.current.blockTime) })
     if (domain === 'work') {
       // The bridge keeps a claude waiting for the next new thread, so the rules go apart from the plan as it is now.
       const workPrompt = () => buildWorkPrompt({ summary: summaryRef.current, userName, canBlockTime: Boolean(actionsRef.current.blockTime) })
@@ -318,6 +321,7 @@ export function ChatView({ domain, owner = false, settings, actions, summary, ha
       hasCalendar: () => hasCalendarRef.current,
       mail: () => domain === 'personal' ? mailRef.current : undefined,
       issues: () => issuesRef.current,
+      offerReporting: () => offerReportingRef.current,
     })
   }, [domain, hasKey, viaBridge, keyReady, hasGitHubVault, fallbackVault, userName, settings.aiMode, settings.aiProvider, baseUrl, model, settings.anthropicApiKey, settings.jevApiKey, settings.chatEffort, vaultConfig.repo, vaultConfig.token, vaultConfig.branch])
 

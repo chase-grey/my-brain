@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import chat from '../companion/ChatView.tsx?raw'
 import { describeAction } from '../companion/actions'
 import { buildSystemPrompt } from '../companion/companionPrompt'
+import { createAnthropicCompanion } from '../companion/companion'
+import type { AnthropicClient } from '../companion/anthropicClient'
 import { companionTools, executeTool, type CompanionActions, type PlanSummary } from '../companion/companionTools'
 import { syncedFields } from '../settingsSync'
 import { GitHubIssues, issueBodyLimit, forgetReportingForReload, mayReportIssues, reportingOn, switchReporting, issueProgress, issuesAsking, waitingLabel, shownIssues, quickReplies, yourCall, type IssueStore, type TrackedIssue } from './issues'
@@ -105,11 +107,13 @@ describe('reporting an issue from chat', () => {
   it('leaves report issues on for the open chat: only its switch changes it, never a filed report', () => {
     // Drawn anew (screen left, dock changed), the chat picks up what the switch was left at.
     expect(chat).toContain('const [reporting, setReporting] = useState(reportingOn)')
-    // The one place that changes it is the switch itself.
+    // The switch changes it, and so does approving the card a report asked for while it was off, which only turns it on.
     expect(chat.match(/setReporting\(/g)).toHaveLength(1)
     expect(chat.match(/switchReporting\(/g)).toHaveLength(1)
-    expect(chat.match(/changeReporting\(/g)).toHaveLength(1)
+    expect(chat.match(/changeReporting\(/g)).toHaveLength(2)
     expect(chat).toContain('onChange={(event) => changeReporting(event.target.checked)}')
+    expect(chat).toContain('canReport && !reporting ? () => { changeReporting(true); return new GitHubIssues(issueToken) } : undefined')
+    expect(chat).toContain('offerReporting: () => offerReportingRef.current')
   })
 
   it('keeps the report issues switch as it was set while the app stays open', () => {
@@ -136,6 +140,73 @@ describe('reporting an issue from chat', () => {
     forgetReportingForReload()
     expect(reportingOn(store)).toBe(false)
     forgetReportingForReload()
+  })
+
+  it('while the switch is off, asks once on a short card, and approving turns it on and files the report as asked', async () => {
+    const file = vi.fn(async () => ({ number: 63, url: 'u' }))
+    let on = false
+    const turnOn = vi.fn(() => { on = true; return { file } as unknown as IssueStore })
+    const client = { createMessage: vi.fn() } as unknown as AnthropicClient
+    const input = { app: 'my-brain', title: 'chat runs long', body: 'replies run past the screen' }
+    vi.mocked(client.createMessage)
+      .mockResolvedValueOnce({ id: 'm', content: [{ type: 'tool_use', id: 'r1', name: 'report_issue', input }], stop_reason: 'tool_use' })
+      .mockResolvedValueOnce({ id: 'm', content: [{ type: 'text', text: 'filed #63' }], stop_reason: 'end_turn' })
+    const companion = createAnthropicCompanion({
+      client, model: 'claude-sonnet-5-5', history: () => [], systemPrompt: () => 'sys', actions: () => actions,
+      issues: () => undefined, offerReporting: () => on ? undefined : turnOn,
+    })
+    const first = await companion.send('report that the chat runs long')
+    // The model is given the tool while the switch is off, so it can ask, rather than explaining the switch.
+    expect(vi.mocked(client.createMessage).mock.calls[0][0].tools?.map((tool) => tool.name)).toContain('report_issue')
+    expect(first.actions).toEqual([expect.objectContaining({ tool: 'report_issue', weight: 'heavy', status: 'pending', title: 'turn on report issues and file it', fields: [{ label: 'issue', value: 'chat runs long' }] })])
+    expect(file).not.toHaveBeenCalled()
+    expect(turnOn).not.toHaveBeenCalled()
+
+    const decision = await first.pending!.decide('r1', true)
+    expect(turnOn).toHaveBeenCalledTimes(1)
+    expect(file).toHaveBeenCalledWith('my-brain', 'chat runs long', 'replies run past the screen')
+    expect(decision.action).toMatchObject({ status: 'done', done: 'filed issue "chat runs long"' })
+    expect(decision.reply?.text).toBe('filed #63')
+  })
+
+  it('files nothing and leaves the switch off when the card is dismissed', async () => {
+    const file = vi.fn()
+    const turnOn = vi.fn(() => ({ file }) as unknown as IssueStore)
+    const client = { createMessage: vi.fn() } as unknown as AnthropicClient
+    vi.mocked(client.createMessage)
+      .mockResolvedValueOnce({ id: 'm', content: [{ type: 'tool_use', id: 'r1', name: 'report_issue', input: { app: 'my-brain', title: 'x', body: 'y' } }], stop_reason: 'tool_use' })
+      .mockResolvedValueOnce({ id: 'm', content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' })
+    const first = await createAnthropicCompanion({ client, model: 'claude-sonnet-5-5', history: () => [], systemPrompt: () => 'sys', actions: () => actions, offerReporting: () => turnOn }).send('report it')
+    expect((await first.pending!.decide('r1', false)).action.status).toBe('dismissed')
+    expect(turnOn).not.toHaveBeenCalled()
+    expect(file).not.toHaveBeenCalled()
+  })
+
+  it('files on the ask with no card while the switch is on, and offers nothing to anyone who may not report', async () => {
+    const file = vi.fn(async () => ({ number: 5, url: 'u' }))
+    const client = { createMessage: vi.fn() } as unknown as AnthropicClient
+    vi.mocked(client.createMessage)
+      .mockResolvedValueOnce({ id: 'm', content: [{ type: 'tool_use', id: 'r1', name: 'report_issue', input: { app: 'my-brain', title: 'x', body: 'y' } }], stop_reason: 'tool_use' })
+      .mockResolvedValueOnce({ id: 'm', content: [{ type: 'text', text: 'filed #5' }], stop_reason: 'end_turn' })
+    const reply = await createAnthropicCompanion({ client, model: 'claude-sonnet-5-5', history: () => [], systemPrompt: () => 'sys', actions: () => actions, issues: () => ({ file }) as unknown as IssueStore, offerReporting: () => undefined }).send('report it')
+    expect(reply.pending).toBeUndefined()
+    expect(reply.actions[0]).toMatchObject({ weight: 'light', status: 'done' })
+    expect(file).toHaveBeenCalledTimes(1)
+
+    const other = { createMessage: vi.fn(async () => ({ id: 'm', content: [{ type: 'text' as const, text: 'hi' }], stop_reason: 'end_turn' })) } as unknown as AnthropicClient
+    await createAnthropicCompanion({ client: other, model: 'claude-sonnet-5-5', history: () => [], systemPrompt: () => 'sys', actions: () => actions, offerReporting: () => undefined }).send('hi')
+    expect(vi.mocked(other.createMessage).mock.calls[0][0].tools?.map((tool) => tool.name)).not.toContain('report_issue')
+  })
+
+  it('tells the model, while the switch is off, to call the tool for its card rather than explain the switch', () => {
+    const off = buildSystemPrompt({ domain: 'personal', summary, vaultAvailable: false, issuesOff: true })
+    expect(off).toContain('report_issue')
+    expect(off).toContain('one short card to turn it on')
+    expect(off).toContain('do not say it is off')
+    expect(off).toContain('public')
+    expect(off).not.toContain('nothing for them to approve')
+    // On wins: the card is only for while it is off.
+    expect(buildSystemPrompt({ domain: 'personal', summary, vaultAvailable: false, issuesAvailable: true, issuesOff: true })).not.toContain('one short card')
   })
 
   it('carries the issue token to the other devices with the other keys', () => {
