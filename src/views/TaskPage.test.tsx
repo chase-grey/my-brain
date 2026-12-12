@@ -63,6 +63,41 @@ it('opens a task from an email as a new task with every detail filled in and ope
   expect(html).not.toContain('>to buy<')
 })
 
+const mailNoteHtml = '<p>Your <b>second installment</b> is due.</p><ul><li>$2,140.00</li></ul><p><a href="https://pay.example/tax">pay online</a></p>'
+const withMail = (props: { draft?: typeof draft & { mail: { id: string; text: string; html?: string } }; existingTask?: Task; mailAppUrl?: string }) =>
+  renderToStaticMarkup(<TaskPage domain="personal" projects={[]} onAdd={() => {}} onUpdate={() => {}} onDelete={() => {}} onDone={() => {}} onNotMine={() => {}} onCancel={() => {}} {...props} />)
+
+it('shows the email on a task made from one, formatted, with a link to the thread in my mail', () => {
+  const html = withMail({ draft: { ...draft, mail: { id: 'AQMk/ab+c=', text: 'Your second installment is due.', html: mailNoteHtml } }, mailAppUrl: 'https://chase-grey.github.io/my-mail/' })
+  expect(html).toContain('<b>second installment</b>')
+  expect(html).toContain('<li>$2,140.00</li>')
+  expect(html).toContain('href="https://pay.example/tax"')
+  expect(html).toContain(`href="https://chase-grey.github.io/my-mail/#thread/${encodeURIComponent('AQMk/ab+c=')}"`)
+  expect(html).toContain('>open in my mail<')
+})
+
+it('shows the email as plain text when it has no rich text, and keeps it on the task once made', () => {
+  const plain = withMail({ draft: { ...draft, mail: { id: 'm1', text: 'Line one\nLine two' } }, mailAppUrl: 'https://mail.example/' })
+  expect(plain).toContain('class="mail-note is-plain"')
+  expect(plain).toContain('Line one\nLine two')
+  const made = withMail({ existingTask: { ...task, metadataComplete: true, mail: { id: 'm1', text: 'Line one', html: mailNoteHtml } }, mailAppUrl: 'https://mail.example/' })
+  expect(made).toContain('<b>second installment</b>')
+  expect(made).toContain('href="https://mail.example/#thread/m1"')
+})
+
+it('never draws what a kept email carries beyond the plain tags', () => {
+  const html = withMail({ existingTask: { ...task, metadataComplete: true, mail: { id: 'm1', text: 'x', html: '<p onclick="steal()">hi<script>steal()</script><img src="https://track.example/p.gif"><a href="javascript:steal()">tap</a></p>' } } })
+  expect(html).toContain('<p>hi')
+  expect(html).toContain('tap')
+  expect(html).not.toMatch(/<script|steal|onclick|<img|track\.example|javascript:/)
+  expect(html).not.toContain('open in my mail')
+})
+
+it('shows no email on a task that was not made from one', () => {
+  expect(page({ ...task, metadataComplete: true })).not.toContain('mail-note')
+  expect(fromMail()).not.toContain('open in my mail')
+})
+
 it('says why an email could not be read, over a form to fill by hand', () => {
   const html = fromMail('could not open that email')
   expect(html).toMatch(/role="alert"[^>]*>could not open that email</)

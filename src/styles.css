@@ -166,6 +166,19 @@ button.row-main { min-height: 3rem; }
 .field > span { color: var(--muted); font-size: 0.85rem; }
 .field input, .field select, .field textarea, .add-line input, .composer-input { width: 100%; min-height: 2.75rem; padding: 0.55rem 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font-size: 16px; }
 .field textarea { resize: vertical; min-height: 5rem; }
+/* The email a task was made from, read on the task: its own words in a box that scrolls, and the link to the thread in my mail. */
+.mail-note { max-height: 24rem; overflow-y: auto; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font-size: 0.95rem; line-height: 1.5; overflow-wrap: anywhere; }
+.mail-note.is-plain { white-space: pre-wrap; }
+.mail-note > * + * { margin-top: 0.5rem; }
+.mail-note p, .mail-note h1, .mail-note h2, .mail-note h3, .mail-note ul, .mail-note ol, .mail-note blockquote, .mail-note pre { margin-block: 0 0.5rem; }
+.mail-note h1, .mail-note h2, .mail-note h3 { font-size: 1rem; font-weight: 600; }
+.mail-note ul, .mail-note ol { padding-left: 1.4rem; }
+.mail-note ul { list-style: disc; }
+.mail-note blockquote { margin-inline: 0; padding-left: 0.75rem; border-left: 3px solid var(--border); color: var(--muted); }
+.mail-note pre { white-space: pre-wrap; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.85rem; }
+.mail-note hr { border: 0; border-top: 1px solid var(--border); margin-block: 0.75rem; }
+.mail-note a, .mail-note-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.mail-note-link { align-self: flex-start; padding: 0.35rem 0; }
 .field input[type="range"] { min-height: 2.75rem; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
 .field input[type="date"] { -webkit-appearance: none; appearance: none; }
 .stack { display: flex; flex-direction: column; gap: 0.85rem; padding: 0.25rem 0 0.6rem; }

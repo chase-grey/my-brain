@@ -10,6 +10,7 @@ export function taskMetadata(tasks: Task[]): TaskMeta[] {
   return tasks.filter((task) => task.domain === 'personal' && !task.recurrence).map((task) => ({
     taskId: task.id,
     notes: task.notes,
+    mail: task.mail,
     domain: task.domain,
     estimateMin: task.estimateMin,
     originalEstimateMin: task.originalEstimateMin,

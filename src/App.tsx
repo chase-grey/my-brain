@@ -53,6 +53,7 @@ import { moneyBriefing } from './domain/money'
 import { moneyReader } from './companion/moneyRead'
 import { draftMailTask } from './companion/mailTask'
 import type { MailTaskDraft } from './domain/mailTask'
+import { mailNote } from './domain/mailNote'
 import { attachMail } from './companion/mailTools'
 import { guessModel, useTaskGuesses } from './companion/taskGuesses'
 import { BridgeCompanionClient } from './companion/bridgeCompanion'
@@ -608,11 +609,19 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
     }, mailTaskWaitMs)
     void (async () => {
       try {
-        const mail = attachMail(mailTaskOpen, await taskMail.thread(mailTaskOpen))
+        const messages = await taskMail.thread(mailTaskOpen)
+        const mail = attachMail(mailTaskOpen, messages)
+        // The email rides on the task to read there: formatted when its html can be had, as plain text otherwise.
+        const opened = messages.find((message) => message.id === mailTaskOpen) ?? messages[messages.length - 1]
+        const html = await taskMail.html(mailTaskOpen).catch((error: unknown) => {
+          noteDevice('mail task', 'no html', error instanceof Error ? error.name : 'error')
+          return ''
+        })
+        const note = mailNote(mailTaskOpen, opened?.text ?? '', html)
         // He is looking at the form while this is read, so with a key it does not wait on the window at the work pc.
         const model = await guessModel('personal', settingsRef.current, undefined, undefined, true).catch(() => undefined)
         const projects = productRef.current.projects.filter((project) => project.domain === 'personal' && project.status === 'active')
-        const draft = await draftMailTask(mail, projects, model)
+        const draft = { ...await draftMailTask(mail, projects, model), mail: note }
         if (!cancelled) setMailTask((current) => current?.id === mailTaskOpen ? { id: mailTaskOpen, draft } : current)
       } catch (error) {
         noteDevice('mail task', 'read failed', error instanceof Error ? error.name : 'error', true)
@@ -1616,7 +1625,7 @@ export function Workspace({ activeDomain, onDomain, account, onAccount, kickoff,
           <header className="view-head"><button className="icon-button" type="button" aria-label="back" onClick={() => setView(taskFrom.current)}><Icon name="back" /></button><h1>new task</h1></header>
           <Empty>opening email</Empty>
         </>}
-        {shownView === 'task' && !(mailTaskOpen && !editingTaskId) && <TaskPage key={editingTaskId ?? (mailTask ? `mail ${mailTask.id}` : 'new')} domain={activeDomain} existingTask={tasks.find((task) => task.id === editingTaskId)} guess={editingTaskId ? guesses[editingTaskId] : undefined} draft={editingTaskId ? undefined : mailTask?.draft} problem={editingTaskId ? undefined : mailTask?.problem} projects={activeProjects} onAdd={addTask} onUpdate={updateTask} onDelete={deleteTask} onDone={finishTask} onNotMine={delegateTask} onChat={(attachment) => { setChatAttachment(attachment); if (!docked) setView('chat') }} onCancel={() => { setEditingTaskId(undefined); setView(taskFrom.current) }} blocks={editingTaskId ? blocksFor(product.timeBlocks, { taskId: editingTaskId }) : []} onBlock={canBlock ? blockTime : undefined} onUnblock={(id) => holdAction(() => unblockTime(id))} store={activeStore} onBuy={(item) => { insertTask(item); if (item.storeType) setActiveStore(item.storeType) }} storeItems={tasks} onNeedAgain={toggleComplete} onNote={(name) => { setNoteStart({ name }); setView('notes') }} onJournal={() => { setNoteStart('journal'); setView('notes') }} />}
+        {shownView === 'task' && !(mailTaskOpen && !editingTaskId) && <TaskPage key={editingTaskId ?? (mailTask ? `mail ${mailTask.id}` : 'new')} domain={activeDomain} existingTask={tasks.find((task) => task.id === editingTaskId)} guess={editingTaskId ? guesses[editingTaskId] : undefined} draft={editingTaskId ? undefined : mailTask?.draft} problem={editingTaskId ? undefined : mailTask?.problem} mailAppUrl={activeDomain === 'personal' ? besideThisApp(settings.mailAppUrl) : ''} projects={activeProjects} onAdd={addTask} onUpdate={updateTask} onDelete={deleteTask} onDone={finishTask} onNotMine={delegateTask} onChat={(attachment) => { setChatAttachment(attachment); if (!docked) setView('chat') }} onCancel={() => { setEditingTaskId(undefined); setView(taskFrom.current) }} blocks={editingTaskId ? blocksFor(product.timeBlocks, { taskId: editingTaskId }) : []} onBlock={canBlock ? blockTime : undefined} onUnblock={(id) => holdAction(() => unblockTime(id))} store={activeStore} onBuy={(item) => { insertTask(item); if (item.storeType) setActiveStore(item.storeType) }} storeItems={tasks} onNeedAgain={toggleComplete} onNote={(name) => { setNoteStart({ name }); setView('notes') }} onJournal={() => { setNoteStart('journal'); setView('notes') }} />}
       </div>
 
       {quickAddOn(shownView) && <QuickAdd key={`${activeDomain}-${shownView}-${currentDay}`} className="is-pinned" domain={activeDomain} currentDay={currentDay} projects={activeProjects}

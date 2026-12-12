@@ -1,5 +1,6 @@
 import { localMoment } from './remind'
 import { guessFields, parseGuesses, type TaskGuess } from './taskGuess'
+import type { TaskMailNote } from './mailNote'
 import type { Project } from './types'
 
 /** The email a task is being made from: its subject, who sent it, and the conversation as text. */
@@ -9,7 +10,7 @@ export type TaskMail = { subject: string; from: string; text: string }
  * A new task as the mail app's hand-off fills it in. It is only an offer, as any guess is: it fills the form, and
  * nothing is made until the form is saved.
  */
-export type MailTaskDraft = { title: string; notes: string; dueDate?: string; guess?: TaskGuess }
+export type MailTaskDraft = { title: string; notes: string; dueDate?: string; guess?: TaskGuess; mail?: TaskMailNote }
 
 /** To Do refuses a longer title. */
 const titleLimit = 255
