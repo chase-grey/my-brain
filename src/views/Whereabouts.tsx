@@ -70,7 +70,7 @@ export function WifiCard({ settings, onSettings }: { settings: AppSettings; onSe
   const set = (key: 'homeWifi' | 'workWifi', value: string) => onSettings((current) => ({ ...current, [key]: value }))
   const name = wifi?.name
   const known = name ? [...wifiNames(settings.homeWifi), ...wifiNames(settings.workWifi)].includes(name.toLowerCase()) : true
-  return <Card title="wifi">
+  return <Card title="wifi" icon="wifi">
     <div className="stack">
       <Field label="home wifi"><input autoComplete="off" autoCapitalize="off" spellCheck={false} value={settings.homeWifi} onChange={(event) => set('homeWifi', event.target.value)} /></Field>
       <Field label="work wifi"><input autoComplete="off" autoCapitalize="off" spellCheck={false} value={settings.workWifi} onChange={(event) => set('workWifi', event.target.value)} /></Field>

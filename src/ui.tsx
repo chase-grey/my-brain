@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Icon } from './navIcons'
+import { Icon, type IconName } from './navIcons'
 import { duration, today } from './format'
 import type { Task } from './domain/types'
 import { streakLine } from './domain/routine'
 
-export function Card({ title, aside, children, className = '' }: { title?: ReactNode; aside?: ReactNode; children?: ReactNode; className?: string }) {
+export function Card({ title, icon, aside, children, className = '' }: { title?: ReactNode; /** A mark beside the title, for screens of many cards that are found by eye (settings). */ icon?: IconName; aside?: ReactNode; children?: ReactNode; className?: string }) {
   return <section className={`card ${className}`.trim()}>
-    {(title || aside) && <header className="card-head">{title && <h2>{title}</h2>}{aside}</header>}
+    {(title || aside) && <header className="card-head">{icon && <span className="card-icon"><Icon name={icon} size={18} /></span>}{title && <h2>{title}</h2>}{aside}</header>}
     {children}
   </section>
 }

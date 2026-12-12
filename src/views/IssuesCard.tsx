@@ -9,7 +9,7 @@ export function IssuesCard({ settings, onSettings }: { settings: AppSettings; on
   const { store, issues, error, reload } = useIssues(settings.issueToken)
   const shown = shownIssues(issues ?? [])
 
-  return <Card title="issues">
+  return <Card title="issues" icon="bug">
     <Field label="issue token"><input type="password" autoComplete="off" value={settings.issueToken} onChange={(event) => onSettings((current) => ({ ...current, issueToken: event.target.value }))} /></Field>
     {error && <p className="note is-error" role="alert">{error}</p>}
     {store && shown.length > 0 && <div className="rows">
