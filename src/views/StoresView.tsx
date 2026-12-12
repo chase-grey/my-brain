@@ -6,7 +6,13 @@ import {
 import type { StoreType, Task } from '../domain/types'
 import { newId } from '../format'
 import { Icon } from '../navIcons'
+import { useHeldPlace } from '../scrollPlace'
 import { Card, Empty, Menu, Toggle } from '../ui'
+
+/** What the list shows, as one string that changes whenever a row comes, goes, moves or is ticked. */
+export function placeKey(store: StoreType, shown: Task[]): string {
+  return `${store}|${shown.map((item) => `${item.id}${item.completed ? '+' : ''}${item.ordered ? '~' : ''}`).join(',')}`
+}
 
 /** How long a press is held before it clears an online item back to needed. */
 export const longPressMs = 550
@@ -39,6 +45,8 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
   const [arranging, setArranging] = useState(false)
   /** The item a duplicate pointed to, lit until the next thing is typed. */
   const [found, setFound] = useState<string>()
+  /** The item just added, brought into view once it is drawn. */
+  const [added, setAdded] = useState<string>()
   const names = storeOrders(order)[activeStore] ?? []
   const items = visibleStoreItems(tasks, activeStore, names)
   const shown = searchItems(items, query)
@@ -72,10 +80,10 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
     onOrderState?.(item.id, nextOrderState(orderState(item)))
   }
 
-  useEffect(() => { setFound(undefined); setArranging(false) }, [activeStore])
-  useEffect(() => {
-    if (found) document.getElementById(`store-item-${found}`)?.scrollIntoView?.({ block: 'nearest' })
-  }, [found])
+  useEffect(() => { setFound(undefined); setAdded(undefined); setArranging(false) }, [activeStore])
+  // The list stays where he is through a tick, an untick, a delete, a move or a sync; what was just added, or the item a duplicate
+  // pointed to, is brought into view clear of the tab bar and the keyboard (issue #40).
+  useHeldPlace(placeKey(activeStore, shown), found ? `store-item-${found}` : added ? `store-item-${added}` : undefined)
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -87,11 +95,16 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
     if (there) {
       if (there.completed) onToggle(there.id)
       setQuery('')
+      setAdded(undefined)
       setFound(there.id)
       return
     }
     setFound(undefined)
-    onAdd(storeItem(cleanTitle, activeStore, newId('item')))
+    const item = storeItem(cleanTitle, activeStore, newId('item'))
+    // A search that would hide it is cleared, so the new item is there to be seen.
+    if (searchItems([item], query).length === 0) setQuery('')
+    setAdded(item.id)
+    onAdd(item)
   }
 
   function move(id: string, by: -1 | 1) {
@@ -112,11 +125,11 @@ export function StoresView({ activeStore, tasks, order = '', onStore, onToggle, 
       return <button role="tab" aria-selected={activeStore === store.value} className={activeStore === store.value ? 'selected' : ''} key={store.value} onClick={() => onStore(store.value)} type="button">{store.shortLabel.toLowerCase()}{count > 0 && <small>{count}</small>}</button>
     })}</div>
     <Card title={label} aside={aside}>
-      <form className="add-line" onSubmit={submit}><input aria-label={`add to ${label}`} value={title} onChange={(event) => { setTitle(event.target.value); setFound(undefined) }} placeholder="add an item" /><button className="primary" type="submit" disabled={!title.trim()}>add</button></form>
+      <form className="add-line" onSubmit={submit}><input aria-label={`add to ${label}`} value={title} onChange={(event) => { setTitle(event.target.value); setFound(undefined); setAdded(undefined) }} placeholder="add an item" /><button className="primary" type="submit" disabled={!title.trim()}>add</button></form>
       {found && <p className="note">already on the list</p>}
       {items.length > 0 && <input className="notes-search store-search" type="search" aria-label={`search ${label}`} placeholder="search" value={query} onChange={(event) => setQuery(event.target.value)} />}
       {shown.length
-        ? <ul className="rows">{shown.map((item) => {
+        ? <ul className="rows store-rows">{shown.map((item) => {
           const peers = group(item)
           const at = peers.indexOf(item)
           const state = orderState(item)
