@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { task } from '../domain/fixtures'
 import { withStoreOrder } from '../domain/shopping'
 import type { Task } from '../domain/types'
-import { StoresView } from './StoresView'
+import { StorePicker, StoresView, longPressAction } from './StoresView'
 
 const item = (title: string, extra: Partial<Task> = {}) => task({ id: title, title, storeType: 'grocery', ...extra })
 const html = (tasks: Task[], order = '') => renderToStaticMarkup(<StoresView activeStore="grocery" tasks={tasks} order={order} onStore={() => {}} onToggle={() => {}} onAdd={() => {}} onDelete={() => {}} onOrder={() => {}} />)
@@ -38,6 +38,29 @@ it('keeps the plain tick on the other stores', () => {
   const page = html([item('milk', { ordered: true })])
   expect(page).toContain('aria-label="bought milk"')
   expect(page).not.toContain('is-ordered')
+})
+
+it('opens the store picker on a long press on every list, online too (issue #74)', () => {
+  expect(longPressAction(true, false)).toBe('pick')
+  expect(longPressAction(true, true)).toBe('pick')
+  // Without a way to change stores, online keeps its old long press and the rest have none.
+  expect(longPressAction(false, true)).toBe('needed')
+  expect(longPressAction(false, false)).toBeUndefined()
+})
+
+it('lists every store with a check on the ones the item is on (issue #74)', () => {
+  const page = renderToStaticMarkup(<StorePicker item={item('Tape', { stores: ['grocery', 'hardware'] })} onToggleStore={() => {}} onClose={() => {}} />)
+  expect(page).toContain('<h2>Tape</h2>')
+  for (const store of ['grocery', 'online', 'hardware', 'thrift', 'marketplace', 'other']) expect(page).toContain(`<span>${store}</span>`)
+  expect(page).toMatch(/aria-pressed="true" class="selected"[^>]*><span>grocery<\/span><svg/)
+  expect(page).toMatch(/aria-pressed="true" class="selected"[^>]*><span>hardware<\/span><svg/)
+  expect(page).toMatch(/aria-pressed="false" class=""[^>]*><span>online<\/span><\/button>/)
+  expect(page).not.toContain('disabled')
+  expect(page).not.toContain('need again')
+  // The one list an item is on cannot be taken away here; an ordered online item can be needed again.
+  const single = renderToStaticMarkup(<StorePicker item={item('ink', { storeType: 'online' })} onToggleStore={() => {}} onNeedAgain={() => {}} onClose={() => {}} />)
+  expect(single).toMatch(/aria-pressed="true" class="selected" disabled=""><span>online<\/span>/)
+  expect(single).toContain('>need again<')
 })
 
 it('keeps its plain words for an empty list, with nothing to search', () => {

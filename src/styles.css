@@ -228,6 +228,15 @@ button.row-main { min-height: 3rem; }
 .sheet-body { padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
 .sheet-body h2 { margin-bottom: 0.75rem; font-size: 1.1rem; }
 
+/* the store picker a long press on a store item opens (issue #74) */
+.store-rows .row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.store-picks { display: grid; gap: 0.25rem; }
+.store-picks button { display: flex; align-items: center; justify-content: space-between; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; }
+.store-picks button.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.store-picks button.selected svg { color: var(--accent); }
+.store-picks button:disabled { opacity: 1; cursor: default; }
+.store-picks-again { margin-top: 0.75rem; width: 100%; }
+
 /* chat */
 .chat { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .thread { display: flex; flex: 1; flex-direction: column; min-height: 0; }
